@@ -1,3 +1,91 @@
-# android
+# MM Android（Kotlin + Jetpack Compose）
 
-纯原生客户端，详见根目录 README。
+纯原生 Android 客户端，使用 Kotlin、Jetpack Compose、Material 3、OkHttp、Coil。
+
+## 功能
+
+- 登录 / 注册（自动分配 UID）
+- 会话列表、未读数、在线状态
+- 单聊 / 群聊消息（文本、图片），WebSocket 实时收发
+- 好友列表、搜索用户、好友申请接受/拒绝
+- 个人资料编辑、头像上传、退出登录
+- 深色模式、移动端自适应 UI
+
+服务端地址集中在 `data/ApiClient.kt`：
+
+```kotlin
+const val ORIGIN = "https://mm.zmvip.cn"
+const val BASE_URL = "$ORIGIN/api"
+const val WS_URL = "wss://mm.zmvip.cn/api/ws"
+```
+
+## 环境
+
+- JDK 17
+- Android SDK Platform 34 / Build Tools 34
+- Gradle 8.7（已内置 wrapper）
+
+## 构建
+
+```bash
+cd app/android
+./gradlew assembleDebug
+# 产物：app/build/outputs/apk/debug/app-debug.apk
+```
+
+Android Studio 直接打开 `app/android` 目录即可。
+
+## 发布签名
+
+在仓库根目录生成密钥（不要提交到 Git）：
+
+```bash
+keytool -genkeypair -v \
+  -keystore keys/android-release.jks \
+  -alias mm \
+  -keyalg RSA -keysize 2048 -validity 10000
+```
+
+复制 `keystore.properties.example` 为 `app/android/keystore.properties` 并填写：
+
+```properties
+storeFile=../../keys/android-release.jks
+storePassword=你的store密码
+keyAlias=mm
+keyPassword=你的key密码
+```
+
+`storeFile` 相对 `app/android` 目录解析。配置存在时 `assembleRelease` 自动签名：
+
+```bash
+./gradlew assembleRelease
+# 产物：app/build/outputs/apk/release/app-release.apk
+```
+
+生产密钥同时备份到服务器 `/www/wwwroot/mm.zmvip.cn/keys/`（权限 700）。
+
+## 目录
+
+```
+app/src/main/java/cn/zmvip/mm/
+├── MainActivity.kt         入口与页面切换
+├── MainViewModel.kt        状态、WebSocket、业务编排
+├── data/
+│   ├── ApiClient.kt        HTTP / 上传 / 地址
+│   ├── Models.kt           数据模型
+│   ├── MmRepository.kt     API 封装
+│   └── SessionStore.kt     token / 用户持久化
+└── ui/
+    ├── Theme.kt            品牌主题
+    ├── Common.kt           头像、时间、空状态
+    ├── LoginScreen.kt      登录注册
+    ├── MainScreen.kt       会话 / 通讯录 / 我的
+    └── ChatScreen.kt       聊天窗口
+```
+
+## 说明
+
+- 首次启动需网络可用；Token 失效会自动回到登录页。
+- 图片以 multipart 上传到 `/api/upload`，消息内容保存相对地址。
+- WebSocket 30 秒心跳、断线 3 秒重连，与 Web 端协议一致。
+- 当前版本群聊由 Web/API 创建，APP 内可查看群成员数并收发群消息。

@@ -58,6 +58,22 @@ DB_PASS='MySQL密码' REDIS_PASSWORD='Redis密码' \
 
 后端默认监听 `18080`，Nginx 负责 HTTPS、静态资源与 `/api` 反向代理。
 
+## 原生客户端
+
+| 平台 | 技术栈 | 构建环境 | 说明 |
+| --- | --- | --- | --- |
+| Android | Kotlin + Jetpack Compose | JDK 17、Android SDK 34、Gradle 8.7 | `cd app/android && ./gradlew assembleDebug` |
+| HarmonyOS | ArkTS Stage 模型 | DevEco Studio 5.0+、HarmonyOS SDK API 12 | 打开 `app/harmony` 自动签名后运行 |
+| iOS | SwiftUI | Xcode 15+、iOS 16+ | 打开 `app/ios/MM.xcodeproj`，选择 Team 后运行 |
+
+三端均支持登录 / 注册、好友与在线状态、单聊文本与图片、未读数、正在输入、断线重连、资料与头像修改、修改密码。
+Android 调试包已在 JDK 17 + Android SDK 34 环境构建通过；HarmonyOS 需 DevEco Studio，iOS 需 macOS + Xcode。
+签名材料说明见 [keys/README.md](keys/README.md)。
+
+## 测试账号
+
+开发环境保留 UID `1001` 作为测试账号（管理员角色、`test` 分组，不会被清理）。密码由部署方单独交付，不写入仓库。
+
 ## 默认账号
 
 - 超级管理员 UID：`1000`，用户名 `admin`

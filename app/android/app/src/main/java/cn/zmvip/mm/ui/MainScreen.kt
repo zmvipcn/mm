@@ -1,0 +1,853 @@
+package cn.zmvip.mm.ui
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Contacts
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Logout
+import androidx.compose.material.icons.rounded.Message
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PersonAdd
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import cn.zmvip.mm.MainViewModel
+import cn.zmvip.mm.data.ContactUser
+import cn.zmvip.mm.data.Conversation
+import cn.zmvip.mm.data.FriendRequest
+import kotlinx.coroutines.delay
+
+@Composable
+fun MainScreen(vm: MainViewModel) {
+    var tab by rememberSaveable { mutableStateOf(0) }
+    var showNewChat by rememberSaveable { mutableStateOf(false) }
+    var showAddFriend by rememberSaveable { mutableStateOf(false) }
+    var showEditProfile by rememberSaveable { mutableStateOf(false) }
+    val unread = vm.conversations.sumOf { it.unreadCount }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        bottomBar = {
+            NavigationBar(
+                containerColor = MaterialTheme.colorScheme.surface
+            ) {
+                NavigationItem(
+                    label = "消息",
+                    icon = Icons.Rounded.Message,
+                    selected = tab == 0,
+                    badge = unread
+                ) { tab = 0 }
+                NavigationItem(
+                    label = "通讯录",
+                    icon = Icons.Rounded.Contacts,
+                    selected = tab == 1,
+                    badge = vm.requests.size
+                ) { tab = 1 }
+                NavigationItem(
+                    label = "我的",
+                    icon = Icons.Rounded.Person,
+                    selected = tab == 2
+                ) { tab = 2 }
+            }
+        },
+        floatingActionButton = {
+            when (tab) {
+                0 -> FloatingActionButton(
+                    onClick = { showNewChat = true },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = Color.White
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = "发起聊天")
+                }
+
+                1 -> FloatingActionButton(
+                    onClick = { showAddFriend = true },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = Color.White
+                ) {
+                    Icon(Icons.Rounded.PersonAdd, contentDescription = "添加好友")
+                }
+            }
+        }
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+        ) {
+            when (tab) {
+                0 -> {
+                    GradientHeader(
+                        title = "消息",
+                        subtitle = if (unread > 0) "$unread 条未读消息" else "保持联系，随时畅聊",
+                        actions = {
+                            IconButton(onClick = { vm.refreshConversations() }) {
+                                Icon(Icons.Rounded.Refresh, contentDescription = "刷新", tint = Color.White)
+                            }
+                        }
+                    )
+                    vm.error?.let { ErrorBanner(it) { vm.clearError() } }
+                    ConversationsTab(vm)
+                }
+
+                1 -> {
+                    GradientHeader(
+                        title = "通讯录",
+                        subtitle = "${vm.friends.size} 位好友 · ${vm.requests.size} 条新申请",
+                        actions = {
+                            IconButton(onClick = { showAddFriend = true }) {
+                                Icon(Icons.Rounded.PersonAdd, contentDescription = "添加好友", tint = Color.White)
+                            }
+                        }
+                    )
+                    vm.error?.let { ErrorBanner(it) { vm.clearError() } }
+                    ContactsTab(vm)
+                }
+
+                else -> {
+                    GradientHeader(
+                        title = "我的",
+                        subtitle = "账号与个性资料",
+                        actions = {
+                            IconButton(onClick = { vm.refreshFriends() }) {
+                                Icon(Icons.Rounded.Refresh, contentDescription = "刷新", tint = Color.White)
+                            }
+                        }
+                    )
+                    vm.error?.let { ErrorBanner(it) { vm.clearError() } }
+                    ProfileTab(vm) { showEditProfile = true }
+                }
+            }
+        }
+    }
+
+    if (showNewChat) {
+        UserSearchDialog(
+            vm = vm,
+            title = "发起聊天",
+            actionLabel = "发消息",
+            onDismiss = { showNewChat = false },
+            onSelect = { user ->
+                showNewChat = false
+                vm.startDirect(user.uid)
+            }
+        )
+    }
+
+    if (showAddFriend) {
+        AddFriendDialog(vm) { showAddFriend = false }
+    }
+
+    if (showEditProfile) {
+        EditProfileDialog(vm) { showEditProfile = false }
+    }
+}
+
+@Composable
+private fun RowScope.NavigationItem(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    badge: Int = 0,
+    onClick: () -> Unit
+) {
+    NavigationBarItem(
+        selected = selected,
+        onClick = onClick,
+        icon = {
+            if (badge > 0) {
+                BadgedBox(badge = {
+                    Badge { Text(if (badge > 99) "99+" else "$badge") }
+                }) {
+                    Icon(icon, contentDescription = label)
+                }
+            } else {
+                Icon(icon, contentDescription = label)
+            }
+        },
+        label = { Text(label, fontSize = 11.sp) },
+        colors = androidx.compose.material3.NavigationBarItemDefaults.colors(
+            selectedIconColor = MaterialTheme.colorScheme.primary,
+            selectedTextColor = MaterialTheme.colorScheme.primary,
+            indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+        )
+    )
+}
+
+@Composable
+private fun GradientHeader(
+    title: String,
+    subtitle: String,
+    actions: @Composable RowScope.() -> Unit = {}
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(BrandGradient)
+    ) {
+        Column(
+            modifier = Modifier
+                .statusBarsPadding()
+                .padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 18.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        color = Color.White,
+                        fontSize = 23.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = subtitle,
+                        color = Color.White.copy(alpha = 0.78f),
+                        fontSize = 12.sp
+                    )
+                }
+                actions()
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConversationsTab(vm: MainViewModel) {
+    if (vm.conversations.isEmpty()) {
+        EmptyState(
+            icon = Icons.Rounded.ChatBubbleOutline,
+            title = "还没有会话",
+            subtitle = "点击右下角按钮，搜索用户开始聊天"
+        )
+        return
+    }
+    LazyColumn(modifier = Modifier.fillMaxSize()) {
+        items(vm.conversations, key = { it.id }) { conversation ->
+            ConversationRow(conversation) { vm.openConversation(conversation) }
+            HorizontalDivider(
+                modifier = Modifier.padding(start = 78.dp, end = 16.dp),
+                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+            )
+        }
+        item { Spacer(Modifier.height(88.dp)) }
+    }
+}
+
+@Composable
+private fun ConversationRow(conversation: Conversation, onClick: () -> Unit) {
+    val last = conversation.lastMessage
+    val preview = when {
+        last == null -> "还没有消息"
+        conversation.isGroup && last.senderName != null ->
+            "${last.senderName}: ${messagePreview(last)}"
+
+        else -> messagePreview(last)
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        UserAvatar(
+            name = conversation.title,
+            avatar = conversation.avatarUrl,
+            uid = conversation.peer?.uid ?: conversation.id.toInt(),
+            size = 52.dp,
+            online = conversation.online
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = conversation.title,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = formatListTime(conversation.lastMessage?.createdAt ?: conversation.updatedAt),
+                    fontSize = 10.5.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(Modifier.height(5.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = preview,
+                    fontSize = 12.5.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (conversation.unreadCount > 0) {
+                    Spacer(Modifier.width(8.dp))
+                    Badge(containerColor = MaterialTheme.colorScheme.primary) {
+                        Text(
+                            text = if (conversation.unreadCount > 99) "99+"
+                            else conversation.unreadCount.toString(),
+                            color = Color.White,
+                            fontSize = 10.sp
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ContactsTab(vm: MainViewModel) {
+    LazyColumn(modifier = Modifier.fillMaxSize()) {
+        if (vm.requests.isNotEmpty()) {
+            item {
+                SectionTitle("新的朋友", vm.requests.size)
+            }
+            items(vm.requests, key = { "req-${it.id}" }) { request ->
+                FriendRequestRow(vm, request)
+            }
+            item { Spacer(Modifier.height(8.dp)) }
+        }
+        item {
+            SectionTitle("好友", vm.friends.size)
+        }
+        if (vm.friends.isEmpty()) {
+            item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 36.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(
+                            Icons.Rounded.Groups,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(42.dp)
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            "还没有好友，点击右上角添加",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 13.sp
+                        )
+                    }
+                }
+            }
+        } else {
+            items(vm.friends, key = { "friend-${it.uid}" }) { friend ->
+                FriendRow(friend) { vm.startDirect(friend.uid) }
+                HorizontalDivider(
+                    modifier = Modifier.padding(start = 74.dp, end = 16.dp),
+                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f)
+                )
+            }
+        }
+        item { Spacer(Modifier.height(88.dp)) }
+    }
+}
+
+@Composable
+private fun SectionTitle(title: String, count: Int) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 18.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(title, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        if (count > 0) {
+            Spacer(Modifier.width(6.dp))
+            LabelChip("$count")
+        }
+    }
+}
+
+@Composable
+private fun FriendRequestRow(vm: MainViewModel, request: FriendRequest) {
+    val from = request.fromUser
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        UserAvatar(
+            name = from?.displayName ?: "用户${request.fromUid}",
+            avatar = from?.avatar,
+            uid = request.fromUid,
+            size = 44.dp
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = from?.displayName ?: "用户 ${request.fromUid}",
+                fontWeight = FontWeight.Medium,
+                fontSize = 14.sp
+            )
+            Text(
+                text = request.message?.takeIf { it.isNotBlank() } ?: "请求添加你为好友",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        IconButton(onClick = { vm.rejectRequest(request.id) }) {
+            Icon(
+                Icons.Rounded.Close,
+                contentDescription = "拒绝",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        FilledTonalButton(
+            onClick = { vm.acceptRequest(request.id) },
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp)
+        ) {
+            Text("接受", fontSize = 12.sp)
+        }
+    }
+}
+
+@Composable
+private fun FriendRow(friend: ContactUser, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        UserAvatar(
+            name = friend.displayName,
+            avatar = friend.avatar,
+            uid = friend.uid,
+            size = 46.dp,
+            online = friend.online
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(friend.displayName, fontWeight = FontWeight.Medium, fontSize = 14.5.sp)
+            Text(
+                text = friend.bio?.takeIf { it.isNotBlank() } ?: "UID ${friend.uid}",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Icon(
+            Icons.Rounded.ChatBubbleOutline,
+            contentDescription = "聊天",
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(20.dp)
+        )
+    }
+}
+
+@Composable
+private fun ProfileTab(vm: MainViewModel, onEdit: () -> Unit) {
+    val me = vm.user ?: return
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(bottom = 90.dp)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surface
+        ) {
+            Column(modifier = Modifier.padding(20.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ProfileAvatar(
+                        name = me.displayName,
+                        avatar = me.avatar,
+                        uid = me.uid,
+                        size = 74.dp
+                    )
+                    Spacer(Modifier.width(16.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            me.displayName,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            "@${me.username} · UID ${me.uid}",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 12.sp
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            LabelChip(roleLabel(me.role))
+                            LabelChip(groupLabel(me.userGroup), MaterialTheme.colorScheme.secondary)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    text = me.bio?.takeIf { it.isNotBlank() } ?: "这个人很神秘，什么都没有写。",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 13.sp
+                )
+                Spacer(Modifier.height(16.dp))
+                Button(
+                    onClick = onEdit,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("编辑资料")
+                }
+            }
+        }
+
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surface
+        ) {
+            Column {
+                ProfileItem(Icons.Rounded.Refresh, "刷新会话", "重新加载消息与好友") {
+                    vm.refreshConversations()
+                    vm.refreshFriends()
+                    vm.refreshRequests()
+                }
+                HorizontalDivider(
+                    modifier = Modifier.padding(start = 52.dp),
+                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                )
+                ProfileItem(Icons.Rounded.Info, "关于 MM", "版本 1.0.0") {}
+                HorizontalDivider(
+                    modifier = Modifier.padding(start = 52.dp),
+                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                )
+                ProfileItem(
+                    icon = Icons.Rounded.Logout,
+                    title = "退出登录",
+                    subtitle = "退出当前账号",
+                    tint = MaterialTheme.colorScheme.error
+                ) { vm.logout() }
+            }
+        }
+
+        Spacer(Modifier.height(24.dp))
+        Text(
+            text = "MM · 安全即时通讯",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 11.sp,
+            modifier = Modifier.fillMaxWidth(),
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        )
+    }
+}
+
+@Composable
+private fun ProfileItem(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    tint: Color = MaterialTheme.colorScheme.onSurface,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(21.dp))
+        Spacer(Modifier.width(14.dp))
+        Column {
+            Text(title, fontSize = 14.5.sp, color = tint)
+            Text(subtitle, fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun UserSearchDialog(
+    vm: MainViewModel,
+    title: String,
+    actionLabel: String,
+    onDismiss: () -> Unit,
+    onSelect: (ContactUser) -> Unit
+) {
+    var query by remember { mutableStateOf("") }
+
+    LaunchedEffect(query) {
+        delay(280)
+        if (query.isBlank()) vm.clearSearch() else vm.searchUsers(query)
+    }
+
+    AlertDialog(
+        onDismissRequest = {
+            vm.clearSearch()
+            onDismiss()
+        },
+        title = { Text(title, fontWeight = FontWeight.SemiBold) },
+        text = {
+            Column(modifier = Modifier.heightIn(max = 420.dp)) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    label = { Text("用户名 / 昵称 / UID") },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (vm.searchBusy) {
+                    Spacer(Modifier.height(8.dp))
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+                Spacer(Modifier.height(8.dp))
+                if (vm.searchResults.isEmpty() && query.isNotBlank() && !vm.searchBusy) {
+                    Text(
+                        "未找到匹配的用户",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 12.5.sp,
+                        modifier = Modifier.padding(vertical = 14.dp)
+                    )
+                }
+                LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
+                    items(vm.searchResults, key = { it.uid }) { user ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            UserAvatar(
+                                name = user.displayName,
+                                avatar = user.avatar,
+                                uid = user.uid,
+                                size = 42.dp,
+                                online = user.online
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    user.displayName,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Text(
+                                    "UID ${user.uid} · @${user.username}",
+                                    fontSize = 11.5.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Button(
+                                onClick = { onSelect(user) },
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                                    horizontal = 13.dp,
+                                    vertical = 6.dp
+                                )
+                            ) {
+                                Text(actionLabel, fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                vm.clearSearch()
+                onDismiss()
+            }) { Text("关闭") }
+        }
+    )
+}
+
+@Composable
+private fun AddFriendDialog(vm: MainViewModel, onDismiss: () -> Unit) {
+    var sent by remember { mutableStateOf<Set<Int>>(emptySet()) }
+    UserSearchDialog(
+        vm = vm,
+        title = "添加好友",
+        actionLabel = "添加",
+        onDismiss = onDismiss,
+        onSelect = { user ->
+            if (user.uid !in sent) {
+                vm.addFriend(user.uid, "你好，我想加你为好友")
+                sent = sent + user.uid
+            }
+        }
+    )
+}
+
+@Composable
+private fun EditProfileDialog(vm: MainViewModel, onDismiss: () -> Unit) {
+    val me = vm.user ?: return
+    var nickname by remember(me.uid) { mutableStateOf(me.nickname ?: "") }
+    var bio by remember(me.uid) { mutableStateOf(me.bio ?: "") }
+    var avatar by remember(me.uid) { mutableStateOf(me.avatar ?: "") }
+
+    LaunchedEffect(me.avatar) {
+        if (!me.avatar.isNullOrBlank()) avatar = me.avatar
+    }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        if (uri != null) vm.uploadAvatar(uri)
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("编辑资料", fontWeight = FontWeight.SemiBold) },
+        text = {
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ProfileAvatar(
+                        name = nickname.ifBlank { me.displayName },
+                        avatar = avatar,
+                        uid = me.uid,
+                        size = 64.dp
+                    )
+                    Spacer(Modifier.width(14.dp))
+                    Column {
+                        Text("头像", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        Text(
+                            "从相册选择并自动上传",
+                            fontSize = 11.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        TextButton(
+                            onClick = { picker.launch("image/*") },
+                            enabled = !vm.avatarBusy
+                        ) {
+                            if (vm.avatarBusy) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(14.dp),
+                                    strokeWidth = 2.dp
+                                )
+                                Spacer(Modifier.width(6.dp))
+                            }
+                            Text("上传头像")
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = nickname,
+                    onValueChange = { nickname = it },
+                    label = { Text("昵称") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = bio,
+                    onValueChange = { bio = it },
+                    label = { Text("个性签名") },
+                    maxLines = 3,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "UID ${me.uid} · @${me.username}",
+                    fontSize = 11.5.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    vm.updateProfile(nickname, avatar, bio)
+                    onDismiss()
+                },
+                enabled = nickname.isNotBlank(),
+                shape = RoundedCornerShape(10.dp)
+            ) { Text("保存") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("取消") }
+        }
+    )
+}

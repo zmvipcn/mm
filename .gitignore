@@ -4,6 +4,7 @@ vendor/
 
 # build output
 web/dist/
+dist/
 server/bin/
 server/mm-server
 *.exe

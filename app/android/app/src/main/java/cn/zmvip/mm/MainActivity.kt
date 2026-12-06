@@ -1,0 +1,95 @@
+package cn.zmvip.mm
+
+import android.graphics.Color
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color as ComposeColor
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import cn.zmvip.mm.ui.BrandGradient
+import cn.zmvip.mm.ui.ChatScreen
+import cn.zmvip.mm.ui.LoginScreen
+import cn.zmvip.mm.ui.MMTheme
+import cn.zmvip.mm.ui.MainScreen
+
+class MainActivity : ComponentActivity() {
+    private val vm: MainViewModel by viewModels()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT)
+        )
+        super.onCreate(savedInstanceState)
+        setContent {
+            MMTheme {
+                MMApp(vm)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MMApp(vm: MainViewModel) {
+    when {
+        vm.booting -> SplashScreen()
+        vm.user == null -> LoginScreen(vm)
+        vm.active != null -> ChatScreen(vm)
+        else -> MainScreen(vm)
+    }
+}
+
+@Composable
+private fun SplashScreen() {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(BrandGradient)
+            .statusBarsPadding(),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Surface(
+                color = ComposeColor.White.copy(alpha = 0.16f),
+                shape = RoundedCornerShape(24.dp)
+            ) {
+                Text(
+                    "MM",
+                    color = ComposeColor.White,
+                    fontSize = 44.sp,
+                    fontWeight = FontWeight.Black,
+                    modifier = Modifier.padding(horizontal = 28.dp, vertical = 12.dp)
+                )
+            }
+            Spacer(Modifier.height(24.dp))
+            CircularProgressIndicator(
+                color = ComposeColor.White,
+                strokeWidth = 2.5.dp
+            )
+        }
+    }
+}

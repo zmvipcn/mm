@@ -1,0 +1,3 @@
+-keepattributes Signature
+-keep class cn.zmvip.mm.data.** { *; }
+-keep class com.google.gson.** { *; }

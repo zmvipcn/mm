@@ -1,0 +1,125 @@
+package cn.zmvip.mm.data
+
+import com.google.gson.JsonElement
+import com.google.gson.annotations.SerializedName
+
+data class User(
+    val id: Long = 0,
+    val uid: Int = 0,
+    val username: String = "",
+    val nickname: String? = null,
+    val avatar: String? = null,
+    val bio: String? = null,
+    val role: String = "user",
+    @SerializedName("user_group") val userGroup: String = "test",
+    val status: Int = 1,
+    @SerializedName("created_at") val createdAt: String? = null,
+    @SerializedName("last_seen_at") val lastSeenAt: String? = null
+) {
+    val displayName: String get() = nickname?.takeIf { it.isNotBlank() } ?: username
+}
+
+data class ContactUser(
+    val uid: Int = 0,
+    val username: String = "",
+    val nickname: String? = null,
+    val avatar: String? = null,
+    val bio: String? = null,
+    val role: String = "user",
+    @SerializedName("user_group") val userGroup: String = "test",
+    val online: Boolean = false,
+    val remark: String? = null
+) {
+    val displayName: String get() = remark?.takeIf { it.isNotBlank() }
+        ?: nickname?.takeIf { it.isNotBlank() } ?: username
+}
+
+data class AuthResult(
+    val token: String = "",
+    @SerializedName("expires_at") val expiresAt: String? = null,
+    val user: User = User()
+)
+
+data class MeResult(val user: User = User(), val online: Boolean = false)
+
+data class Message(
+    val id: Long = 0,
+    @SerializedName("conversation_id") val conversationId: Long = 0,
+    @SerializedName("sender_uid") val senderUid: Int = 0,
+    @SerializedName("sender_name") val senderName: String? = null,
+    @SerializedName("sender_avatar") val senderAvatar: String? = null,
+    val type: String = "text",
+    val content: String = "",
+    val extra: JsonElement? = null,
+    @SerializedName("created_at") val createdAt: String? = null
+)
+
+data class Conversation(
+    val id: Long = 0,
+    val type: String = "direct",
+    val name: String? = null,
+    val avatar: String? = null,
+    @SerializedName("owner_uid") val ownerUid: Int = 0,
+    val announcement: String? = null,
+    @SerializedName("created_at") val createdAt: String? = null,
+    @SerializedName("updated_at") val updatedAt: String? = null,
+    @SerializedName("member_count") val memberCount: Int = 0,
+    @SerializedName("unread_count") val unreadCount: Int = 0,
+    @SerializedName("last_message") val lastMessage: Message? = null,
+    val members: List<ContactUser>? = null,
+    val peer: ContactUser? = null,
+    @SerializedName("my_role") val myRole: String? = null,
+    @SerializedName("last_read_message_id") val lastReadMessageId: Long = 0
+) {
+    val isGroup: Boolean get() = type == "group"
+    val title: String
+        get() = when {
+            isGroup -> name?.takeIf { it.isNotBlank() } ?: "群聊"
+            else -> peer?.displayName ?: name?.takeIf { it.isNotBlank() } ?: "聊天"
+        }
+    val avatarUrl: String? get() = avatar?.takeIf { it.isNotBlank() } ?: peer?.avatar
+    val online: Boolean get() = peer?.online == true
+}
+
+data class FriendRequest(
+    val id: Long = 0,
+    @SerializedName("from_uid") val fromUid: Int = 0,
+    @SerializedName("to_uid") val toUid: Int = 0,
+    val message: String? = null,
+    val status: String = "pending",
+    @SerializedName("created_at") val createdAt: String? = null,
+    @SerializedName("from_user") val fromUser: User? = null,
+    @SerializedName("to_user") val toUser: User? = null
+) {
+    val user: User? get() = if (fromUid != 0) fromUser else toUser
+}
+
+data class FriendRequestsResult(
+    val incoming: List<FriendRequest> = emptyList(),
+    val outgoing: List<FriendRequest> = emptyList()
+)
+
+data class UploadResult(
+    val url: String = "",
+    @SerializedName("full_url") val fullUrl: String? = null,
+    val name: String? = null,
+    val size: Long = 0
+)
+
+data class AdminStats(
+    val users: Int = 0,
+    val disabled: Int = 0,
+    val admins: Int = 0,
+    val messages: Int = 0,
+    val conversations: Int = 0,
+    val online: Int = 0
+)
+
+data class PageResult<T>(
+    val list: List<T> = emptyList(),
+    val total: Int = 0,
+    val page: Int = 1,
+    val size: Int = 20
+)
+
+class ApiException(val code: Int, override val message: String) : Exception(message)

@@ -1,0 +1,16 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "MM 即时通讯"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "MM 即时通讯客户端"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "MM"
+    }
+  ]
+}
