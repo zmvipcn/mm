@@ -1,0 +1,36 @@
+# dependencies
+node_modules/
+vendor/
+
+# build output
+web/dist/
+server/bin/
+server/mm-server
+*.exe
+
+# env & secrets
+.env
+.env.*
+!.env.example
+keys/*.jks
+keys/*.keystore
+keys/*.p12
+keys/*.mobileprovision
+keys/*.cer
+keys/*.key
+keys/*.pem
+keys/*.password
+keys/*.txt
+!keys/README.md
+
+# uploads / runtime
+uploads/
+logs/
+*.log
+*.pid
+
+# editor / os
+.DS_Store
+.idea/
+.vscode/
+*.swp
