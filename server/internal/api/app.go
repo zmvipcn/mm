@@ -8,6 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/zmvipcn/mm/server/internal/cache"
 	"github.com/zmvipcn/mm/server/internal/config"
+	"github.com/zmvipcn/mm/server/internal/util"
 	"github.com/zmvipcn/mm/server/internal/ws"
 )
 
@@ -20,6 +21,16 @@ type App struct {
 
 func New(cfg *config.Config, db *sql.DB, c *cache.Cache, hub *ws.Hub) *App {
 	return &App{Cfg: cfg, DB: db, Cache: c, Hub: hub}
+}
+
+func (a *App) APIRoot(c *gin.Context) {
+	util.OK(c, gin.H{
+		"name":    "MM API",
+		"status":  "ok",
+		"message": "API 服务正常运行，请访问 Web 客户端使用",
+		"web":     a.Cfg.PublicBaseURL,
+		"health":  a.Cfg.PublicBaseURL + "/api/healthz",
+	})
 }
 
 func (a *App) Router() *gin.Engine {
@@ -43,6 +54,11 @@ func (a *App) Router() *gin.Engine {
 
 	api := r.Group("/api")
 	{
+		api.GET("", a.APIRoot)
+		api.GET("/", a.APIRoot)
+		api.GET("/healthz", func(c *gin.Context) {
+			util.OK(c, gin.H{"status": "ok"})
+		})
 		api.POST("/auth/register", a.Register)
 		api.POST("/auth/login", a.Login)
 		api.GET("/ws", a.ServeWS)

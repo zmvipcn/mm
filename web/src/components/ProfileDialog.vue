@@ -38,6 +38,10 @@
         </el-button>
       </el-tab-pane>
     </el-tabs>
+
+    <div class="profile-footer">
+      <el-button text type="danger" @click="requestLogout">退出登录</el-button>
+    </div>
   </el-dialog>
 </template>
 
@@ -49,7 +53,10 @@ import { useAuthStore } from '../stores/auth'
 import AppAvatar from './AppAvatar.vue'
 
 const props = defineProps<{ modelValue: boolean }>()
-const emit = defineEmits<{ (e: 'update:modelValue', v: boolean): void }>()
+const emit = defineEmits<{
+  (e: 'update:modelValue', v: boolean): void
+  (e: 'logout'): void
+}>()
 
 const auth = useAuthStore()
 const visible = computed({
@@ -101,6 +108,11 @@ async function saveProfile() {
   } finally {
     saving.value = false
   }
+}
+
+function requestLogout() {
+  visible.value = false
+  emit('logout')
 }
 
 async function changePassword() {
@@ -175,4 +187,12 @@ async function changePassword() {
 .profile-tabs :deep(.el-tabs__item) {
   font-weight: 600;
 }
+
+.profile-footer {
+  margin-top: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--mm-line);
+  text-align: center;
+}
+
 </style>

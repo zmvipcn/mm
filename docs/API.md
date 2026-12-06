@@ -1,7 +1,8 @@
 # HTTP / WebSocket API
 
 - Base URL：`https://mm.zmvip.cn/api`
-- 除注册、登录、`GET /healthz` 外，均需请求头 `Authorization: Bearer <JWT>`
+- 根路径 `GET /api` 返回 API 服务信息；健康检查为 `GET /api/healthz`
+- 除注册、登录、健康检查外，均需请求头 `Authorization: Bearer <JWT>`
 - 请求/响应均为 `application/json`（上传接口为 `multipart/form-data`）
 
 ## 统一响应

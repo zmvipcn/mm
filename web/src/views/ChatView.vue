@@ -192,7 +192,38 @@
       </section>
     </main>
 
-    <ProfileDialog v-model="showProfile" />
+    <nav class="mobile-nav">
+      <button :class="['mnav-btn', { active: tab === 'chats' && !chat.activeId }]" @click="switchTab('chats')">
+        <el-icon><ChatDotRound /></el-icon>
+        <span>消息</span>
+        <i v-if="chat.totalUnread" class="mnav-badge">
+          {{ chat.totalUnread > 99 ? '99+' : chat.totalUnread }}
+        </i>
+      </button>
+      <button :class="['mnav-btn', { active: tab === 'contacts' && !chat.activeId }]" @click="switchTab('contacts')">
+        <el-icon><User /></el-icon>
+        <span>通讯录</span>
+        <i v-if="chat.incomingRequests.length" class="mnav-badge">
+          {{ chat.incomingRequests.length }}
+        </i>
+      </button>
+      <button v-if="auth.isAdmin" class="mnav-btn" @click="router.push('/admin')">
+        <el-icon><DataAnalysis /></el-icon>
+        <span>管理</span>
+      </button>
+      <button :class="['mnav-btn', { active: showProfile }]" @click="showProfile = true">
+        <AppAvatar
+          :src="auth.user?.avatar"
+          :name="auth.user?.nickname"
+          :uid="auth.user?.uid"
+          :size="22"
+          :radius="7"
+        />
+        <span>我的</span>
+      </button>
+    </nav>
+
+    <ProfileDialog v-model="showProfile" @logout="logout" />
     <AddFriendDialog v-model="showAddFriend" />
     <CreateGroupDialog v-model="showGroup" />
   </div>
@@ -267,16 +298,25 @@ function previewOf(conv: Conversation) {
   return prefix + msg.content
 }
 
+function switchTab(next: 'chats' | 'contacts') {
+  tab.value = next
+  if (chat.activeId) chat.closeActive()
+}
+
 async function openFriend(uid: number) {
   await chat.createDirect(uid)
 }
 
 async function logout() {
-  await ElMessageBox.confirm('确定退出当前账号？', '退出登录', {
-    type: 'warning',
-    confirmButtonText: '退出',
-    cancelButtonText: '取消'
-  })
+  try {
+    await ElMessageBox.confirm('确定退出当前账号？', '退出登录', {
+      type: 'warning',
+      confirmButtonText: '退出',
+      cancelButtonText: '取消'
+    })
+  } catch {
+    return
+  }
   await auth.logout()
   chat.reset()
   router.replace('/login')
@@ -744,6 +784,57 @@ onMounted(async () => {
   background: #fff;
 }
 
+.mobile-nav {
+  display: none;
+}
+
+.mnav-btn {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: #94a3b8;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 7px 2px 5px;
+  font-size: 10.5px;
+  cursor: pointer;
+  transition: color 0.16s ease;
+}
+
+.mnav-btn .el-icon {
+  font-size: 21px;
+}
+
+.mnav-btn.active {
+  color: var(--mm-primary);
+}
+
+.mnav-btn.active .el-icon {
+  transform: translateY(-1px);
+}
+
+.mnav-badge {
+  position: absolute;
+  top: 2px;
+  left: calc(50% + 5px);
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: #ef4444;
+  color: #fff;
+  font-size: 9px;
+  font-style: normal;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+}
+
 @media (max-width: 900px) {
   .panel-list {
     width: 310px;
@@ -751,12 +842,30 @@ onMounted(async () => {
 }
 
 @media (max-width: 768px) {
+  .chat-app {
+    flex-direction: column;
+  }
   .rail {
     display: none;
   }
   .workspace {
+    flex: 1;
+    min-height: 0;
     padding: 0;
     gap: 0;
+  }
+  .me-card {
+    display: none;
+  }
+  .mobile-nav {
+    display: flex;
+    flex-shrink: 0;
+    align-items: stretch;
+    background: rgba(255, 255, 255, 0.97);
+    border-top: 1px solid var(--mm-line);
+    padding: 4px 6px calc(4px + env(safe-area-inset-bottom, 0px));
+    backdrop-filter: blur(16px);
+    z-index: 20;
   }
   .panel-list {
     width: 100%;
