@@ -29,7 +29,7 @@ func Load() *Config {
 
 	return &Config{
 		AppEnv:        env("APP_ENV", "development"),
-		Port:          env("APP_PORT", "8080"),
+		Port:          env("APP_PORT", "18080"),
 		MySQLDSN:      env("MYSQL_DSN", "mm_zmvip_cn:dBbPhKk3bwzm57Si@tcp(127.0.0.1:3306)/mm_zmvip_cn?charset=utf8mb4&parseTime=true&loc=Local"),
 		RedisAddr:     env("REDIS_ADDR", "127.0.0.1:6379"),
 		RedisPassword: env("REDIS_PASSWORD", ""),
@@ -37,7 +37,7 @@ func Load() *Config {
 		JWTSecret:     env("JWT_SECRET", "change-me-in-production-mm-zmvip-cn"),
 		JWTHours:      envInt("JWT_HOURS", 168),
 		UploadDir:     env("UPLOAD_DIR", "./uploads"),
-		PublicBaseURL: strings.TrimRight(env("PUBLIC_BASE_URL", "http://localhost:8080"), "/"),
+		PublicBaseURL: strings.TrimRight(env("PUBLIC_BASE_URL", "http://localhost:18080"), "/"),
 		AdminUsername: env("ADMIN_USERNAME", "admin"),
 		AdminPassword: env("ADMIN_PASSWORD", "Admin@123456"),
 		CORSOrigins:   strings.Split(env("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"), ","),

@@ -8,12 +8,17 @@ mkdir -p "$ROOT/uploads" "$ROOT/server/bin" "$ROOT/logs"
 
 if [ ! -f "$ENV_FILE" ]; then
   : "${DB_PASS:?请先设置 DB_PASS 环境变量（MySQL 密码）}"
+  : "${ADMIN_PASSWORD:?请先设置 ADMIN_PASSWORD 环境变量（至少 8 位）}"
+  if [ "${#ADMIN_PASSWORD}" -lt 8 ]; then
+    echo "ADMIN_PASSWORD 至少 8 位" >&2
+    exit 1
+  fi
   JWT_SECRET="${JWT_SECRET:-$(openssl rand -hex 32)}"
   REDIS_PASSWORD="${REDIS_PASSWORD:-}"
-  ADMIN_PASSWORD="${ADMIN_PASSWORD:-Mm@Zmvip2026}"
+  APP_PORT="${APP_PORT:-18080}"
   cat > "$ENV_FILE" <<EOF
 APP_ENV=production
-APP_PORT=8080
+APP_PORT=${APP_PORT}
 MYSQL_DSN=mm_zmvip_cn:${DB_PASS}@tcp(127.0.0.1:3306)/mm_zmvip_cn?charset=utf8mb4&parseTime=true&loc=Local
 REDIS_ADDR=127.0.0.1:6379
 REDIS_PASSWORD=${REDIS_PASSWORD}
@@ -46,6 +51,12 @@ if [ ! -f /www/server/panel/vhost/cert/888.zmvip.cn/fullchain.pem ]; then
   echo "警告：未找到 888.zmvip.cn 的 *.zmvip.cn 通配符证书" >&2
 fi
 
+chattr -i "$ROOT/.user.ini" 2>/dev/null || true
+rm -f "$ROOT/.user.ini" "$ROOT/.htaccess" "$ROOT/404.html" "$ROOT/index.html"
+if [ ! -f "$ROOT/web/dist/index.html" ]; then
+  echo "缺少前端构建产物：$ROOT/web/dist/index.html" >&2
+  exit 1
+fi
 chown -R www:www "$ROOT"
 chmod 700 "$ROOT/keys" || true
 
