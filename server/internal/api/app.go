@@ -1,0 +1,99 @@
+package api
+
+import (
+	"database/sql"
+	"net/http"
+
+	"github.com/gin-contrib/cors"
+	"github.com/gin-gonic/gin"
+	"github.com/zmvipcn/mm/server/internal/cache"
+	"github.com/zmvipcn/mm/server/internal/config"
+	"github.com/zmvipcn/mm/server/internal/ws"
+)
+
+type App struct {
+	Cfg   *config.Config
+	DB    *sql.DB
+	Cache *cache.Cache
+	Hub   *ws.Hub
+}
+
+func New(cfg *config.Config, db *sql.DB, c *cache.Cache, hub *ws.Hub) *App {
+	return &App{Cfg: cfg, DB: db, Cache: c, Hub: hub}
+}
+
+func (a *App) Router() *gin.Engine {
+	if a.Cfg.AppEnv == "production" {
+		gin.SetMode(gin.ReleaseMode)
+	}
+	r := gin.New()
+	r.Use(gin.Logger(), gin.Recovery())
+	r.MaxMultipartMemory = 24 << 20
+
+	corsCfg := cors.DefaultConfig()
+	corsCfg.AllowOrigins = a.Cfg.CORSOrigins
+	corsCfg.AllowHeaders = []string{"Origin", "Content-Type", "Authorization", "Accept"}
+	corsCfg.AllowMethods = []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"}
+	corsCfg.ExposeHeaders = []string{"Content-Length"}
+	corsCfg.AllowCredentials = true
+	r.Use(cors.New(corsCfg))
+
+	r.Static("/uploads", a.Cfg.UploadDir)
+	r.GET("/healthz", func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"status": "ok"}) })
+
+	api := r.Group("/api")
+	{
+		api.POST("/auth/register", a.Register)
+		api.POST("/auth/login", a.Login)
+		api.GET("/ws", a.ServeWS)
+
+		auth := api.Group("")
+		auth.Use(a.AuthRequired())
+		{
+			auth.GET("/auth/me", a.Me)
+			auth.POST("/auth/logout", a.Logout)
+			auth.PUT("/auth/password", a.ChangePassword)
+			auth.PUT("/users/me", a.UpdateProfile)
+			auth.GET("/users/search", a.SearchUsers)
+			auth.GET("/users/:uid", a.GetUser)
+			auth.GET("/presence", a.Presence)
+
+			auth.GET("/friends", a.ListFriends)
+			auth.GET("/friends/requests", a.ListFriendRequests)
+			auth.POST("/friends/requests", a.SendFriendRequest)
+			auth.POST("/friends/requests/:id/accept", a.AcceptFriendRequest)
+			auth.POST("/friends/requests/:id/reject", a.RejectFriendRequest)
+			auth.DELETE("/friends/:uid", a.DeleteFriend)
+
+			auth.GET("/conversations", a.ListConversations)
+			auth.POST("/conversations/direct", a.CreateDirectConversation)
+			auth.POST("/conversations/group", a.CreateGroupConversation)
+			auth.GET("/conversations/:id", a.GetConversation)
+			auth.GET("/conversations/:id/messages", a.ListMessages)
+			auth.POST("/conversations/:id/messages", a.SendMessage)
+			auth.POST("/conversations/:id/read", a.MarkRead)
+			auth.POST("/conversations/:id/members", a.AddGroupMembers)
+			auth.DELETE("/conversations/:id/members/:uid", a.RemoveGroupMember)
+			auth.POST("/conversations/:id/leave", a.LeaveGroup)
+
+			auth.POST("/upload", a.Upload)
+			auth.POST("/devices", a.RegisterDevice)
+
+			admin := auth.Group("/admin")
+			admin.Use(a.AdminRequired())
+			{
+				admin.GET("/users", a.AdminListUsers)
+				admin.POST("/users", a.AdminCreateUser)
+				admin.PUT("/users/:uid", a.AdminUpdateUser)
+				admin.DELETE("/users/:uid", a.AdminDeleteUser)
+				admin.POST("/users/:uid/reset-password", a.AdminResetPassword)
+				admin.GET("/stats", a.AdminStats)
+			}
+		}
+	}
+
+	r.NoRoute(func(c *gin.Context) {
+		c.JSON(http.StatusNotFound, gin.H{"code": 404, "message": "not found"})
+	})
+	return r
+}

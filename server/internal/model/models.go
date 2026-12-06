@@ -1,0 +1,81 @@
+package model
+
+import (
+	"database/sql"
+	"encoding/json"
+	"time"
+)
+
+type User struct {
+	ID          int64        `json:"id"`
+	UID         int          `json:"uid"`
+	Username    string       `json:"username"`
+	Nickname    string       `json:"nickname"`
+	Avatar      string       `json:"avatar"`
+	Bio         string       `json:"bio"`
+	Role        string       `json:"role"`
+	UserGroup   string       `json:"user_group"`
+	Status      int          `json:"status"`
+	CreatedAt   time.Time    `json:"created_at"`
+	LastSeenAt  sql.NullTime `json:"-"`
+	LastSeenTxt string       `json:"last_seen_at,omitempty"`
+}
+
+type ContactUser struct {
+	UID       int    `json:"uid"`
+	Username  string `json:"username"`
+	Nickname  string `json:"nickname"`
+	Avatar    string `json:"avatar"`
+	Bio       string `json:"bio"`
+	Role      string `json:"role"`
+	UserGroup string `json:"user_group"`
+	Online    bool   `json:"online"`
+	Remark    string `json:"remark,omitempty"`
+}
+
+type FriendRequest struct {
+	ID        int64     `json:"id"`
+	FromUID   int       `json:"from_uid"`
+	ToUID     int       `json:"to_uid"`
+	Message   string    `json:"message"`
+	Status    string    `json:"status"`
+	CreatedAt time.Time `json:"created_at"`
+	FromUser  *User     `json:"from_user,omitempty"`
+	ToUser    *User     `json:"to_user,omitempty"`
+}
+
+type Conversation struct {
+	ID                int64         `json:"id"`
+	Type              string        `json:"type"`
+	Name              string        `json:"name"`
+	Avatar            string        `json:"avatar"`
+	OwnerUID          int           `json:"owner_uid"`
+	Announcement      string        `json:"announcement"`
+	CreatedAt         time.Time     `json:"created_at"`
+	UpdatedAt         time.Time     `json:"updated_at"`
+	MemberCount       int           `json:"member_count"`
+	UnreadCount       int           `json:"unread_count"`
+	LastMessage       *Message      `json:"last_message,omitempty"`
+	Members           []ContactUser `json:"members,omitempty"`
+	Peer              *ContactUser  `json:"peer,omitempty"`
+	MyRole            string        `json:"my_role,omitempty"`
+	LastReadMessageID int64         `json:"last_read_message_id"`
+}
+
+type Message struct {
+	ID             int64           `json:"id"`
+	ConversationID int64           `json:"conversation_id"`
+	SenderUID      int             `json:"sender_uid"`
+	SenderName     string          `json:"sender_name,omitempty"`
+	SenderAvatar   string          `json:"sender_avatar,omitempty"`
+	Type           string          `json:"type"`
+	Content        string          `json:"content"`
+	Extra          json.RawMessage `json:"extra,omitempty"`
+	CreatedAt      time.Time       `json:"created_at"`
+}
+
+type DeviceToken struct {
+	UID      int    `json:"uid"`
+	Platform string `json:"platform"`
+	Token    string `json:"token"`
+}
