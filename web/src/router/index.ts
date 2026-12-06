@@ -22,6 +22,11 @@ const router = createRouter({
       component: () => import('../views/AdminView.vue'),
       meta: { requiresAuth: true, adminOnly: true }
     },
+    {
+      path: '/download',
+      name: 'download',
+      component: () => import('../views/DownloadView.vue')
+    },
     { path: '/:pathMatch(.*)*', redirect: '/' }
   ]
 })

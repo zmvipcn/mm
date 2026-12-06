@@ -128,6 +128,11 @@
           <div class="demo-tip">
             首次登录请使用超级管理员账号（UID 1000），登录后请立即修改密码。
           </div>
+
+          <router-link class="download-entry" to="/download">
+            <el-icon><Download /></el-icon>
+            下载 Android APP
+          </router-link>
         </div>
       </section>
     </div>
@@ -143,6 +148,7 @@ import {
   ChatDotRound,
   CircleCheck,
   Connection,
+  Download,
   Iphone,
   Lock,
   Star,
@@ -528,6 +534,24 @@ async function submit() {
   border: 1px dashed #fdba74;
   font-size: 12px;
   color: #9a3412;
+}
+
+.download-entry {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 14px;
+  padding: 9px 14px;
+  border-radius: 11px;
+  color: var(--mm-primary);
+  background: var(--mm-primary-soft);
+  font-size: 12.5px;
+  font-weight: 600;
+  transition: background 0.16s ease;
+}
+
+.download-entry:hover {
+  background: #e0e7ff;
 }
 
 @media (max-width: 900px) {

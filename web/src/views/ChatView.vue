@@ -26,6 +26,10 @@
           <el-icon><DataAnalysis /></el-icon>
           <span>管理</span>
         </button>
+        <button class="rail-btn" @click="router.push('/download')">
+          <el-icon><Download /></el-icon>
+          <span>下载</span>
+        </button>
       </nav>
 
       <div class="rail-bottom">
@@ -211,6 +215,10 @@
         <el-icon><DataAnalysis /></el-icon>
         <span>管理</span>
       </button>
+      <button class="mnav-btn" @click="router.push('/download')">
+        <el-icon><Download /></el-icon>
+        <span>下载</span>
+      </button>
       <button :class="['mnav-btn', { active: showProfile }]" @click="showProfile = true">
         <AppAvatar
           :src="auth.user?.avatar"
@@ -236,6 +244,7 @@ import { ElMessageBox } from 'element-plus'
 import {
   ChatDotRound,
   DataAnalysis,
+  Download,
   Plus,
   Search,
   SwitchButton,

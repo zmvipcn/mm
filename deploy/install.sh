@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ENV_FILE="$ROOT/server/.env"
 
-mkdir -p "$ROOT/uploads" "$ROOT/server/bin" "$ROOT/logs"
+mkdir -p "$ROOT/uploads" "$ROOT/downloads" "$ROOT/server/bin" "$ROOT/logs"
 
 if [ ! -f "$ENV_FILE" ]; then
   : "${DB_PASS:?请先设置 DB_PASS 环境变量（MySQL 密码）}"

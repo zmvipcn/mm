@@ -25,6 +25,8 @@ mm/
 
 - 站点目录：`/www/wwwroot/mm.zmvip.cn/`
 - 访问地址：<https://mm.zmvip.cn>
+- 管理后台：<https://mm.zmvip.cn/admin>（仅 `admin` / `super_admin`）
+- APP 下载：<https://mm.zmvip.cn/download>
 - 宝塔面板管理：Nginx / MySQL / Redis / SSL
 
 ## 本地开发
