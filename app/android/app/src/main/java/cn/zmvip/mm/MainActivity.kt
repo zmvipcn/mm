@@ -54,7 +54,11 @@ class MainActivity : ComponentActivity() {
 private fun MMApp(vm: MainViewModel) {
     when {
         vm.booting -> SplashScreen()
-        vm.user == null -> LoginScreen(vm)
+        vm.showLoginScreen || vm.user == null -> LoginScreen(
+            vm = vm,
+            adding = vm.addingAccount,
+            onCancel = { vm.cancelAddAccount() }
+        )
         vm.active != null -> ChatScreen(vm)
         else -> MainScreen(vm)
     }

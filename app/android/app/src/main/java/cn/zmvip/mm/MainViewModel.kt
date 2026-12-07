@@ -9,12 +9,14 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import cn.zmvip.mm.data.ApiClient
+import cn.zmvip.mm.data.AppRelease
 import cn.zmvip.mm.data.ApiException
 import cn.zmvip.mm.data.ContactUser
 import cn.zmvip.mm.data.Conversation
 import cn.zmvip.mm.data.FriendRequest
 import cn.zmvip.mm.data.Message
 import cn.zmvip.mm.data.MmRepository
+import cn.zmvip.mm.data.SavedAccount
 import cn.zmvip.mm.data.SessionStore
 import cn.zmvip.mm.data.User
 import com.google.gson.JsonParser
@@ -66,6 +68,30 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var avatarBusy by mutableStateOf(false)
         private set
+    var accounts by mutableStateOf<List<SavedAccount>>(emptyList())
+        private set
+    var showLoginScreen by mutableStateOf(false)
+        private set
+    var addingAccount by mutableStateOf(false)
+        private set
+    var switchingAccount by mutableStateOf(false)
+        private set
+    var latestRelease by mutableStateOf<AppRelease?>(null)
+        private set
+    var updateAvailable by mutableStateOf(false)
+        private set
+    var updateChecked by mutableStateOf(false)
+        private set
+    var updateChecking by mutableStateOf(false)
+        private set
+    var updateError by mutableStateOf<String?>(null)
+        private set
+    var feedbackBusy by mutableStateOf(false)
+        private set
+    var feedbackDone by mutableStateOf(false)
+        private set
+    var feedbackError by mutableStateOf<String?>(null)
+        private set
 
     private var ws: WebSocket? = null
     private var heartbeatJob: Job? = null
@@ -75,6 +101,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val typingJobs = mutableMapOf<Int, Job>()
 
     init {
+        refreshAccounts()
         val savedToken = store.token
         val savedUser = store.user()
         if (!savedToken.isNullOrBlank() && savedUser != null) {
@@ -91,6 +118,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val me = repo.me()
             user = me.user
             store.saveUser(me.user)
+            refreshAccounts()
             refreshConversations()
             refreshFriends()
             refreshRequests()
@@ -115,6 +143,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val result = repo.login(account.trim(), password)
                 user = result.user
                 booting = false
+                showLoginScreen = false
+                addingAccount = false
+                disconnectWs()
+                resetChatData()
+                resetUpdateState()
+                refreshAccounts()
                 refreshConversations()
                 refreshFriends()
                 refreshRequests()
@@ -136,6 +170,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val result = repo.register(username.trim(), password, nickname.trim())
                 user = result.user
                 booting = false
+                showLoginScreen = false
+                addingAccount = false
+                disconnectWs()
+                resetChatData()
+                resetUpdateState()
+                refreshAccounts()
                 refreshConversations()
                 refreshFriends()
                 refreshRequests()
@@ -151,14 +191,126 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun logout() {
         viewModelScope.launch {
             repo.logout()
-            clearLocalSession()
+            disconnectWs()
+            store.logoutActive()
+            user = null
+            showLoginScreen = false
+            addingAccount = false
+            resetChatData()
+            resetUpdateState()
+            refreshAccounts()
+            error = null
+            booting = false
         }
     }
 
-    private fun clearLocalSession() {
-        disconnectWs()
-        ApiClient.token = null
-        user = null
+    fun beginAddAccount() {
+        if (user == null) return
+        error = null
+        addingAccount = true
+        showLoginScreen = true
+    }
+
+    fun cancelAddAccount() {
+        addingAccount = false
+        showLoginScreen = false
+        error = null
+    }
+
+    fun switchAccount(uid: Int) {
+        if (switchingAccount || uid == user?.uid) return
+        val target = store.account(uid) ?: return
+        if (target.token.isBlank()) {
+            error = "该账号需要重新登录"
+            return
+        }
+        val previousToken = store.token
+        val previousUser = user
+        viewModelScope.launch {
+            switchingAccount = true
+            error = null
+            ApiClient.token = target.token
+            try {
+                val me = repo.me()
+                disconnectWs()
+                store.activate(uid)
+                ApiClient.token = store.token
+                user = me.user
+                store.saveUser(me.user)
+                resetChatData()
+                resetUpdateState()
+                refreshAccounts()
+                refreshConversations()
+                refreshFriends()
+                refreshRequests()
+                connectWs()
+            } catch (e: Exception) {
+                ApiClient.token = previousToken
+                if (previousUser != null) user = previousUser
+                store.markInvalid(uid)
+                refreshAccounts()
+                error = friendly(e)
+            } finally {
+                switchingAccount = false
+            }
+        }
+    }
+
+    fun removeSavedAccount(uid: Int) {
+        if (uid == user?.uid) {
+            logout()
+            return
+        }
+        store.removeAccount(uid)
+        refreshAccounts()
+    }
+
+    fun checkUpdate() {
+        val current = user ?: return
+        if (updateChecking) return
+        viewModelScope.launch {
+            updateChecking = true
+            updateError = null
+            try {
+                val result = repo.latestApp(
+                    current.userGroup.ifBlank { "formal" },
+                    BuildConfig.VERSION_NAME,
+                    BuildConfig.VERSION_CODE
+                )
+                latestRelease = result.release
+                updateAvailable = result.updateAvailable
+                updateChecked = true
+            } catch (e: Exception) {
+                updateError = friendly(e)
+            } finally {
+                updateChecking = false
+            }
+        }
+    }
+
+    fun submitFeedback(type: String, content: String, contact: String) {
+        if (feedbackBusy) return
+        viewModelScope.launch {
+            feedbackBusy = true
+            feedbackError = null
+            feedbackDone = false
+            try {
+                repo.submitFeedback(type, content.trim(), contact.trim())
+                feedbackDone = true
+            } catch (e: Exception) {
+                feedbackError = friendly(e)
+            } finally {
+                feedbackBusy = false
+            }
+        }
+    }
+
+    fun resetFeedbackState() {
+        feedbackDone = false
+        feedbackError = null
+    }
+
+    private fun resetChatData() {
         conversations = emptyList()
         friends = emptyList()
         requests = emptyList()
@@ -166,6 +318,31 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         messages = emptyList()
         typingUsers = emptySet()
         searchResults = emptyList()
+        searchBusy = false
+        wsConnected = false
+    }
+
+    private fun refreshAccounts() {
+        accounts = store.accounts()
+    }
+
+    private fun resetUpdateState() {
+        latestRelease = null
+        updateAvailable = false
+        updateChecked = false
+        updateChecking = false
+        updateError = null
+    }
+
+    private fun clearLocalSession() {
+        disconnectWs()
+        store.logoutActive()
+        user = null
+        showLoginScreen = false
+        addingAccount = false
+        resetChatData()
+        resetUpdateState()
+        refreshAccounts()
         error = null
         booting = false
     }
@@ -288,6 +465,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 )
                 user = updated
                 store.saveUser(updated)
+                refreshAccounts()
             } catch (e: Exception) {
                 error = friendly(e)
             } finally {
@@ -380,6 +558,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val updated = repo.updateProfile(nickname.trim(), avatar.trim(), bio.trim())
                 user = updated
                 store.saveUser(updated)
+                refreshAccounts()
             } catch (e: Exception) {
                 error = friendly(e)
             }

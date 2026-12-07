@@ -1,5 +1,7 @@
 <template>
-  <div class="settings-page">
+  <div class="page-shell">
+    <NavRail active="me" />
+    <div class="settings-page">
     <header class="topbar">
       <button class="back-btn" @click="router.push('/me')">
         <el-icon><ArrowLeft /></el-icon>
@@ -92,6 +94,7 @@
     </main>
 
     <ProfileDialog v-model="showProfile" :initial-tab="profileTab" />
+    </div>
   </div>
 </template>
 
@@ -111,6 +114,7 @@ import {
 import { useAuthStore, type SavedAccount } from '../stores/auth'
 import { useChatStore } from '../stores/chat'
 import AppAvatar from '../components/AppAvatar.vue'
+import NavRail from '../components/NavRail.vue'
 import ProfileDialog from '../components/ProfileDialog.vue'
 
 const router = useRouter()
@@ -181,7 +185,15 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+.page-shell {
+  height: 100%;
+  display: flex;
+  overflow: hidden;
+}
+
 .settings-page {
+  flex: 1;
+  min-width: 0;
   height: 100%;
   display: flex;
   flex-direction: column;

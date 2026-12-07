@@ -123,3 +123,26 @@ data class PageResult<T>(
 )
 
 class ApiException(val code: Int, override val message: String) : Exception(message)
+
+data class AppRelease(
+    val id: Long = 0,
+    val platform: String = "android",
+    val version: String = "",
+    val build: Int = 0,
+    @SerializedName("file_name") val fileName: String = "",
+    @SerializedName("file_url") val fileUrl: String = "",
+    @SerializedName("file_size") val fileSize: Long = 0,
+    val changelog: String = "",
+    @SerializedName("force_update") val forceUpdate: Boolean = false,
+    @SerializedName("target_group") val targetGroup: String = "test",
+    val status: String = "draft"
+)
+
+data class LatestAppResult(
+    val release: AppRelease? = null,
+    @SerializedName("update_available") val updateAvailable: Boolean = false
+)
+
+data class FeedbackResult(
+    val status: String = "pending"
+)

@@ -1,5 +1,7 @@
 <template>
-  <div class="about-page">
+  <div class="page-shell">
+    <NavRail active="me" />
+    <div class="about-page">
     <header class="topbar">
       <button class="back-btn" @click="router.push('/me')">
         <el-icon><ArrowLeft /></el-icon>
@@ -100,6 +102,7 @@
 
       <p class="footer">MM · {{ site.site_name || 'zmvip.cn' }} · 让沟通更简单</p>
     </main>
+    </div>
   </div>
 </template>
 
@@ -117,6 +120,7 @@ import {
 import { feedbackApi, siteApi } from '../api'
 import type { AppRelease, SiteConfig } from '../api/types'
 import { useAuthStore } from '../stores/auth'
+import NavRail from '../components/NavRail.vue'
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -225,7 +229,15 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+.page-shell {
+  height: 100%;
+  display: flex;
+  overflow: hidden;
+}
+
 .about-page {
+  flex: 1;
+  min-width: 0;
   height: 100%;
   display: flex;
   flex-direction: column;

@@ -58,7 +58,11 @@ import androidx.compose.ui.unit.sp
 import cn.zmvip.mm.MainViewModel
 
 @Composable
-fun LoginScreen(vm: MainViewModel) {
+fun LoginScreen(
+    vm: MainViewModel,
+    adding: Boolean = false,
+    onCancel: (() -> Unit)? = null
+) {
     var registerMode by rememberSaveable { mutableStateOf(false) }
     var account by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
@@ -102,6 +106,17 @@ fun LoginScreen(vm: MainViewModel) {
             .fillMaxSize()
             .background(BrandGradient)
     ) {
+        if (adding && onCancel != null) {
+            TextButton(
+                onClick = onCancel,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .statusBarsPadding()
+                    .padding(start = 8.dp, top = 4.dp)
+            ) {
+                Text("取消", color = Color.White, fontSize = 14.sp)
+            }
+        }
         Box(
             modifier = Modifier
                 .size(260.dp)
@@ -190,13 +205,21 @@ fun LoginScreen(vm: MainViewModel) {
 
                     Spacer(Modifier.height(20.dp))
                     Text(
-                        text = if (registerMode) "创建新账号" else "欢迎回来",
+                        text = when {
+                            registerMode -> "创建新账号"
+                            adding -> "添加账号"
+                            else -> "欢迎回来"
+                        },
                         fontSize = 21.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = if (registerMode) "注册后自动分配连续用户 ID" else "使用用户名或用户 ID 登录",
+                        text = when {
+                            registerMode -> "注册后自动分配连续用户 ID"
+                            adding -> "登录后可在设置中随时切换账号"
+                            else -> "使用用户名或用户 ID 登录"
+                        },
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 12.5.sp
                     )
@@ -304,7 +327,11 @@ fun LoginScreen(vm: MainViewModel) {
                             Text("请稍候…")
                         } else {
                             Text(
-                                text = if (registerMode) "立即注册" else "进入聊天",
+                                text = when {
+                                    registerMode -> "立即注册"
+                                    adding -> "添加并切换"
+                                    else -> "进入聊天"
+                                },
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.SemiBold
                             )

@@ -1,6 +1,5 @@
 package cn.zmvip.mm.ui
 
-import cn.zmvip.mm.BuildConfig
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -36,12 +35,12 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.Message
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -90,7 +89,18 @@ fun MainScreen(vm: MainViewModel) {
     var showNewChat by rememberSaveable { mutableStateOf(false) }
     var showAddFriend by rememberSaveable { mutableStateOf(false) }
     var showEditProfile by rememberSaveable { mutableStateOf(false) }
+    var showSettings by rememberSaveable { mutableStateOf(false) }
+    var showAbout by rememberSaveable { mutableStateOf(false) }
     val unread = vm.conversations.sumOf { it.unreadCount }
+
+    if (showSettings) {
+        SettingsScreen(vm, onBack = { showSettings = false })
+        return
+    }
+    if (showAbout) {
+        AboutScreen(vm, onBack = { showAbout = false })
+        return
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -182,7 +192,12 @@ fun MainScreen(vm: MainViewModel) {
                         }
                     )
                     vm.error?.let { ErrorBanner(it) { vm.clearError() } }
-                    ProfileTab(vm) { showEditProfile = true }
+                    ProfileTab(
+                        vm = vm,
+                        onEdit = { showEditProfile = true },
+                        onSettings = { showSettings = true },
+                        onAbout = { showAbout = true }
+                    )
                 }
             }
         }
@@ -518,7 +533,12 @@ private fun FriendRow(friend: ContactUser, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ProfileTab(vm: MainViewModel, onEdit: () -> Unit) {
+private fun ProfileTab(
+    vm: MainViewModel,
+    onEdit: () -> Unit,
+    onSettings: () -> Unit,
+    onAbout: () -> Unit
+) {
     val me = vm.user ?: return
     Column(
         modifier = Modifier
@@ -598,17 +618,16 @@ private fun ProfileTab(vm: MainViewModel, onEdit: () -> Unit) {
                     modifier = Modifier.padding(start = 52.dp),
                     color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
                 )
-                ProfileItem(Icons.Rounded.Info, "关于 MM", "版本 ${BuildConfig.VERSION_NAME}") {}
+                ProfileItem(Icons.Rounded.Settings, "设置", "账号、切换账号与退出") {
+                    onSettings()
+                }
                 HorizontalDivider(
                     modifier = Modifier.padding(start = 52.dp),
                     color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
                 )
-                ProfileItem(
-                    icon = Icons.Rounded.Logout,
-                    title = "退出登录",
-                    subtitle = "退出当前账号",
-                    tint = MaterialTheme.colorScheme.error
-                ) { vm.logout() }
+                ProfileItem(Icons.Rounded.Info, "关于 MM", "软件更新、帮助与反馈") {
+                    onAbout()
+                }
             }
         }
 

@@ -33,7 +33,6 @@ class MmRepository(private val store: SessionStore) {
     suspend fun logout() {
         runCatching { io { ApiClient.post<Unit>("/auth/logout") } }
         ApiClient.token = null
-        store.clear()
     }
 
     suspend fun updateProfile(nickname: String, avatar: String, bio: String): User = io {
@@ -124,5 +123,25 @@ class MmRepository(private val store: SessionStore) {
     suspend fun presence(uids: List<Int>): Map<String, Boolean> = io {
         if (uids.isEmpty()) emptyMap()
         else ApiClient.get("/presence", mapOf("uids" to uids.joinToString(",")))
+    }
+
+    suspend fun latestApp(group: String, version: String, build: Int): LatestAppResult = io {
+        ApiClient.get(
+            "/app/latest",
+            mapOf(
+                "platform" to "android",
+                "group" to group,
+                "version" to version,
+                "build" to build.toString()
+            ),
+            auth = false
+        )
+    }
+
+    suspend fun submitFeedback(type: String, content: String, contact: String): FeedbackResult = io {
+        ApiClient.post(
+            "/feedback",
+            mapOf("type" to type, "content" to content, "contact" to contact)
+        )
     }
 }

@@ -1,5 +1,7 @@
 <template>
-  <div class="me-page">
+  <div class="me-shell">
+    <NavRail active="me" />
+    <div class="me-page">
     <header class="topbar">
       <button class="back-btn" @click="goChat">
         <el-icon><ArrowLeft /></el-icon>
@@ -119,7 +121,8 @@
       </button>
     </nav>
 
-    <ProfileDialog v-model="showProfile" :initial-tab="profileTab" />
+      <ProfileDialog v-model="showProfile" :initial-tab="profileTab" />
+    </div>
   </div>
 </template>
 
@@ -142,6 +145,7 @@ import { useAuthStore } from '../stores/auth'
 import { useChatStore } from '../stores/chat'
 import { roleLabel } from '../utils/format'
 import AppAvatar from '../components/AppAvatar.vue'
+import NavRail from '../components/NavRail.vue'
 import ProfileDialog from '../components/ProfileDialog.vue'
 
 const router = useRouter()
@@ -178,7 +182,15 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+.me-shell {
+  height: 100%;
+  display: flex;
+  overflow: hidden;
+}
+
 .me-page {
+  flex: 1;
+  min-width: 0;
   height: 100%;
   display: flex;
   flex-direction: column;
