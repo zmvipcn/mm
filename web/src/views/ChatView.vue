@@ -22,29 +22,18 @@
             {{ chat.incomingRequests.length }}
           </i>
         </button>
-        <button v-if="auth.isAdmin" class="rail-btn" @click="router.push('/admin')">
-          <el-icon><DataAnalysis /></el-icon>
-          <span>管理</span>
-        </button>
-        <button class="rail-btn" @click="router.push('/download')">
-          <el-icon><Download /></el-icon>
-          <span>下载</span>
-        </button>
       </nav>
 
       <div class="rail-bottom">
-        <button class="rail-avatar" @click="showProfile = true">
+        <button class="rail-me" @click="router.push('/me')">
           <AppAvatar
             :src="auth.user?.avatar"
             :name="auth.user?.nickname"
             :uid="auth.user?.uid"
-            :size="42"
-            :radius="14"
+            :size="40"
+            :radius="13"
           />
-        </button>
-        <button class="rail-btn rail-logout" @click="logout">
-          <el-icon><SwitchButton /></el-icon>
-          <span>退出</span>
+          <span>我的</span>
         </button>
       </div>
     </aside>
@@ -174,7 +163,7 @@
           </template>
         </div>
 
-        <footer class="me-card" @click="showProfile = true">
+        <footer class="me-card" @click="router.push('/me')">
           <AppAvatar
             :src="auth.user?.avatar"
             :name="auth.user?.nickname"
@@ -211,15 +200,7 @@
           {{ chat.incomingRequests.length }}
         </i>
       </button>
-      <button v-if="auth.isAdmin" class="mnav-btn" @click="router.push('/admin')">
-        <el-icon><DataAnalysis /></el-icon>
-        <span>管理</span>
-      </button>
-      <button class="mnav-btn" @click="router.push('/download')">
-        <el-icon><Download /></el-icon>
-        <span>下载</span>
-      </button>
-      <button :class="['mnav-btn', { active: showProfile }]" @click="showProfile = true">
+      <button class="mnav-btn" @click="router.push('/me')">
         <AppAvatar
           :src="auth.user?.avatar"
           :name="auth.user?.nickname"
@@ -231,7 +212,6 @@
       </button>
     </nav>
 
-    <ProfileDialog v-model="showProfile" @logout="logout" />
     <AddFriendDialog v-model="showAddFriend" />
     <CreateGroupDialog v-model="showGroup" />
   </div>
@@ -239,15 +219,11 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
-import { ElMessageBox } from 'element-plus'
+import { useRoute, useRouter } from 'vue-router'
 import {
   ChatDotRound,
-  DataAnalysis,
-  Download,
   Plus,
   Search,
-  SwitchButton,
   User
 } from '@element-plus/icons-vue'
 import { useAuthStore } from '../stores/auth'
@@ -256,17 +232,16 @@ import { formatTime, roleLabel } from '../utils/format'
 import type { Conversation } from '../api/types'
 import AppAvatar from '../components/AppAvatar.vue'
 import ChatWindow from '../components/ChatWindow.vue'
-import ProfileDialog from '../components/ProfileDialog.vue'
 import AddFriendDialog from '../components/AddFriendDialog.vue'
 import CreateGroupDialog from '../components/CreateGroupDialog.vue'
 
 const router = useRouter()
+const route = useRoute()
 const auth = useAuthStore()
 const chat = useChatStore()
 
 const tab = ref<'chats' | 'contacts'>('chats')
 const keyword = ref('')
-const showProfile = ref(false)
 const showAddFriend = ref(false)
 const showGroup = ref(false)
 
@@ -309,6 +284,7 @@ function previewOf(conv: Conversation) {
 
 function switchTab(next: 'chats' | 'contacts') {
   tab.value = next
+  router.replace({ path: '/', query: next === 'contacts' ? { tab: 'contacts' } : {} })
   if (chat.activeId) chat.closeActive()
 }
 
@@ -316,22 +292,8 @@ async function openFriend(uid: number) {
   await chat.createDirect(uid)
 }
 
-async function logout() {
-  try {
-    await ElMessageBox.confirm('确定退出当前账号？', '退出登录', {
-      type: 'warning',
-      confirmButtonText: '退出',
-      cancelButtonText: '取消'
-    })
-  } catch {
-    return
-  }
-  await auth.logout()
-  chat.reset()
-  router.replace('/login')
-}
-
 onMounted(async () => {
+  if (route.query.tab === 'contacts') tab.value = 'contacts'
   try {
     await auth.fetchMe()
     await chat.init()
@@ -440,20 +402,28 @@ onMounted(async () => {
   gap: 14px;
 }
 
-.rail-avatar {
+.rail-me {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 4px 4px;
   border: none;
+  border-radius: 15px;
   background: transparent;
-  padding: 0;
+  color: #8b97b8;
+  font-size: 11px;
   cursor: pointer;
-  border-radius: 14px;
+  transition: all 0.18s ease;
 }
 
-.rail-avatar:hover {
-  outline: 2px solid rgba(165, 180, 252, 0.5);
+.rail-me:hover {
+  color: #c7d2fe;
+  background: rgba(255, 255, 255, 0.06);
 }
 
-.rail-logout {
-  color: #7b88a8;
+.rail-me :deep(.avatar) {
+  box-shadow: 0 0 0 2px rgba(165, 180, 252, 0.28);
 }
 
 .workspace {

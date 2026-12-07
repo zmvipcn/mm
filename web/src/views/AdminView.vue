@@ -2,7 +2,7 @@
   <div class="admin-page">
     <header class="admin-head">
       <div class="head-left">
-        <button class="back-btn" @click="router.push('/')">
+        <button class="back-btn" @click="router.push('/me')">
           <el-icon><ArrowLeft /></el-icon>
         </button>
         <div class="brand">
@@ -27,7 +27,7 @@
             <span>{{ roleLabel(auth.user?.role) }} · ID {{ auth.user?.uid }}</span>
           </div>
         </div>
-        <el-button :icon="ChatDotRound" @click="router.push('/')">返回聊天</el-button>
+        <el-button :icon="ChatDotRound" @click="router.push('/me')">返回我的</el-button>
       </div>
     </header>
 

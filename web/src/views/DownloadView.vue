@@ -10,7 +10,7 @@
       </div>
       <el-button round @click="goBack">
         <el-icon><ArrowLeft /></el-icon>
-        {{ auth.isLogged ? '返回聊天' : '登录' }}
+        {{ auth.isLogged ? '返回我的' : '登录' }}
       </el-button>
     </header>
 
@@ -112,7 +112,7 @@ const auth = useAuthStore()
 const router = useRouter()
 
 function goBack() {
-  router.push(auth.isLogged ? '/' : '/login')
+  router.push(auth.isLogged ? '/me' : '/login')
 }
 </script>
 

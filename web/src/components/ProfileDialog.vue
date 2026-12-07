@@ -1,5 +1,5 @@
 <template>
-  <el-dialog v-model="visible" title="个人资料" width="460px">
+  <el-dialog v-model="visible" title="个人资料" width="min(460px, 92vw)">
     <div class="profile-head">
       <AppAvatar :src="form.avatar" :name="form.nickname" :uid="auth.user?.uid" :size="72" :radius="22" />
       <div class="profile-id">
@@ -52,7 +52,10 @@ import { authApi, uploadApi } from '../api'
 import { useAuthStore } from '../stores/auth'
 import AppAvatar from './AppAvatar.vue'
 
-const props = defineProps<{ modelValue: boolean }>()
+const props = defineProps<{
+  modelValue: boolean
+  initialTab?: 'profile' | 'password'
+}>()
 const emit = defineEmits<{
   (e: 'update:modelValue', v: boolean): void
   (e: 'logout'): void
@@ -74,6 +77,7 @@ watch(
   () => props.modelValue,
   (open) => {
     if (open && auth.user) {
+      tab.value = props.initialTab || 'profile'
       form.nickname = auth.user.nickname
       form.bio = auth.user.bio
       form.avatar = auth.user.avatar
