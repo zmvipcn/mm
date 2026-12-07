@@ -21,6 +21,7 @@ keys/*.cer
 keys/*.key
 keys/*.pem
 keys/*.password
+keys/*.env
 keys/*.txt
 !keys/README.md
 

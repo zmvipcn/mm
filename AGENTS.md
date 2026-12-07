@@ -37,6 +37,9 @@
 - 部署后属主统一为 `www:www`。
 - 后端重启：`systemctl restart mm-server`。
 - Android 产物发布为 `downloads/mm-android-latest.apk`，下载页引用 `/downloads/mm-android-latest.apk`。
+- Android 一律构建**生产签名 Release APK**，禁止再发布 debug 包；`versionName` 按 `1.0.1`、`1.0.2` 递增，`versionCode` 同步 `+1`。
+- 签名材料只放在 `keys/android-release.jks` 与 `keys/android-signing.env`（均已忽略入库），服务器备份到 `/www/wwwroot/mm.zmvip.cn/keys/`，权限 `600`。
+- Android 上传管理后台后必须自动推送到 `test` 分组，同时替换静态包 `downloads/mm-android-latest.apk`。
 
 ## 关键约定
 

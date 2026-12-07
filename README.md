@@ -64,14 +64,14 @@ DB_PASS='MySQL密码' REDIS_PASSWORD='Redis密码' \
 
 | 平台 | 技术栈 | 构建环境 | 说明 |
 | --- | --- | --- | --- |
-| Android | Kotlin + Jetpack Compose | JDK 17、Android SDK 34、Gradle 8.7 | `cd app/android && ./gradlew assembleDebug` |
+| Android | Kotlin + Jetpack Compose | JDK 17、Android SDK 34、Gradle 8.7 | `cd app/android && ./gradlew assembleRelease`（生产签名） |
 | HarmonyOS | ArkTS Stage 模型 | DevEco Studio 5.0+、HarmonyOS SDK API 12 | 打开 `app/harmony` 自动签名后运行 |
 | iOS | SwiftUI | Xcode 15+、iOS 16+ | 打开 `app/ios/MM.xcodeproj`，选择 Team 后运行 |
 
 三端均支持登录 / 注册、好友与在线状态、单聊文本与图片、未读数、正在输入、断线重连、资料与头像修改、修改密码。
 
 Web 端另有独立的「我的 / 设置 / 关于」页面：多账号保存与切换、退出登录、软件更新检查、常见问题与意见反馈。管理后台上线首页统计、用户、文件、客户端版本、系统配置、帮助中心与反馈处理，测试分组可直接推送 APK 安装包。
-Android 调试包已在 JDK 17 + Android SDK 34 环境构建通过；HarmonyOS 需 DevEco Studio，iOS 需 macOS + Xcode。
+Android 生产签名 Release 包已在 JDK 17 + Android SDK 34 环境构建通过；HarmonyOS 需 DevEco Studio，iOS 需 macOS + Xcode。
 签名材料说明见 [keys/README.md](keys/README.md)。
 
 ## 测试账号

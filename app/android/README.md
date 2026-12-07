@@ -27,24 +27,28 @@ const val WS_URL = "wss://mm.zmvip.cn/api/ws"
 
 ## 构建
 
+生产发布必须使用 Release 签名包，版本号每次递增（`versionName` 加补丁号、`versionCode` 加 1）：
+
 ```bash
 cd app/android
-./gradlew assembleDebug
-# 产物：app/build/outputs/apk/debug/app-debug.apk
+./gradlew assembleRelease
+# 产物：app/build/outputs/apk/release/app-release.apk
 ```
 
 Android Studio 直接打开 `app/android` 目录即可。
 
 ## 发布签名
 
-在仓库根目录生成密钥（不要提交到 Git）：
+发布密钥只在首次发布时生成一次，后续必须复用，丢失后将无法覆盖安装升级（不要提交到 Git）：
 
 ```bash
 keytool -genkeypair -v \
   -keystore keys/android-release.jks \
   -alias mm \
-  -keyalg RSA -keysize 2048 -validity 10000
+  -keyalg RSA -keysize 4096 -validity 10000
 ```
+
+口令记录在 `keys/android-signing.env`，并备份到服务器。
 
 复制 `keystore.properties.example` 为 `app/android/keystore.properties` 并填写：
 
@@ -55,14 +59,9 @@ keyAlias=mm
 keyPassword=你的key密码
 ```
 
-`storeFile` 相对 `app/android` 目录解析。配置存在时 `assembleRelease` 自动签名：
+`storeFile` 相对 `app/android` 目录解析。配置存在时 `assembleRelease` 自动签名，发布前用 `apksigner verify` 校验。
 
-```bash
-./gradlew assembleRelease
-# 产物：app/build/outputs/apk/release/app-release.apk
-```
-
-生产密钥同时备份到服务器 `/www/wwwroot/mm.zmvip.cn/keys/`（权限 700）。
+生产密钥同时备份到服务器 `/www/wwwroot/mm.zmvip.cn/keys/`（权限 700）。发布包上传管理后台后自动推送给 `test` 分组，并替换 `downloads/mm-android-latest.apk`。
 
 ## 目录
 

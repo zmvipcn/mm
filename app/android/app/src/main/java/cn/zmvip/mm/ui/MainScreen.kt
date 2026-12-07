@@ -1,5 +1,6 @@
 package cn.zmvip.mm.ui
 
+import cn.zmvip.mm.BuildConfig
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -597,7 +598,7 @@ private fun ProfileTab(vm: MainViewModel, onEdit: () -> Unit) {
                     modifier = Modifier.padding(start = 52.dp),
                     color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
                 )
-                ProfileItem(Icons.Rounded.Info, "关于 MM", "版本 1.0.0") {}
+                ProfileItem(Icons.Rounded.Info, "关于 MM", "版本 ${BuildConfig.VERSION_NAME}") {}
                 HorizontalDivider(
                     modifier = Modifier.padding(start = 52.dp),
                     color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
