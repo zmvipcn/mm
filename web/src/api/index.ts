@@ -1,10 +1,14 @@
 import http from './http'
 import type {
+  AppRelease,
   AuthResult,
   ContactUser,
   Conversation,
+  Feedback,
+  FileEntry,
   FriendRequest,
   Message,
+  SiteConfig,
   User
 } from './types'
 
@@ -79,6 +83,19 @@ export const deviceApi = {
     http.post('/devices', { platform, token })
 }
 
+export const siteApi = {
+  config: () => http.get<any, SiteConfig>('/site/config'),
+  latestApp: (params: { platform: string; group?: string; version?: string; build?: number }) =>
+    http.get<any, { release: AppRelease | null; update_available: boolean }>('/app/latest', {
+      params
+    })
+}
+
+export const feedbackApi = {
+  submit: (payload: { type: string; content: string; contact: string }) =>
+    http.post('/feedback', payload)
+}
+
 export const adminApi = {
   users: (params: Record<string, any>) =>
     http.get<any, { list: User[]; total: number; page: number; size: number }>(
@@ -100,5 +117,42 @@ export const adminApi = {
       conversations: number
       online: number
       groups: Record<string, number>
-    }>('/admin/stats')
+      apps: number
+      feedback_pending: number
+    }>('/admin/stats'),
+  files: (params: Record<string, any>) =>
+    http.get<any, { list: FileEntry[]; total: number; page: number; size: number; total_size: number }>(
+      '/admin/files',
+      { params }
+    ),
+  deleteFile: (scope: string, path: string) =>
+    http.delete('/admin/files', { params: { scope, path } }),
+  apps: (params: Record<string, any>) =>
+    http.get<any, { list: AppRelease[]; total: number; page: number; size: number }>('/admin/apps', {
+      params
+    }),
+  uploadApp: (form: FormData, onProgress?: (percent: number) => void) =>
+    http.post<any, AppRelease>('/admin/apps', form, {
+      timeout: 300000,
+      onUploadProgress: (e) => {
+        if (onProgress && e.total) onProgress(Math.round((e.loaded / e.total) * 100))
+      }
+    }),
+  updateApp: (id: number, payload: Record<string, any>) =>
+    http.put<any, AppRelease>(`/admin/apps/${id}`, payload),
+  pushApp: (id: number, target_group: string) =>
+    http.post<any, AppRelease>(`/admin/apps/${id}/push`, { target_group }),
+  offlineApp: (id: number) => http.post<any, AppRelease>(`/admin/apps/${id}/offline`),
+  deleteApp: (id: number) => http.delete(`/admin/apps/${id}`),
+  settings: () => http.get<any, Record<string, string>>('/admin/settings'),
+  saveSettings: (payload: Record<string, string>) =>
+    http.put<any, Record<string, string>>('/admin/settings', payload),
+  feedback: (params: Record<string, any>) =>
+    http.get<any, { list: Feedback[]; total: number; page: number; size: number }>(
+      '/admin/feedback',
+      { params }
+    ),
+  updateFeedback: (id: number, payload: Record<string, any>) =>
+    http.put(`/admin/feedback/${id}`, payload),
+  deleteFeedback: (id: number) => http.delete(`/admin/feedback/${id}`)
 }

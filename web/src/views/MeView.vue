@@ -53,6 +53,12 @@
 
       <section class="menu-card">
         <div class="menu-title">账号</div>
+        <button class="menu-row" @click="router.push('/settings')">
+          <span class="menu-icon"><el-icon><Setting /></el-icon></span>
+          <span class="menu-label">设置</span>
+          <span class="menu-extra">账号、切换账号与退出</span>
+          <el-icon class="menu-chevron"><ArrowRight /></el-icon>
+        </button>
         <button class="menu-row" @click="openProfile('profile')">
           <span class="menu-icon"><el-icon><User /></el-icon></span>
           <span class="menu-label">个人资料</span>
@@ -81,12 +87,13 @@
           <span class="menu-extra">Android 可用</span>
           <el-icon class="menu-chevron"><ArrowRight /></el-icon>
         </button>
+        <button class="menu-row" @click="router.push('/about')">
+          <span class="menu-icon about"><el-icon><InfoFilled /></el-icon></span>
+          <span class="menu-label">关于</span>
+          <span class="menu-extra">软件更新、帮助与反馈</span>
+          <el-icon class="menu-chevron"><ArrowRight /></el-icon>
+        </button>
       </section>
-
-      <button class="logout-btn" @click="logout">
-        <el-icon><SwitchButton /></el-icon>
-        退出登录
-      </button>
 
       <p class="version">MM · v1.0.0</p>
     </main>
@@ -112,14 +119,13 @@
       </button>
     </nav>
 
-    <ProfileDialog v-model="showProfile" :initial-tab="profileTab" @logout="logout" />
+    <ProfileDialog v-model="showProfile" :initial-tab="profileTab" />
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessageBox } from 'element-plus'
 import {
   ArrowLeft,
   ArrowRight,
@@ -127,8 +133,9 @@ import {
   DataAnalysis,
   Download,
   EditPen,
+  InfoFilled,
   Lock,
-  SwitchButton,
+  Setting,
   User
 } from '@element-plus/icons-vue'
 import { useAuthStore } from '../stores/auth'
@@ -158,22 +165,6 @@ function goChat() {
 function goContacts() {
   if (chat.activeId) chat.closeActive()
   router.push({ path: '/', query: { tab: 'contacts' } })
-}
-
-async function logout() {
-  try {
-    await ElMessageBox.confirm('确定退出当前账号？', '退出登录', {
-      type: 'warning',
-      confirmButtonText: '退出',
-      cancelButtonText: '取消'
-    })
-  } catch {
-    return
-  }
-  showProfile.value = false
-  await auth.logout()
-  chat.reset()
-  router.replace('/login')
 }
 
 onMounted(async () => {
@@ -252,7 +243,6 @@ onMounted(async () => {
 
 .hero-card,
 .menu-card,
-.logout-btn,
 .version {
   width: 100%;
   max-width: 680px;
@@ -477,6 +467,11 @@ onMounted(async () => {
   color: #059669;
 }
 
+.menu-icon.about {
+  background: #f5f3ff;
+  color: #7c3aed;
+}
+
 .menu-label {
   flex: 1;
   min-width: 0;
@@ -507,27 +502,6 @@ onMounted(async () => {
   color: #cbd5e1;
   font-size: 14px;
   flex-shrink: 0;
-}
-
-.logout-btn {
-  height: 48px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  border: 1px solid #fee2e2;
-  border-radius: 16px;
-  background: #fff;
-  color: #dc2626;
-  font-size: 13.5px;
-  font-weight: 650;
-  cursor: pointer;
-  transition: all 0.16s ease;
-}
-
-.logout-btn:hover {
-  background: #fef2f2;
-  border-color: #fecaca;
 }
 
 .version {
@@ -609,9 +583,6 @@ onMounted(async () => {
   }
   .menu-card {
     border-radius: 19px;
-  }
-  .logout-btn {
-    height: 46px;
   }
   .mobile-nav {
     display: flex;

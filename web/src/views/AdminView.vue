@@ -9,7 +9,7 @@
           <div class="brand-mark">M</div>
           <div>
             <h1>管理控制台</h1>
-            <p>用户、权限与运行数据</p>
+            <p>用户、文件、客户端与系统配置</p>
           </div>
         </div>
       </div>
@@ -31,7 +31,25 @@
       </div>
     </header>
 
-    <main class="admin-main">
+    <div class="admin-body">
+      <aside class="admin-side">
+        <button
+          v-for="item in menus"
+          :key="item.key"
+          :class="['side-btn', { active: menu === item.key }]"
+          @click="menu = item.key"
+        >
+          <el-icon><component :is="item.icon" /></el-icon>
+          <span>{{ item.label }}</span>
+          <i v-if="item.key === 'help' && stats.feedback_pending" class="side-badge">
+            {{ stats.feedback_pending }}
+          </i>
+        </button>
+        <div class="side-foot">MM Admin<br />v1.0.0</div>
+      </aside>
+
+      <main class="admin-main">
+      <template v-if="menu === 'home'">
       <section class="stat-grid">
         <div class="stat-card">
           <span class="stat-icon i1"><el-icon><User /></el-icon></span>
@@ -86,7 +104,35 @@
         </div>
       </section>
 
-      <section class="table-card">
+      <section class="quick-grid">
+        <button class="quick-card" @click="menu = 'apps'">
+          <span class="quick-icon apps"><el-icon><Cellphone /></el-icon></span>
+          <div>
+            <b>客户端管理</b>
+            <span>{{ stats.apps }} 个版本 · 上传 / 推送</span>
+          </div>
+          <el-icon class="quick-arrow"><ArrowRight /></el-icon>
+        </button>
+        <button class="quick-card" @click="menu = 'help'">
+          <span class="quick-icon feedback"><el-icon><ChatLineSquare /></el-icon></span>
+          <div>
+            <b>用户反馈</b>
+            <span>{{ stats.feedback_pending }} 条待处理</span>
+          </div>
+          <el-icon class="quick-arrow"><ArrowRight /></el-icon>
+        </button>
+        <button class="quick-card" @click="menu = 'settings'">
+          <span class="quick-icon config"><el-icon><Setting /></el-icon></span>
+          <div>
+            <b>系统配置</b>
+            <span>站点信息 / 注册 / 反馈</span>
+          </div>
+          <el-icon class="quick-arrow"><ArrowRight /></el-icon>
+        </button>
+      </section>
+      </template>
+
+      <section v-else-if="menu === 'users'" class="table-card">
         <div class="table-head">
           <div class="filters">
             <el-input
@@ -205,7 +251,13 @@
           />
         </div>
       </section>
-    </main>
+
+      <AdminFiles v-else-if="menu === 'files'" />
+      <AdminApps v-else-if="menu === 'apps'" />
+      <AdminSettings v-else-if="menu === 'settings'" />
+      <AdminHelp v-else-if="menu === 'help'" />
+      </main>
+    </div>
 
     <el-dialog v-model="createVisible" title="新建用户" width="460px">
       <label class="label">用户名</label>
@@ -276,15 +328,22 @@ import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   ArrowLeft,
+  ArrowRight,
+  Cellphone,
   ChatDotRound,
+  ChatLineSquare,
   Connection,
   DataAnalysis,
   Delete,
   Edit,
+  FolderOpened,
+  HomeFilled,
   Key,
   Plus,
+  QuestionFilled,
   Refresh,
   Search,
+  Setting,
   User
 } from '@element-plus/icons-vue'
 import { adminApi } from '../api'
@@ -292,10 +351,24 @@ import type { User as UserType } from '../api/types'
 import { useAuthStore } from '../stores/auth'
 import { formatFullTime, groupLabel, roleLabel } from '../utils/format'
 import AppAvatar from '../components/AppAvatar.vue'
+import AdminFiles from './admin/AdminFiles.vue'
+import AdminApps from './admin/AdminApps.vue'
+import AdminSettings from './admin/AdminSettings.vue'
+import AdminHelp from './admin/AdminHelp.vue'
 
 const router = useRouter()
 const auth = useAuthStore()
 const isSuper = computed(() => auth.user?.role === 'super_admin')
+
+const menu = ref<'home' | 'users' | 'files' | 'apps' | 'settings' | 'help'>('home')
+const menus = [
+  { key: 'home', label: '首页', icon: HomeFilled },
+  { key: 'users', label: '用户管理', icon: User },
+  { key: 'files', label: '文件管理', icon: FolderOpened },
+  { key: 'apps', label: '客户端管理', icon: Cellphone },
+  { key: 'settings', label: '系统配置', icon: Setting },
+  { key: 'help', label: '帮助', icon: QuestionFilled }
+] as const
 
 const users = ref<UserType[]>([])
 const total = ref(0)
@@ -312,6 +385,8 @@ const stats = ref({
   messages: 0,
   conversations: 0,
   disabled: 0,
+  apps: 0,
+  feedback_pending: 0,
   groups: { test: 0, trial: 0, formal: 0 } as Record<string, number>
 })
 
@@ -592,10 +667,163 @@ onMounted(loadAll)
   color: #94a3b8;
 }
 
-.admin-main {
-  max-width: 1320px;
+.admin-body {
+  max-width: 1460px;
   margin: 0 auto;
-  padding: 26px 34px 60px;
+  padding: 24px 34px 60px;
+  display: flex;
+  align-items: flex-start;
+  gap: 22px;
+}
+
+.admin-side {
+  width: 190px;
+  flex-shrink: 0;
+  position: sticky;
+  top: 108px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px;
+  background: #fff;
+  border-radius: 20px;
+  box-shadow: 0 14px 34px rgba(15, 23, 42, 0.06);
+}
+
+.side-btn {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 12px;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  color: #64748b;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.side-btn .el-icon {
+  font-size: 18px;
+}
+
+.side-btn:hover {
+  background: #f7f9ff;
+  color: var(--mm-primary);
+}
+
+.side-btn.active {
+  background: linear-gradient(135deg, #6366f1, #8b5cf6);
+  color: #fff;
+  box-shadow: 0 8px 20px rgba(99, 102, 241, 0.28);
+}
+
+.side-badge {
+  position: absolute;
+  right: 10px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: #ef4444;
+  color: #fff;
+  font-size: 9.5px;
+  font-style: normal;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+}
+
+.side-foot {
+  margin-top: 8px;
+  padding: 12px 12px 4px;
+  border-top: 1px solid #f1f5f9;
+  font-size: 10px;
+  line-height: 1.7;
+  color: #a8b3c7;
+}
+
+.admin-main {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.quick-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+  margin-top: 20px;
+}
+
+.quick-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid #eef1f7;
+  border-radius: 16px;
+  background: #fff;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.04);
+  transition: all 0.16s ease;
+}
+
+.quick-card:hover {
+  transform: translateY(-1px);
+  border-color: #c7d2fe;
+  box-shadow: 0 14px 30px rgba(99, 102, 241, 0.12);
+}
+
+.quick-icon {
+  width: 42px;
+  height: 42px;
+  flex-shrink: 0;
+  border-radius: 13px;
+  display: grid;
+  place-items: center;
+  font-size: 19px;
+  background: #eef2ff;
+  color: #6366f1;
+}
+
+.quick-icon.feedback {
+  background: #fff7ed;
+  color: #f97316;
+}
+
+.quick-icon.config {
+  background: #f5f3ff;
+  color: #7c3aed;
+}
+
+.quick-card div {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.quick-card b {
+  font-size: 13px;
+  color: #1e293b;
+}
+
+.quick-card span {
+  font-size: 10.5px;
+  color: #94a3b8;
+}
+
+.quick-arrow {
+  color: #cbd5e1;
+  font-size: 14px;
 }
 
 .stat-grid {
@@ -828,8 +1056,32 @@ onMounted(loadAll)
   .admin-head {
     padding: 0 16px;
   }
+  .admin-body {
+    flex-direction: column;
+    padding: 14px 14px 40px;
+    gap: 14px;
+  }
+  .admin-side {
+    position: static;
+    width: 100%;
+    flex-direction: row;
+    overflow-x: auto;
+    padding: 8px;
+    border-radius: 16px;
+  }
+  .side-btn {
+    flex-shrink: 0;
+    padding: 9px 12px;
+    white-space: nowrap;
+  }
+  .side-foot {
+    display: none;
+  }
   .admin-main {
-    padding: 18px 14px 40px;
+    width: 100%;
+  }
+  .quick-grid {
+    grid-template-columns: 1fr;
   }
   .admin-user {
     display: none;

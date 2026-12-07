@@ -74,3 +74,55 @@ export interface AuthResult {
 export interface MessageExtra {
   [key: string]: any
 }
+export interface AppRelease {
+  id: number
+  platform: 'android' | 'harmony' | 'ios'
+  version: string
+  build: number
+  file_name: string
+  file_url: string
+  file_size: number
+  changelog: string
+  force_update: boolean
+  target_group: 'test' | 'trial' | 'formal' | 'all'
+  status: 'draft' | 'published' | 'offline'
+  downloads: number
+  created_by: number
+  created_at: string
+  updated_at: string
+  published_at?: string
+}
+
+export interface FileEntry {
+  name: string
+  path: string
+  url: string
+  ext: string
+  size: number
+  mod_time: string
+}
+
+export interface Feedback {
+  id: number
+  user_uid: number
+  type: 'bug' | 'feature' | 'other'
+  content: string
+  contact: string
+  status: 'pending' | 'processing' | 'done'
+  reply: string
+  created_at: string
+  updated_at: string
+  nickname?: string
+  username?: string
+}
+
+export interface SiteConfig {
+  site_name: string
+  site_description: string
+  announcement: string
+  support_email: string
+  register_enabled: boolean
+  maintenance_mode: boolean
+  feedback_enabled: boolean
+  app_download_note: string
+}

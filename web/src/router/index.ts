@@ -11,6 +11,18 @@ const router = createRouter({
       meta: { requiresAuth: true }
     },
     {
+      path: '/settings',
+      name: 'settings',
+      component: () => import('../views/SettingsView.vue'),
+      meta: { requiresAuth: true }
+    },
+    {
+      path: '/about',
+      name: 'about',
+      component: () => import('../views/AboutView.vue'),
+      meta: { requiresAuth: true }
+    },
+    {
       path: '/login',
       name: 'login',
       component: () => import('../views/LoginView.vue'),
@@ -42,7 +54,7 @@ router.beforeEach((to) => {
   if (to.meta.requiresAuth && !auth.isLogged) {
     return { name: 'login', query: { redirect: to.fullPath } }
   }
-  if (to.meta.guestOnly && auth.isLogged) {
+  if (to.meta.guestOnly && auth.isLogged && to.query.add !== '1') {
     return { name: 'chat' }
   }
   if (to.meta.adminOnly && !auth.isAdmin) {

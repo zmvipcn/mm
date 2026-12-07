@@ -335,12 +335,14 @@ func (a *App) AdminResetPassword(c *gin.Context) {
 }
 
 func (a *App) AdminStats(c *gin.Context) {
-	var total, disabled, admins, messages, conversations int
+	var total, disabled, admins, messages, conversations, apps, feedbackPending int
 	_ = a.DB.QueryRow("SELECT COUNT(*) FROM users").Scan(&total)
 	_ = a.DB.QueryRow("SELECT COUNT(*) FROM users WHERE status = 0").Scan(&disabled)
 	_ = a.DB.QueryRow("SELECT COUNT(*) FROM users WHERE role IN ('admin','super_admin')").Scan(&admins)
 	_ = a.DB.QueryRow("SELECT COUNT(*) FROM messages WHERE deleted = 0").Scan(&messages)
 	_ = a.DB.QueryRow("SELECT COUNT(*) FROM conversations").Scan(&conversations)
+	_ = a.DB.QueryRow("SELECT COUNT(*) FROM app_releases").Scan(&apps)
+	_ = a.DB.QueryRow("SELECT COUNT(*) FROM feedback WHERE status = 'pending'").Scan(&feedbackPending)
 	groupCounts := map[string]int{"test": 0, "trial": 0, "formal": 0}
 	rows, err := a.DB.Query("SELECT user_group, COUNT(*) FROM users GROUP BY user_group")
 	if err == nil {
@@ -358,12 +360,14 @@ func (a *App) AdminStats(c *gin.Context) {
 		online = len(keys)
 	}
 	util.OK(c, gin.H{
-		"users":         total,
-		"disabled":      disabled,
-		"admins":        admins,
-		"messages":      messages,
-		"conversations": conversations,
-		"online":        online,
-		"groups":        groupCounts,
+		"users":            total,
+		"disabled":         disabled,
+		"admins":           admins,
+		"messages":         messages,
+		"conversations":    conversations,
+		"online":           online,
+		"groups":           groupCounts,
+		"apps":             apps,
+		"feedback_pending": feedbackPending,
 	})
 }

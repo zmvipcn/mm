@@ -37,7 +37,11 @@
 
       <section class="form-panel">
         <div class="form-card">
-          <div class="tabs">
+          <button v-if="adding" class="add-back" @click="router.replace('/settings')">
+            <el-icon><ArrowLeft /></el-icon>
+            返回账号设置
+          </button>
+          <div v-if="!adding" class="tabs">
             <button :class="{ active: mode === 'login' }" @click="switchMode('login')">登录</button>
             <button :class="{ active: mode === 'register' }" @click="switchMode('register')">
               注册
@@ -45,8 +49,9 @@
           </div>
 
           <div class="form-head">
-            <h3>{{ mode === 'login' ? '欢迎回来' : '创建新账号' }}</h3>
-            <p>{{ mode === 'login' ? '使用用户名或用户 ID 登录' : '注册后将自动分配连续用户 ID' }}</p>
+            <h3>{{ adding ? '添加账号' : mode === 'login' ? '欢迎回来' : '创建新账号' }}</h3>
+            <p v-if="adding">登录后会保留当前账号，可在设置中随时切换</p>
+            <p v-else>{{ mode === 'login' ? '使用用户名或用户 ID 登录' : '注册后将自动分配连续用户 ID' }}</p>
           </div>
 
           <el-form class="form" @submit.prevent="submit">
@@ -115,7 +120,7 @@
               :loading="loading"
               @click="submit"
             >
-              {{ mode === 'login' ? '进入聊天' : '立即注册' }}
+              {{ adding ? '添加并登录' : mode === 'login' ? '进入聊天' : '立即注册' }}
               <el-icon class="btn-arrow"><ArrowRight /></el-icon>
             </el-button>
           </el-form>
@@ -125,11 +130,11 @@
             <span><el-icon><CircleCheck /></el-icon> 多端实时同步</span>
           </div>
 
-          <div class="demo-tip">
+          <div v-if="!adding" class="demo-tip">
             首次登录请使用超级管理员账号（UID 1000），登录后请立即修改密码。
           </div>
 
-          <router-link class="download-entry" to="/download">
+          <router-link v-if="!adding" class="download-entry" to="/download">
             <el-icon><Download /></el-icon>
             下载 Android APP
           </router-link>
@@ -144,6 +149,7 @@ import { computed, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import {
+  ArrowLeft,
   ArrowRight,
   ChatDotRound,
   CircleCheck,
@@ -163,6 +169,7 @@ const route = useRoute()
 
 const mode = ref<'login' | 'register'>('login')
 const loading = ref(false)
+const adding = computed(() => route.query.add === '1')
 
 const loginForm = reactive({ account: '', password: '' })
 const registerForm = reactive({ username: '', nickname: '', password: '', confirm: '' })
@@ -196,7 +203,7 @@ async function submit() {
     loading.value = true
     try {
       await auth.login(loginForm.account.trim(), loginForm.password)
-      const redirect = (route.query.redirect as string) || '/'
+      const redirect = adding.value ? '/settings' : (route.query.redirect as string) || '/'
       router.replace(redirect)
     } finally {
       loading.value = false
@@ -440,6 +447,26 @@ async function submit() {
 
 .form-card {
   width: min(380px, 100%);
+}
+
+.add-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 26px;
+  padding: 8px 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #fff;
+  color: #64748b;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.add-back:hover {
+  color: var(--mm-primary);
+  border-color: #c7d2fe;
 }
 
 .tabs {

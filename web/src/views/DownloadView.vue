@@ -32,11 +32,13 @@
           </div>
           <p class="require">Android 7.0 及以上</p>
           <p class="desc">支持登录注册、单聊群聊、图片发送、好友管理与实时消息。</p>
-          <a class="dl-btn" href="/downloads/mm-android-latest.apk" download>
+          <a class="dl-btn" :href="androidLink">
             <el-icon><Download /></el-icon>
             下载 APK
           </a>
-          <span class="file-meta">v1.0.0 · 测试签名包 · 约 17 MB</span>
+          <span class="file-meta">
+            v{{ androidRelease?.version || '1.0.0' }} · 测试签名包 · {{ androidSize }}
+          </span>
         </article>
 
         <article class="dl-card">
@@ -96,6 +98,7 @@
 </template>
 
 <script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   ArrowLeft,
@@ -106,14 +109,41 @@ import {
   Iphone,
   Platform
 } from '@element-plus/icons-vue'
+import { siteApi } from '../api'
+import type { AppRelease } from '../api/types'
 import { useAuthStore } from '../stores/auth'
 
 const auth = useAuthStore()
 const router = useRouter()
+const androidRelease = ref<AppRelease | null>(null)
+
+const androidLink = computed(() =>
+  androidRelease.value
+    ? `/api/app/download/${androidRelease.value.id}`
+    : '/downloads/mm-android-latest.apk'
+)
+const androidSize = computed(() => {
+  const size = androidRelease.value?.file_size
+  if (!size) return '约 17 MB'
+  if (size < 1024 * 1024) return `${(size / 1024).toFixed(0)} KB`
+  return `${(size / 1024 / 1024).toFixed(1)} MB`
+})
 
 function goBack() {
   router.push(auth.isLogged ? '/me' : '/login')
 }
+
+onMounted(async () => {
+  try {
+    const res = await siteApi.latestApp({
+      platform: 'android',
+      group: auth.user?.user_group || 'formal'
+    })
+    androidRelease.value = res.release
+  } catch {
+    // fallback to static package
+  }
+})
 </script>
 
 <style scoped>

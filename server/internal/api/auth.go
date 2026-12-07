@@ -24,6 +24,10 @@ type registerReq struct {
 }
 
 func (a *App) Register(c *gin.Context) {
+	if !a.settingEnabled("register_enabled") {
+		util.Forbidden(c, "当前未开放注册，请联系管理员")
+		return
+	}
 	var req registerReq
 	if err := c.ShouldBindJSON(&req); err != nil {
 		util.BadRequest(c, "参数格式不正确")

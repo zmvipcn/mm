@@ -3,6 +3,7 @@ package api
 import (
 	"database/sql"
 	"net/http"
+	"os"
 
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
@@ -50,6 +51,8 @@ func (a *App) Router() *gin.Engine {
 	r.Use(cors.New(corsCfg))
 
 	r.Static("/uploads", a.Cfg.UploadDir)
+	_ = os.MkdirAll(a.Cfg.DownloadDir, 0755)
+	r.Static("/downloads", a.Cfg.DownloadDir)
 	r.GET("/healthz", func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"status": "ok"}) })
 
 	api := r.Group("/api")
@@ -59,6 +62,9 @@ func (a *App) Router() *gin.Engine {
 		api.GET("/healthz", func(c *gin.Context) {
 			util.OK(c, gin.H{"status": "ok"})
 		})
+		api.GET("/site/config", a.SiteConfig)
+		api.GET("/app/latest", a.AppLatest)
+		api.GET("/app/download/:id", a.AppDownload)
 		api.POST("/auth/register", a.Register)
 		api.POST("/auth/login", a.Login)
 		api.GET("/ws", a.ServeWS)
@@ -94,6 +100,7 @@ func (a *App) Router() *gin.Engine {
 
 			auth.POST("/upload", a.Upload)
 			auth.POST("/devices", a.RegisterDevice)
+			auth.POST("/feedback", a.SubmitFeedback)
 
 			admin := auth.Group("/admin")
 			admin.Use(a.AdminRequired())
@@ -104,6 +111,19 @@ func (a *App) Router() *gin.Engine {
 				admin.DELETE("/users/:uid", a.AdminDeleteUser)
 				admin.POST("/users/:uid/reset-password", a.AdminResetPassword)
 				admin.GET("/stats", a.AdminStats)
+				admin.GET("/files", a.AdminListFiles)
+				admin.DELETE("/files", a.AdminDeleteFile)
+				admin.GET("/apps", a.AdminListApps)
+				admin.POST("/apps", a.AdminCreateApp)
+				admin.PUT("/apps/:id", a.AdminUpdateApp)
+				admin.POST("/apps/:id/push", a.AdminPushApp)
+				admin.POST("/apps/:id/offline", a.AdminOfflineApp)
+				admin.DELETE("/apps/:id", a.AdminDeleteApp)
+				admin.GET("/settings", a.AdminGetSettings)
+				admin.PUT("/settings", a.AdminUpdateSettings)
+				admin.GET("/feedback", a.AdminListFeedback)
+				admin.PUT("/feedback/:id", a.AdminUpdateFeedback)
+				admin.DELETE("/feedback/:id", a.AdminDeleteFeedback)
 			}
 		}
 	}

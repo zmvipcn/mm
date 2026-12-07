@@ -18,6 +18,7 @@ type Config struct {
 	JWTSecret     string
 	JWTHours      int
 	UploadDir     string
+	DownloadDir   string
 	PublicBaseURL string
 	AdminUsername string
 	AdminPassword string
@@ -37,6 +38,7 @@ func Load() *Config {
 		JWTSecret:     env("JWT_SECRET", "change-me-in-production-mm-zmvip-cn"),
 		JWTHours:      envInt("JWT_HOURS", 168),
 		UploadDir:     env("UPLOAD_DIR", "./uploads"),
+		DownloadDir:   env("DOWNLOAD_DIR", "./downloads"),
 		PublicBaseURL: strings.TrimRight(env("PUBLIC_BASE_URL", "http://localhost:18080"), "/"),
 		AdminUsername: env("ADMIN_USERNAME", "admin"),
 		AdminPassword: env("ADMIN_PASSWORD", "Admin@123456"),

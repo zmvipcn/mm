@@ -38,10 +38,6 @@
         </el-button>
       </el-tab-pane>
     </el-tabs>
-
-    <div class="profile-footer">
-      <el-button text type="danger" @click="requestLogout">退出登录</el-button>
-    </div>
   </el-dialog>
 </template>
 
@@ -58,7 +54,6 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   (e: 'update:modelValue', v: boolean): void
-  (e: 'logout'): void
 }>()
 
 const auth = useAuthStore()
@@ -112,11 +107,6 @@ async function saveProfile() {
   } finally {
     saving.value = false
   }
-}
-
-function requestLogout() {
-  visible.value = false
-  emit('logout')
 }
 
 async function changePassword() {
@@ -190,13 +180,6 @@ async function changePassword() {
 
 .profile-tabs :deep(.el-tabs__item) {
   font-weight: 600;
-}
-
-.profile-footer {
-  margin-top: 8px;
-  padding-top: 12px;
-  border-top: 1px solid var(--mm-line);
-  text-align: center;
 }
 
 </style>

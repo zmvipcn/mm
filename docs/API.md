@@ -75,6 +75,15 @@ JWT 默认有效期 168 小时，退出登录后 `jti` 进入 Redis 黑名单。
 | POST | `/upload` | `multipart/form-data: file` | 最大 25MB，返回 `{url,full_url,name,size}` |
 | POST | `/devices` | `{platform,token}` | 注册 APNs / FCM / 鸿蒙推送令牌 |
 
+## 站点、客户端与反馈
+
+| 方法 | 路径 | 参数/Body | 说明 |
+| --- | --- | --- | --- |
+| GET | `/site/config` | - | 站点名称、公告、注册/反馈开关等公开配置 |
+| GET | `/app/latest?platform=&group=&version=&build=` | `platform`：`android/harmony/ios` | 返回 `{release,update_available}`，按用户分组过滤 |
+| GET | `/app/download/:id` | - | 302 跳转到安装包并累计下载次数 |
+| POST | `/feedback` | `{type,content,contact}` | 提交反馈，`type`：`bug/feature/other` |
+
 ## 管理后台（admin / super_admin）
 
 | 方法 | 路径 | 说明 |
@@ -84,7 +93,20 @@ JWT 默认有效期 168 小时，退出登录后 `jti` 进入 Redis 黑名单。
 | PUT | `/admin/users/:uid` | 修改昵称/角色/分组/状态 |
 | DELETE | `/admin/users/:uid` | 删除用户，UID 进入回收池；1000 不可删 |
 | POST | `/admin/users/:uid/reset-password` | `{password}` |
-| GET | `/admin/stats` | `{users,disabled,admins,messages,conversations,online,groups}` |
+| GET | `/admin/stats` | `{users,disabled,admins,messages,conversations,online,groups,apps,feedback_pending}` |
+| GET | `/admin/files?scope=&q=&page=&size=` | 文件列表，`scope`：`uploads/downloads` |
+| DELETE | `/admin/files?scope=&path=` | 删除上传文件或安装包 |
+| GET | `/admin/apps?platform=&status=&q=&page=&size=` | 客户端版本列表 |
+| POST | `/admin/apps` | multipart：`platform,version,build,target_group,changelog,force_update,file` |
+| PUT | `/admin/apps/:id` | 编辑版本号、构建号、分组、状态、更新说明 |
+| POST | `/admin/apps/:id/push` | `{target_group}`，发布并推送到指定分组；`test` 可直接推送测试用户 |
+| POST | `/admin/apps/:id/offline` | 下线版本 |
+| DELETE | `/admin/apps/:id` | 删除版本及安装包 |
+| GET | `/admin/settings` | 系统配置 |
+| PUT | `/admin/settings` | 保存站点信息、注册/反馈开关、下载提示 |
+| GET | `/admin/feedback?status=&q=&page=&size=` | 用户反馈分页 |
+| PUT | `/admin/feedback/:id` | `{status,reply}` 处理反馈 |
+| DELETE | `/admin/feedback/:id` | 删除反馈 |
 
 ## WebSocket
 
