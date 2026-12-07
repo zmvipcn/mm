@@ -64,6 +64,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var searchBusy by mutableStateOf(false)
         private set
+    var friendAddBusyUid by mutableStateOf<Int?>(null)
+        private set
+    var friendAddResults by mutableStateOf<Map<Int, String>>(emptyMap())
+        private set
+    var friendAddError by mutableStateOf<String?>(null)
+        private set
     var wsConnected by mutableStateOf(false)
         private set
     var avatarBusy by mutableStateOf(false)
@@ -319,6 +325,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         typingUsers = emptySet()
         searchResults = emptyList()
         searchBusy = false
+        resetFriendAddState()
         wsConnected = false
     }
 
@@ -495,14 +502,30 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun addFriend(uid: Int, message: String) {
+        if (friendAddBusyUid != null || friendAddResults.containsKey(uid)) return
+        friendAddBusyUid = uid
+        friendAddError = null
         viewModelScope.launch {
             try {
-                repo.sendFriendRequest(uid, message)
+                val result = repo.sendFriendRequest(uid, message)
+                friendAddResults = friendAddResults + (uid to result.status)
                 refreshRequests()
+                if (result.status == "accepted") {
+                    refreshFriends()
+                    refreshConversations()
+                }
             } catch (e: Exception) {
-                error = friendly(e)
+                friendAddError = friendly(e)
+            } finally {
+                friendAddBusyUid = null
             }
         }
+    }
+
+    fun resetFriendAddState() {
+        friendAddBusyUid = null
+        friendAddResults = emptyMap()
+        friendAddError = null
     }
 
     fun acceptRequest(id: Long) {

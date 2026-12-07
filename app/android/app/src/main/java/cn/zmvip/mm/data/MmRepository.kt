@@ -85,8 +85,8 @@ class MmRepository(private val store: SessionStore) {
         ApiClient.get("/friends/requests")
     }
 
-    suspend fun sendFriendRequest(toUid: Int, message: String) {
-        io { ApiClient.post<Unit>("/friends/requests", mapOf("to_uid" to toUid, "message" to message)) }
+    suspend fun sendFriendRequest(toUid: Int, message: String): FriendRequestResult = io {
+        ApiClient.post("/friends/requests", mapOf("to_uid" to toUid, "message" to message))
     }
 
     suspend fun acceptFriendRequest(id: Long) {

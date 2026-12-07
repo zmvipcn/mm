@@ -672,7 +672,10 @@ private fun UserSearchDialog(
     title: String,
     actionLabel: String,
     onDismiss: () -> Unit,
-    onSelect: (ContactUser) -> Unit
+    onSelect: (ContactUser) -> Unit,
+    actionBusyUid: Int? = null,
+    actionResults: Map<Int, String> = emptyMap(),
+    actionError: String? = null
 ) {
     var query by remember { mutableStateOf("") }
 
@@ -701,6 +704,26 @@ private fun UserSearchDialog(
                 if (vm.searchBusy) {
                     Spacer(Modifier.height(8.dp))
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+                actionError?.let {
+                    Text(
+                        it,
+                        color = MaterialTheme.colorScheme.error,
+                        fontSize = 12.5.sp,
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
+                }
+                if (actionResults.isNotEmpty()) {
+                    Text(
+                        if (actionResults.values.any { status -> status == "accepted" }) {
+                            "已成功添加好友，可在通讯录查看"
+                        } else {
+                            "好友申请已发送，等待对方通过"
+                        },
+                        color = MaterialTheme.colorScheme.primary,
+                        fontSize = 12.5.sp,
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
                 }
                 Spacer(Modifier.height(8.dp))
                 if (vm.searchResults.isEmpty() && query.isNotBlank() && !vm.searchBusy) {
@@ -739,15 +762,26 @@ private fun UserSearchDialog(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
+                            val result = actionResults[user.uid]
                             Button(
                                 onClick = { onSelect(user) },
+                                enabled = actionBusyUid != user.uid && result == null,
                                 shape = RoundedCornerShape(10.dp),
                                 contentPadding = androidx.compose.foundation.layout.PaddingValues(
                                     horizontal = 13.dp,
                                     vertical = 6.dp
                                 )
                             ) {
-                                Text(actionLabel, fontSize = 12.sp)
+                                when {
+                                    result == "accepted" -> Text("已添加", fontSize = 12.sp)
+                                    result == "pending" -> Text("已发送", fontSize = 12.sp)
+                                    actionBusyUid == user.uid -> CircularProgressIndicator(
+                                        modifier = Modifier.size(14.dp),
+                                        strokeWidth = 2.dp,
+                                        color = MaterialTheme.colorScheme.onPrimary
+                                    )
+                                    else -> Text(actionLabel, fontSize = 12.sp)
+                                }
                             }
                         }
                     }
@@ -765,18 +799,19 @@ private fun UserSearchDialog(
 
 @Composable
 private fun AddFriendDialog(vm: MainViewModel, onDismiss: () -> Unit) {
-    var sent by remember { mutableStateOf<Set<Int>>(emptySet()) }
+    LaunchedEffect(Unit) { vm.resetFriendAddState() }
     UserSearchDialog(
         vm = vm,
         title = "添加好友",
         actionLabel = "添加",
-        onDismiss = onDismiss,
-        onSelect = { user ->
-            if (user.uid !in sent) {
-                vm.addFriend(user.uid, "你好，我想加你为好友")
-                sent = sent + user.uid
-            }
-        }
+        onDismiss = {
+            vm.resetFriendAddState()
+            onDismiss()
+        },
+        onSelect = { user -> vm.addFriend(user.uid, "你好，我想加你为好友") },
+        actionBusyUid = vm.friendAddBusyUid,
+        actionResults = vm.friendAddResults,
+        actionError = vm.friendAddError
     )
 }
 

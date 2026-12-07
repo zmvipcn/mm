@@ -99,6 +99,8 @@ data class FriendRequestsResult(
     val outgoing: List<FriendRequest> = emptyList()
 )
 
+data class FriendRequestResult(val status: String = "pending")
+
 data class UploadResult(
     val url: String = "",
     @SerializedName("full_url") val fullUrl: String? = null,
