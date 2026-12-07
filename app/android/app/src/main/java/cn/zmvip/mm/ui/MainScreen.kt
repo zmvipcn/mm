@@ -156,7 +156,11 @@ fun MainScreen(vm: MainViewModel) {
                 0 -> {
                     GradientHeader(
                         title = "消息",
-                        subtitle = if (unread > 0) "$unread 条未读消息" else "保持联系，随时畅聊",
+                        subtitle = when {
+                            vm.syncing -> "正在同步消息…"
+                            unread > 0 -> "$unread 条未读消息"
+                            else -> "保持联系，随时畅聊"
+                        },
                         actions = {
                             IconButton(onClick = { vm.refreshConversations() }) {
                                 Icon(Icons.Rounded.Refresh, contentDescription = "刷新", tint = Color.White)
@@ -170,7 +174,11 @@ fun MainScreen(vm: MainViewModel) {
                 1 -> {
                     GradientHeader(
                         title = "通讯录",
-                        subtitle = "${vm.friends.size} 位好友 · ${vm.requests.size} 条新申请",
+                        subtitle = if (vm.syncing) {
+                            "正在同步联系人…"
+                        } else {
+                            "${vm.friends.size} 位好友 · ${vm.requests.size} 条新申请"
+                        },
                         actions = {
                             IconButton(onClick = { showAddFriend = true }) {
                                 Icon(Icons.Rounded.PersonAdd, contentDescription = "添加好友", tint = Color.White)

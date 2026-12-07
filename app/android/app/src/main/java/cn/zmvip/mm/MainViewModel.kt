@@ -32,6 +32,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
@@ -45,6 +46,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val cache = LocalCache(app)
 
     var booting by mutableStateOf(true)
+        private set
+    var syncing by mutableStateOf(false)
         private set
     var user by mutableStateOf<User?>(null)
         private set
@@ -120,6 +123,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var reconnectJob: Job? = null
     private var manualClose = false
     private var lastTypingAt = 0L
+    private var hasCachedHome = false
     private val typingJobs = mutableMapOf<Int, Job>()
 
     init {
@@ -129,33 +133,48 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (!savedToken.isNullOrBlank() && savedUser != null) {
             ApiClient.token = savedToken
             user = savedUser
-            viewModelScope.launch { loadInitial() }
+            viewModelScope.launch {
+                try {
+                    hasCachedHome = withTimeoutOrNull(CACHE_READ_TIMEOUT_MS) {
+                        applyCachedHome(savedUser.uid)
+                    } ?: false
+                } finally {
+                    booting = false
+                }
+                startOnline()
+            }
         } else {
             booting = false
         }
     }
 
-    private suspend fun loadInitial() {
-        user?.uid?.let { uid ->
-            if (applyCachedHome(uid)) booting = false
-        }
+    private fun startOnline() {
+        connectWs()
+        refreshConversations()
+        refreshFriends()
+        refreshRequests()
+        viewModelScope.launch { verifySession() }
+    }
+
+    private suspend fun verifySession() {
+        syncing = true
         try {
-            val me = repo.me()
+            val me = withTimeoutOrNull(SESSION_CHECK_TIMEOUT_MS) { repo.me() } ?: run {
+                error = if (hasCachedHome) "网络较弱，已显示本地缓存" else "网络连接超时，请检查网络"
+                return
+            }
             user = me.user
             store.saveUser(me.user)
             refreshAccounts()
-            refreshConversations()
-            refreshFriends()
-            refreshRequests()
-            connectWs()
+            error = null
         } catch (e: Exception) {
             if (e is ApiException && e.code == 401) {
                 clearLocalSession()
             } else {
-                error = friendly(e)
+                error = if (hasCachedHome) "网络较弱，已显示本地缓存" else friendly(e)
             }
         } finally {
-            booting = false
+            syncing = false
         }
     }
 
@@ -917,6 +936,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
         }
+    }
+
+    private companion object {
+        const val CACHE_READ_TIMEOUT_MS = 1_500L
+        const val SESSION_CHECK_TIMEOUT_MS = 10_000L
     }
 
     private fun friendly(e: Throwable): String = when (e) {
