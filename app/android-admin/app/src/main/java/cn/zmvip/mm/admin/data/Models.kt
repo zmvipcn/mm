@@ -130,6 +130,13 @@ data class SiteSettings(
 
 class ApiException(val code: Int, override val message: String) : Exception(message)
 
+fun roleRank(role: String): Int = when (role) {
+    "super_admin" -> 3
+    "admin" -> 2
+    "user" -> 1
+    else -> 0
+}
+
 fun roleLabel(role: String): String = when (role) {
     "super_admin" -> "超级管理员"
     "admin" -> "管理员"

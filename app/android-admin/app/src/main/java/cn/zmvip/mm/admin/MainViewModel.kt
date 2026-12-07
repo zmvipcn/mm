@@ -24,6 +24,7 @@ import cn.zmvip.mm.admin.data.UpdateDownloadState
 import cn.zmvip.mm.admin.data.UpdateDownloader
 import cn.zmvip.mm.admin.data.UpdateFeedbackBody
 import cn.zmvip.mm.admin.data.UpdateUserBody
+import cn.zmvip.mm.admin.data.roleRank
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -455,7 +456,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun toggleRole(target: AdminUser) {
-        if (actionUid != 0 || user?.role != "super_admin" || target.uid == 1000) return
+        if (actionUid != 0 || user?.role != "super_admin") return
+        if (roleRank(user?.role ?: "") <= roleRank(target.role)) return
         viewModelScope.launch {
             actionUid = target.uid
             try {

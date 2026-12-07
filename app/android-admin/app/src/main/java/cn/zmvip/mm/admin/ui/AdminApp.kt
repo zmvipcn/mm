@@ -109,6 +109,7 @@ import cn.zmvip.mm.admin.data.formatTime
 import cn.zmvip.mm.admin.data.groupLabel
 import cn.zmvip.mm.admin.data.platformLabel
 import cn.zmvip.mm.admin.data.roleLabel
+import cn.zmvip.mm.admin.data.roleRank
 import cn.zmvip.mm.admin.data.statusLabel
 import java.io.File
 
@@ -673,8 +674,13 @@ private fun UserCard(
     onDelete: () -> Unit
 ) {
     val me = vm.user
-    val canManage = me?.role == "super_admin" && item.uid != 1000
-    val canDelete = item.uid != me?.uid && item.uid != 1000
+    val viewerRank = roleRank(me?.role ?: "")
+    val canManage = viewerRank > roleRank(item.role)
+    val canChangeRole = me?.role == "super_admin" && canManage
+    val canEdit = canManage || item.uid == me?.uid
+    val canReset = item.uid == me?.uid || canManage
+    val canDelete = canManage && item.uid != 1000
+    val hasActions = canManage || canEdit || canReset || canChangeRole || canDelete
     Surface(shape = RoundedCornerShape(18.dp), color = Color.White) {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -719,31 +725,39 @@ private fun UserCard(
                     }
                 }
             }
-            HorizontalDivider(color = LineColor, modifier = Modifier.padding(vertical = 10.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                SmallAction(
-                    if (item.status == 1) "禁用" else "启用",
-                    if (item.status == 1) Color(0xFFB91C1C) else Color(0xFF047857),
-                    if (item.status == 1) Color(0xFFFEE2E2) else Color(0xFFECFDF5),
-                    vm.actionUid != item.uid
-                ) { vm.toggleUser(item) }
-                SmallAction("编辑", Color(0xFF4F46E5), Color(0xFFEEF0FF), vm.actionUid != item.uid, onEdit)
-                SmallAction("重置密码", Color(0xFF0EA5E9), Color(0xFFE0F2FE), vm.actionUid != item.uid, onReset)
-                if (canManage) {
-                    SmallAction(
-                        if (item.role == "admin") "取消管理" else "设为管理",
-                        Color(0xFF8B5CF6),
-                        Color(0xFFF3E8FF),
-                        vm.actionUid != item.uid
-                    ) { vm.toggleRole(item) }
-                }
-                if (canDelete) {
-                    SmallAction("删除", Color(0xFFB91C1C), Color(0xFFFEE2E2), vm.actionUid != item.uid, onDelete)
+            if (hasActions) {
+                HorizontalDivider(color = LineColor, modifier = Modifier.padding(vertical = 10.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (canManage) {
+                        SmallAction(
+                            if (item.status == 1) "禁用" else "启用",
+                            if (item.status == 1) Color(0xFFB91C1C) else Color(0xFF047857),
+                            if (item.status == 1) Color(0xFFFEE2E2) else Color(0xFFECFDF5),
+                            vm.actionUid != item.uid
+                        ) { vm.toggleUser(item) }
+                    }
+                    if (canEdit) {
+                        SmallAction("编辑", Color(0xFF4F46E5), Color(0xFFEEF0FF), vm.actionUid != item.uid, onEdit)
+                    }
+                    if (canReset) {
+                        SmallAction("重置密码", Color(0xFF0EA5E9), Color(0xFFE0F2FE), vm.actionUid != item.uid, onReset)
+                    }
+                    if (canChangeRole) {
+                        SmallAction(
+                            if (item.role == "admin") "取消管理" else "设为管理",
+                            Color(0xFF8B5CF6),
+                            Color(0xFFF3E8FF),
+                            vm.actionUid != item.uid
+                        ) { vm.toggleRole(item) }
+                    }
+                    if (canDelete) {
+                        SmallAction("删除", Color(0xFFB91C1C), Color(0xFFFEE2E2), vm.actionUid != item.uid, onDelete)
+                    }
                 }
             }
         }
@@ -828,7 +842,8 @@ private fun EditUserDialog(vm: MainViewModel, target: AdminUser, onDismiss: () -
     var nickname by remember { mutableStateOf(target.nickname ?: "") }
     var role by remember { mutableStateOf(target.role) }
     var group by remember { mutableStateOf(target.userGroup) }
-    val isSuper = vm.user?.role == "super_admin"
+    val canAdjustRole = vm.user?.role == "super_admin" &&
+        roleRank(vm.user?.role ?: "") > roleRank(target.role)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -842,14 +857,11 @@ private fun EditUserDialog(vm: MainViewModel, target: AdminUser, onDismiss: () -
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                DialogLabel("角色")
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip("普通用户", role == "user", { role = "user" })
-                    if (isSuper && target.uid != 1000) {
+                if (canAdjustRole) {
+                    DialogLabel("角色")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip("普通用户", role == "user", { role = "user" })
                         FilterChip("管理员", role == "admin", { role = "admin" })
-                    }
-                    if (target.uid == 1000) {
-                        FilterChip("超级管理员", role == "super_admin", {})
                     }
                 }
                 DialogLabel("分组")

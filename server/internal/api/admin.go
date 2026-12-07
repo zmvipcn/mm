@@ -11,6 +11,19 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
+func roleRank(role string) int {
+	switch role {
+	case "super_admin":
+		return 3
+	case "admin":
+		return 2
+	case "user":
+		return 1
+	default:
+		return 0
+	}
+}
+
 func (a *App) AdminListUsers(c *gin.Context) {
 	page := atoiDefault(c.Query("page"), 1)
 	size := atoiDefault(c.Query("size"), 20)
@@ -159,6 +172,13 @@ func (a *App) AdminUpdateUser(c *gin.Context) {
 		util.Forbidden(c, "不能修改超级管理员")
 		return
 	}
+	target, err := a.userByUID(uid)
+	if err != nil || target == nil {
+		util.NotFound(c, "用户不存在")
+		return
+	}
+	actorRank := roleRank(currentRole(c))
+	targetRank := roleRank(target.Role)
 	var req adminUpdateUserReq
 	if err := c.ShouldBindJSON(&req); err != nil {
 		util.BadRequest(c, "参数格式不正确")
@@ -180,16 +200,22 @@ func (a *App) AdminUpdateUser(c *gin.Context) {
 			util.BadRequest(c, "角色不正确")
 			return
 		}
-		if currentRole(c) != "super_admin" {
-			util.Forbidden(c, "只有超级管理员可以调整角色")
-			return
+		if *req.Role != target.Role {
+			if currentRole(c) != "super_admin" {
+				util.Forbidden(c, "只有超级管理员可以调整角色")
+				return
+			}
+			if actorRank <= targetRank {
+				util.Forbidden(c, "只能调整权限低于自己的用户角色")
+				return
+			}
+			if roleRank(*req.Role) >= actorRank {
+				util.BadRequest(c, "不能设置为不低于自己的角色")
+				return
+			}
+			sets = append(sets, "role = ?")
+			args = append(args, *req.Role)
 		}
-		if uid == 1000 && *req.Role != "super_admin" {
-			util.BadRequest(c, "超级管理员角色不可降级")
-			return
-		}
-		sets = append(sets, "role = ?")
-		args = append(args, *req.Role)
 	}
 	if req.UserGroup != nil {
 		if *req.UserGroup != "test" && *req.UserGroup != "trial" && *req.UserGroup != "formal" {
@@ -204,12 +230,18 @@ func (a *App) AdminUpdateUser(c *gin.Context) {
 			util.BadRequest(c, "状态不正确")
 			return
 		}
-		if uid == 1000 && *req.Status != 1 {
-			util.BadRequest(c, "超级管理员不可禁用")
-			return
+		if *req.Status != target.Status {
+			if target.Role == "super_admin" && *req.Status != 1 {
+				util.BadRequest(c, "超级管理员不可禁用")
+				return
+			}
+			if actorRank <= targetRank {
+				util.Forbidden(c, "只能操作权限低于自己的用户")
+				return
+			}
+			sets = append(sets, "status = ?")
+			args = append(args, *req.Status)
 		}
-		sets = append(sets, "status = ?")
-		args = append(args, *req.Status)
 	}
 	if len(sets) == 0 {
 		util.BadRequest(c, "没有需要更新的内容")
@@ -232,6 +264,15 @@ func (a *App) AdminDeleteUser(c *gin.Context) {
 	}
 	if uid == currentUID(c) {
 		util.BadRequest(c, "不能删除自己")
+		return
+	}
+	target, err := a.userByUID(uid)
+	if err != nil || target == nil {
+		util.NotFound(c, "用户不存在")
+		return
+	}
+	if roleRank(currentRole(c)) <= roleRank(target.Role) {
+		util.Forbidden(c, "只能删除权限低于自己的用户")
 		return
 	}
 	tx, err := a.DB.Begin()
@@ -312,6 +353,15 @@ type resetPasswordReq struct {
 
 func (a *App) AdminResetPassword(c *gin.Context) {
 	uid, _ := strconv.Atoi(c.Param("uid"))
+	target, err := a.userByUID(uid)
+	if err != nil || target == nil {
+		util.NotFound(c, "用户不存在")
+		return
+	}
+	if uid != currentUID(c) && roleRank(currentRole(c)) <= roleRank(target.Role) {
+		util.Forbidden(c, "只能重置权限低于自己的用户密码")
+		return
+	}
 	var req resetPasswordReq
 	if err := c.ShouldBindJSON(&req); err != nil || len(req.Password) < 6 || len(req.Password) > 64 {
 		util.BadRequest(c, "密码长度需为 6-64 位")

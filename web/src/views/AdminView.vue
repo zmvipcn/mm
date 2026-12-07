@@ -205,9 +205,13 @@
           </el-table-column>
           <el-table-column label="状态" width="100">
             <template #default="{ row }">
+              <el-tag v-if="row.role === 'super_admin'" type="success" effect="light" round>
+                {{ row.status === 1 ? '正常' : '已禁用' }}
+              </el-tag>
               <el-switch
+                v-else
                 :model-value="row.status === 1"
-                :disabled="row.uid === 1000"
+                :disabled="!canManage(row)"
                 @change="(v: boolean) => toggleStatus(row, v)"
               />
             </template>
@@ -229,7 +233,7 @@
                   text
                   type="danger"
                   :icon="Delete"
-                  :disabled="row.uid === 1000 || row.uid === auth.user?.uid"
+                  :disabled="row.uid === 1000 || row.uid === auth.user?.uid || !canManage(row)"
                   @click="removeUser(row)"
                 >
                   删除
@@ -293,12 +297,13 @@
       </div>
       <label class="label">昵称</label>
       <el-input v-model="editForm.nickname" maxlength="32" />
-      <label class="label">角色</label>
-      <el-select v-model="editForm.role" style="width: 100%" :disabled="!isSuper || editForm.uid === 1000">
-        <el-option label="普通用户" value="user" />
-        <el-option label="管理员" value="admin" />
-        <el-option v-if="editForm.uid === 1000" label="超级管理员" value="super_admin" />
-      </el-select>
+      <template v-if="canChangeRole(editForm)">
+        <label class="label">角色</label>
+        <el-select v-model="editForm.role" style="width: 100%">
+          <el-option label="普通用户" value="user" />
+          <el-option label="管理员" value="admin" />
+        </el-select>
+      </template>
       <label class="label">用户分组</label>
       <el-select v-model="editForm.user_group" style="width: 100%">
         <el-option label="测试用户" value="test" />
@@ -359,6 +364,17 @@ import AdminHelp from './admin/AdminHelp.vue'
 const router = useRouter()
 const auth = useAuthStore()
 const isSuper = computed(() => auth.user?.role === 'super_admin')
+
+const roleRank = (role?: string) =>
+  role === 'super_admin' ? 3 : role === 'admin' ? 2 : role === 'user' ? 1 : 0
+
+function canManage(row: { role: string }) {
+  return roleRank(auth.user?.role) > roleRank(row.role)
+}
+
+function canChangeRole(row: { role: string }) {
+  return isSuper.value && roleRank(auth.user?.role) > roleRank(row.role)
+}
 
 const menu = ref<'home' | 'users' | 'files' | 'apps' | 'settings' | 'help'>('home')
 const menus = [
@@ -504,11 +520,12 @@ function openEdit(row: UserType) {
 async function saveEdit() {
   saving.value = true
   try {
-    await adminApi.update(editForm.uid, {
+    const payload: Record<string, any> = {
       nickname: editForm.nickname,
-      role: editForm.role,
       user_group: editForm.user_group
-    })
+    }
+    if (canChangeRole(editForm)) payload.role = editForm.role
+    await adminApi.update(editForm.uid, payload)
     ElMessage.success('已保存')
     editVisible.value = false
     loadAll()
