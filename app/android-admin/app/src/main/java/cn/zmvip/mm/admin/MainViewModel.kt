@@ -1,6 +1,7 @@
 package cn.zmvip.mm.admin
 
 import android.app.Application
+import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -14,7 +15,10 @@ import cn.zmvip.mm.admin.data.AdminUser
 import cn.zmvip.mm.admin.data.ApiException
 import cn.zmvip.mm.admin.data.AppRelease
 import cn.zmvip.mm.admin.data.AuthResult
+import cn.zmvip.mm.admin.data.CreateUserBody
 import cn.zmvip.mm.admin.data.Feedback
+import cn.zmvip.mm.admin.data.FileEntry
+import cn.zmvip.mm.admin.data.SiteSettings
 import cn.zmvip.mm.admin.data.UpdateDownloadPhase
 import cn.zmvip.mm.admin.data.UpdateDownloadState
 import cn.zmvip.mm.admin.data.UpdateDownloader
@@ -27,6 +31,9 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.io.File
+
+data class SharedFile(val name: String, val path: String, val mime: String)
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val session = AdminSession(app)
@@ -38,6 +45,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var user by mutableStateOf<AdminUser?>(null)
         private set
     var tab by mutableStateOf(0)
+        private set
+    var morePage by mutableStateOf("")
+        private set
 
     var account by mutableStateOf("")
     var password by mutableStateOf("")
@@ -57,6 +67,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var userPage by mutableStateOf(1)
         private set
     var userQuery by mutableStateOf("")
+    var userRoleFilter by mutableStateOf("")
+    var userGroupFilter by mutableStateOf("")
     var userStatus by mutableStateOf("")
     var usersLoading by mutableStateOf(false)
         private set
@@ -67,15 +79,52 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var feedbackPage by mutableStateOf(1)
         private set
-    var feedbackStatus by mutableStateOf("pending")
+    var feedbackStatus by mutableStateOf("")
+    var feedbackQuery by mutableStateOf("")
     var feedbackLoading by mutableStateOf(false)
+        private set
+
+    var files by mutableStateOf<List<FileEntry>>(emptyList())
+        private set
+    var fileTotal by mutableStateOf(0)
+        private set
+    var fileTotalSize by mutableStateOf(0L)
+        private set
+    var fileScope by mutableStateOf("uploads")
+        private set
+    var fileQuery by mutableStateOf("")
+    var filesLoading by mutableStateOf(false)
+        private set
+    var fileUploading by mutableStateOf(false)
+        private set
+    var fileUploadDone by mutableStateOf(0L)
+        private set
+    var fileUploadTotal by mutableStateOf(0L)
+        private set
+    var fileToOpen by mutableStateOf<SharedFile?>(null)
         private set
 
     var apps by mutableStateOf<List<AppRelease>>(emptyList())
         private set
     var appTotal by mutableStateOf(0)
         private set
+    var appPlatformFilter by mutableStateOf("")
+    var appStatusFilter by mutableStateOf("")
+    var appQuery by mutableStateOf("")
     var appsLoading by mutableStateOf(false)
+        private set
+    var appUploading by mutableStateOf(false)
+        private set
+    var appUploadDone by mutableStateOf(0L)
+        private set
+    var appUploadTotal by mutableStateOf(0L)
+        private set
+
+    var settings by mutableStateOf<SiteSettings?>(null)
+        private set
+    var settingsLoading by mutableStateOf(false)
+        private set
+    var settingsSaving by mutableStateOf(false)
         private set
 
     var actionUid by mutableStateOf(0)
@@ -180,15 +229,30 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         session.clear()
         user = null
         tab = 0
+        morePage = ""
         stats = null
         users = emptyList()
         userTotal = 0
         userPage = 1
+        userRoleFilter = ""
+        userGroupFilter = ""
+        userStatus = ""
         feedback = emptyList()
         feedbackTotal = 0
         feedbackPage = 1
+        feedbackQuery = ""
+        files = emptyList()
+        fileTotal = 0
+        fileTotalSize = 0
+        fileScope = "uploads"
+        fileQuery = ""
+        fileToOpen = null
         apps = emptyList()
         appTotal = 0
+        appPlatformFilter = ""
+        appStatusFilter = ""
+        appQuery = ""
+        settings = null
         resetUpdateState()
     }
 
@@ -197,10 +261,43 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         notice = null
     }
 
+    fun selectTab(index: Int) {
+        tab = index
+        if (index != 4) morePage = ""
+        error = null
+        notice = null
+    }
+
+    fun openMore(page: String) {
+        morePage = page
+        error = null
+        notice = null
+        when (page) {
+            "files" -> viewModelScope.launch { loadFiles() }
+            "settings" -> viewModelScope.launch { loadSettings() }
+        }
+    }
+
+    fun backMore() {
+        morePage = ""
+        error = null
+        notice = null
+    }
+
     fun refresh() {
         viewModelScope.launch {
             error = null
-            loadAll()
+            when (tab) {
+                1 -> loadUsers(true)
+                2 -> loadFeedback(true)
+                3 -> loadApps()
+                4 -> when (morePage) {
+                    "files" -> loadFiles()
+                    "settings" -> loadSettings()
+                    else -> loadAll()
+                }
+                else -> loadAll()
+            }
         }
     }
 
@@ -229,6 +326,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { loadUsers(true) }
     }
 
+    fun filterUserRole(role: String) {
+        userRoleFilter = role
+        viewModelScope.launch { loadUsers(true) }
+    }
+
+    fun filterUserGroup(group: String) {
+        userGroupFilter = group
+        viewModelScope.launch { loadUsers(true) }
+    }
+
+    fun resetUserFilters() {
+        userQuery = ""
+        userRoleFilter = ""
+        userGroupFilter = ""
+        userStatus = ""
+        viewModelScope.launch { loadUsers(true) }
+    }
+
     fun loadMoreUsers() {
         if (usersLoading || users.size >= userTotal) return
         viewModelScope.launch { loadUsers(false) }
@@ -239,7 +354,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         usersLoading = true
         try {
             val target = if (reset) 1 else userPage + 1
-            val result = repo.users(target, 30, userQuery.trim(), userStatus)
+            val result = repo.users(
+                target, 30, userQuery.trim(), userRoleFilter, userGroupFilter, userStatus
+            )
             users = if (reset) result.list else users + result.list
             userTotal = result.total
             userPage = result.page
@@ -250,43 +367,72 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun filterFeedback(status: String) {
-        feedbackStatus = status
-        viewModelScope.launch { loadFeedback(true) }
-    }
-
-    fun loadMoreFeedback() {
-        if (feedbackLoading || feedback.size >= feedbackTotal) return
-        viewModelScope.launch { loadFeedback(false) }
-    }
-
-    private suspend fun loadFeedback(reset: Boolean) {
-        if (feedbackLoading) return
-        feedbackLoading = true
-        try {
-            val target = if (reset) 1 else feedbackPage + 1
-            val result = repo.feedback(target, 30, feedbackStatus)
-            feedback = if (reset) result.list else feedback + result.list
-            feedbackTotal = result.total
-            feedbackPage = result.page
-        } catch (e: Exception) {
-            error = friendly(e)
-        } finally {
-            feedbackLoading = false
+    fun createUser(username: String, nickname: String, password: String, role: String, group: String) {
+        if (busy) return
+        viewModelScope.launch {
+            busy = true
+            try {
+                repo.createUser(CreateUserBody(username.trim(), password, nickname.trim(), role, group))
+                notice = "用户已创建"
+                loadUsers(true)
+                reloadStats()
+            } catch (e: Exception) {
+                error = friendly(e)
+            } finally {
+                busy = false
+            }
         }
     }
 
-    private suspend fun loadApps() {
-        if (appsLoading) return
-        appsLoading = true
-        try {
-            val result = repo.apps(1, 100)
-            apps = result.list
-            appTotal = result.total
-        } catch (e: Exception) {
-            error = friendly(e)
-        } finally {
-            appsLoading = false
+    fun editUser(target: AdminUser, nickname: String, role: String, group: String) {
+        if (actionUid != 0) return
+        viewModelScope.launch {
+            actionUid = target.uid
+            try {
+                repo.updateUser(
+                    target.uid,
+                    UpdateUserBody(nickname = nickname.trim(), role = role, userGroup = group)
+                )
+                notice = "用户资料已保存"
+                loadUsers(true)
+                reloadStats()
+            } catch (e: Exception) {
+                error = friendly(e)
+            } finally {
+                actionUid = 0
+            }
+        }
+    }
+
+    fun resetUserPassword(target: AdminUser, password: String) {
+        if (actionUid != 0) return
+        viewModelScope.launch {
+            actionUid = target.uid
+            try {
+                repo.resetPassword(target.uid, password)
+                notice = "密码已重置"
+            } catch (e: Exception) {
+                error = friendly(e)
+            } finally {
+                actionUid = 0
+            }
+        }
+    }
+
+    fun deleteUser(target: AdminUser) {
+        if (actionUid != 0) return
+        viewModelScope.launch {
+            actionUid = target.uid
+            try {
+                repo.deleteUser(target.uid)
+                notice = "用户已删除"
+                loadUsers(true)
+                reloadStats()
+            } catch (e: Exception) {
+                error = friendly(e)
+            } finally {
+                actionUid = 0
+            }
         }
     }
 
@@ -326,13 +472,44 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun setFeedbackStatus(item: Feedback, status: String) {
+    fun filterFeedback(status: String) {
+        feedbackStatus = status
+        viewModelScope.launch { loadFeedback(true) }
+    }
+
+    fun searchFeedback(query: String) {
+        feedbackQuery = query
+        viewModelScope.launch { loadFeedback(true) }
+    }
+
+    fun loadMoreFeedback() {
+        if (feedbackLoading || feedback.size >= feedbackTotal) return
+        viewModelScope.launch { loadFeedback(false) }
+    }
+
+    private suspend fun loadFeedback(reset: Boolean) {
+        if (feedbackLoading) return
+        feedbackLoading = true
+        try {
+            val target = if (reset) 1 else feedbackPage + 1
+            val result = repo.feedback(target, 30, feedbackStatus, feedbackQuery.trim())
+            feedback = if (reset) result.list else feedback + result.list
+            feedbackTotal = result.total
+            feedbackPage = result.page
+        } catch (e: Exception) {
+            error = friendly(e)
+        } finally {
+            feedbackLoading = false
+        }
+    }
+
+    fun updateFeedback(item: Feedback, status: String, reply: String) {
         if (actionFeedbackId != 0L) return
         viewModelScope.launch {
             actionFeedbackId = item.id
             try {
-                repo.updateFeedback(item.id, UpdateFeedbackBody(status = status))
-                notice = if (status == "done") "反馈已标记完成" else "反馈已更新"
+                repo.updateFeedback(item.id, UpdateFeedbackBody(status = status, reply = reply.trim()))
+                notice = "反馈已保存"
                 loadFeedback(true)
                 reloadStats()
             } catch (e: Exception) {
@@ -341,6 +518,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 actionFeedbackId = 0L
             }
         }
+    }
+
+    fun setFeedbackStatus(item: Feedback, status: String) {
+        updateFeedback(item, status, item.reply)
     }
 
     fun deleteFeedback(item: Feedback) {
@@ -360,13 +541,187 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun pushTest(item: AppRelease) {
+    fun selectFileScope(scope: String) {
+        fileScope = scope
+        viewModelScope.launch { loadFiles() }
+    }
+
+    fun searchFiles(query: String) {
+        fileQuery = query
+        viewModelScope.launch { loadFiles() }
+    }
+
+    private suspend fun loadFiles() {
+        if (filesLoading) return
+        filesLoading = true
+        try {
+            val result = repo.files(fileScope, 1, 100, fileQuery.trim())
+            files = result.list
+            fileTotal = result.total
+            fileTotalSize = result.totalSize
+        } catch (e: Exception) {
+            error = friendly(e)
+        } finally {
+            filesLoading = false
+        }
+    }
+
+    fun uploadFile(scope: String, uri: Uri, fileName: String, mime: String) {
+        if (fileUploading) return
+        viewModelScope.launch {
+            fileUploading = true
+            fileUploadDone = 0
+            fileUploadTotal = 0
+            error = null
+            var temp: File? = null
+            try {
+                val context = getApplication<Application>()
+                temp = File(context.cacheDir, "admin-upload-${System.currentTimeMillis()}-${safeName(fileName)}")
+                copyUriToFile(context, uri, temp)
+                repo.uploadFile(scope, temp, fileName, mime) { done, total ->
+                    viewModelScope.launch {
+                        fileUploadDone = done
+                        fileUploadTotal = total
+                    }
+                }
+                notice = "文件已上传"
+                fileQuery = ""
+                loadFiles()
+                reloadStats()
+            } catch (e: Exception) {
+                error = friendly(e)
+            } finally {
+                temp?.delete()
+                fileUploading = false
+            }
+        }
+    }
+
+    fun deleteFile(item: FileEntry) {
+        viewModelScope.launch {
+            try {
+                repo.deleteFile(fileScope, item.path)
+                notice = "文件已删除"
+                loadFiles()
+                reloadStats()
+            } catch (e: Exception) {
+                error = friendly(e)
+            }
+        }
+    }
+
+    fun downloadFile(item: FileEntry) {
+        if (item.private) {
+            viewModelScope.launch {
+                try {
+                    val dir = File(getApplication<Application>().filesDir, "downloads").apply { mkdirs() }
+                    val dest = File(dir, safeName(item.name))
+                    repo.downloadFile(fileScope, item.path, dest) { _, _ -> }
+                    fileToOpen = SharedFile(item.name, dest.absolutePath, mimeFor(item.ext))
+                    notice = "已下载，点击文件即可打开"
+                } catch (e: Exception) {
+                    error = friendly(e)
+                }
+            }
+        }
+    }
+
+    fun consumeFileToOpen() {
+        fileToOpen = null
+    }
+
+    fun filterApps(platform: String, status: String) {
+        appPlatformFilter = platform
+        appStatusFilter = status
+        viewModelScope.launch { loadApps() }
+    }
+
+    fun searchApps(query: String) {
+        appQuery = query
+        viewModelScope.launch { loadApps() }
+    }
+
+    private suspend fun loadApps() {
+        if (appsLoading) return
+        appsLoading = true
+        try {
+            val result = repo.apps(
+                1, 100, appPlatformFilter, appStatusFilter, appQuery.trim()
+            )
+            apps = result.list
+            appTotal = result.total
+        } catch (e: Exception) {
+            error = friendly(e)
+        } finally {
+            appsLoading = false
+        }
+    }
+
+    fun uploadApp(
+        platform: String,
+        version: String,
+        build: Int,
+        targetGroup: String,
+        changelog: String,
+        forceUpdate: Boolean,
+        pushNow: Boolean,
+        uri: Uri,
+        fileName: String
+    ) {
+        if (appUploading) return
+        viewModelScope.launch {
+            appUploading = true
+            appUploadDone = 0
+            appUploadTotal = 0
+            error = null
+            var temp: File? = null
+            try {
+                val context = getApplication<Application>()
+                temp = File(context.cacheDir, "admin-app-${System.currentTimeMillis()}-${safeName(fileName)}")
+                copyUriToFile(context, uri, temp)
+                val created = repo.uploadApp(
+                    platform, version.trim(), build, targetGroup, changelog.trim(), forceUpdate,
+                    temp, fileName
+                ) { done, total ->
+                    viewModelScope.launch {
+                        appUploadDone = done
+                        appUploadTotal = total
+                    }
+                }
+                if (pushNow) {
+                    repo.pushApp(created.id, targetGroup)
+                    notice = "已上传并推送到 $targetGroup 分组"
+                } else {
+                    notice = "已上传，当前为草稿"
+                }
+                loadApps()
+                reloadStats()
+            } catch (e: Exception) {
+                error = friendly(e)
+            } finally {
+                temp?.delete()
+                appUploading = false
+            }
+        }
+    }
+
+    fun updateApp(
+        item: AppRelease,
+        version: String,
+        build: Int,
+        targetGroup: String,
+        status: String,
+        changelog: String,
+        forceUpdate: Boolean
+    ) {
         if (actionAppId != 0L) return
         viewModelScope.launch {
             actionAppId = item.id
             try {
-                repo.pushApp(item.id, "test")
-                notice = "已推送到 test 分组"
+                repo.updateApp(
+                    item.id, version.trim(), build, targetGroup, status, changelog.trim(), forceUpdate
+                )
+                notice = "版本已保存"
                 loadApps()
                 reloadStats()
             } catch (e: Exception) {
@@ -375,6 +730,27 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 actionAppId = 0L
             }
         }
+    }
+
+    fun pushApp(item: AppRelease, group: String) {
+        if (actionAppId != 0L) return
+        viewModelScope.launch {
+            actionAppId = item.id
+            try {
+                repo.pushApp(item.id, group)
+                notice = "已推送到 $group 分组"
+                loadApps()
+                reloadStats()
+            } catch (e: Exception) {
+                error = friendly(e)
+            } finally {
+                actionAppId = 0L
+            }
+        }
+    }
+
+    fun pushTest(item: AppRelease) {
+        pushApp(item, "test")
     }
 
     fun offlineRelease(item: AppRelease) {
@@ -390,6 +766,50 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 error = friendly(e)
             } finally {
                 actionAppId = 0L
+            }
+        }
+    }
+
+    fun deleteApp(item: AppRelease) {
+        if (actionAppId != 0L) return
+        viewModelScope.launch {
+            actionAppId = item.id
+            try {
+                repo.deleteApp(item.id)
+                notice = "版本已删除"
+                loadApps()
+                reloadStats()
+            } catch (e: Exception) {
+                error = friendly(e)
+            } finally {
+                actionAppId = 0L
+            }
+        }
+    }
+
+    private suspend fun loadSettings() {
+        if (settingsLoading) return
+        settingsLoading = true
+        try {
+            settings = repo.settings()
+        } catch (e: Exception) {
+            error = friendly(e)
+        } finally {
+            settingsLoading = false
+        }
+    }
+
+    fun saveSettings(values: Map<String, String>) {
+        if (settingsSaving) return
+        viewModelScope.launch {
+            settingsSaving = true
+            try {
+                settings = repo.saveSettings(values)
+                notice = "配置已保存"
+            } catch (e: Exception) {
+                error = friendly(e)
+            } finally {
+                settingsSaving = false
             }
         }
     }
@@ -507,6 +927,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         updateChecked = false
         updateChecking = false
         updateError = null
+    }
+
+    private fun copyUriToFile(context: Application, uri: Uri, dest: File) {
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            dest.outputStream().use { output -> input.copyTo(output) }
+        } ?: throw ApiException(-1, "无法读取所选文件")
+        if (dest.length() <= 0) throw ApiException(-1, "所选文件为空")
+    }
+
+    private fun safeName(name: String): String =
+        name.replace(Regex("[^A-Za-z0-9._-]"), "_").takeIf { it.isNotBlank() } ?: "file"
+
+    private fun mimeFor(ext: String): String = when (ext.lowercase()) {
+        ".apk" -> "application/vnd.android.package-archive"
+        ".zip" -> "application/zip"
+        ".png" -> "image/png"
+        ".jpg", ".jpeg" -> "image/jpeg"
+        ".pdf" -> "application/pdf"
+        ".txt" -> "text/plain"
+        else -> "application/octet-stream"
     }
 
     private fun friendly(e: Throwable): String = when (e) {

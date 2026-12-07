@@ -82,9 +82,51 @@ data class LatestAppResult(
     @SerializedName("update_available") val updateAvailable: Boolean = false
 )
 
-data class UpdateUserBody(val role: String? = null, @SerializedName("user_group") val userGroup: String? = null, val status: Int? = null)
+data class CreateUserBody(
+    val username: String = "",
+    val password: String = "",
+    val nickname: String = "",
+    val role: String = "user",
+    @SerializedName("user_group") val userGroup: String = "test"
+)
+
+data class UpdateUserBody(
+    val nickname: String? = null,
+    val role: String? = null,
+    @SerializedName("user_group") val userGroup: String? = null,
+    val status: Int? = null
+)
 
 data class UpdateFeedbackBody(val status: String? = null, val reply: String? = null)
+
+data class FileEntry(
+    val name: String = "",
+    val path: String = "",
+    val url: String = "",
+    val ext: String = "",
+    val size: Long = 0,
+    @SerializedName("mod_time") val modTime: String? = null,
+    val private: Boolean = false
+)
+
+data class FilePage(
+    val list: List<FileEntry> = emptyList(),
+    val total: Int = 0,
+    val page: Int = 1,
+    val size: Int = 30,
+    @SerializedName("total_size") val totalSize: Long = 0
+)
+
+data class SiteSettings(
+    @SerializedName("site_name") val siteName: String = "MM",
+    @SerializedName("site_description") val siteDescription: String = "",
+    val announcement: String = "",
+    @SerializedName("support_email") val supportEmail: String = "",
+    @SerializedName("register_enabled") val registerEnabled: String = "1",
+    @SerializedName("maintenance_mode") val maintenanceMode: String = "0",
+    @SerializedName("feedback_enabled") val feedbackEnabled: String = "1",
+    @SerializedName("app_download_note") val appDownloadNote: String = ""
+)
 
 class ApiException(val code: Int, override val message: String) : Exception(message)
 

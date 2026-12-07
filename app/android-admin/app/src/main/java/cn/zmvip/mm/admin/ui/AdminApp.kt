@@ -1,11 +1,16 @@
 package cn.zmvip.mm.admin.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.provider.OpenableColumns
 import android.provider.Settings
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -30,19 +35,30 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.People
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Send
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.UploadFile
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -53,12 +69,15 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -70,16 +89,20 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import cn.zmvip.mm.admin.BuildConfig
 import cn.zmvip.mm.admin.MainViewModel
+import cn.zmvip.mm.admin.SharedFile
+import cn.zmvip.mm.admin.data.AdminApi
 import cn.zmvip.mm.admin.data.AdminStats
 import cn.zmvip.mm.admin.data.AdminUser
 import cn.zmvip.mm.admin.data.AppRelease
 import cn.zmvip.mm.admin.data.Feedback
+import cn.zmvip.mm.admin.data.FileEntry
 import cn.zmvip.mm.admin.data.UpdateDownloadPhase
 import cn.zmvip.mm.admin.data.UpdateDownloadState
 import cn.zmvip.mm.admin.data.formatTime
@@ -92,6 +115,21 @@ import java.io.File
 private val HeaderBrush = Brush.linearGradient(listOf(Color(0xFF4F46E5), Color(0xFF9333EA)))
 private val SoftBackground = Color(0xFFF6F6FB)
 private val LineColor = Color(0xFFEDEDF4)
+
+private val platformOptions = listOf(
+    "android" to "Android",
+    "android-admin" to "Android 管理端",
+    "harmony" to "HarmonyOS",
+    "harmony-admin" to "HarmonyOS 管理端",
+    "ios" to "iOS"
+)
+
+private val targetOptions = listOf(
+    "test" to "测试用户",
+    "trial" to "尝鲜用户",
+    "formal" to "正式用户",
+    "all" to "全部用户"
+)
 
 @Composable
 fun AdminRoot(vm: MainViewModel) {
@@ -218,7 +256,7 @@ private fun LoginView(vm: MainViewModel) {
                         "普通用户账号无法登录，如无权限请联系超级管理员",
                         fontSize = 10.sp,
                         color = Color(0xFF9CA3AF),
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        textAlign = TextAlign.Center,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(top = 16.dp)
@@ -251,6 +289,12 @@ private val tabs = listOf(
 
 @Composable
 private fun MainView(vm: MainViewModel) {
+    val context = LocalContext.current
+    LaunchedEffect(vm.fileToOpen) {
+        val shared = vm.fileToOpen ?: return@LaunchedEffect
+        openSharedFile(context, shared)
+        vm.consumeFileToOpen()
+    }
     Scaffold(
         containerColor = SoftBackground,
         bottomBar = {
@@ -258,7 +302,7 @@ private fun MainView(vm: MainViewModel) {
                 tabs.forEachIndexed { index, spec ->
                     NavigationBarItem(
                         selected = vm.tab == index,
-                        onClick = { vm.tab = index },
+                        onClick = { vm.selectTab(index) },
                         icon = { Icon(spec.icon, contentDescription = spec.label) },
                         label = { Text(spec.label, fontSize = 10.sp) }
                     )
@@ -279,26 +323,38 @@ private fun MainView(vm: MainViewModel) {
                     1 -> UsersTab(vm)
                     2 -> FeedbackTab(vm)
                     3 -> AppsTab(vm)
-                    else -> ProfileTab(vm)
+                    else -> if (vm.morePage.isBlank()) ProfileTab(vm) else MoreScreen(vm)
                 }
             }
         }
     }
 }
 
+private fun headerTitle(vm: MainViewModel): String = when {
+    vm.tab == 4 && vm.morePage == "files" -> "文件管理"
+    vm.tab == 4 && vm.morePage == "settings" -> "系统设置"
+    else -> tabs[vm.tab].title
+}
+
 @Composable
 private fun Header(vm: MainViewModel) {
+    val inMore = vm.tab == 4 && vm.morePage.isNotBlank()
     Box(modifier = Modifier.background(HeaderBrush)) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(start = 20.dp, end = 12.dp, top = 14.dp, bottom = 16.dp),
+                .padding(start = if (inMore) 4.dp else 20.dp, end = 12.dp, top = 14.dp, bottom = 16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            if (inMore) {
+                IconButton(onClick = { vm.backMore() }) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回", tint = Color.White)
+                }
+            }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    tabs[vm.tab].title,
+                    headerTitle(vm),
                     color = Color.White,
                     fontSize = 23.sp,
                     fontWeight = FontWeight.Bold
@@ -318,6 +374,12 @@ private fun Header(vm: MainViewModel) {
 }
 
 private fun subtitle(vm: MainViewModel): String {
+    if (vm.tab == 4 && vm.morePage == "files") {
+        return "共 ${vm.fileTotal} 个文件 · ${formatSize(vm.fileTotalSize)}"
+    }
+    if (vm.tab == 4 && vm.morePage == "settings") {
+        return "站点信息与功能开关"
+    }
     val stats = vm.stats ?: return "仅限管理员访问"
     return when (vm.tab) {
         0 -> "共 ${stats.users} 位用户 · ${stats.online} 人在线"
@@ -409,7 +471,7 @@ private fun OverviewTab(vm: MainViewModel) {
             SectionCard {
                 Text("管理提示", fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    "管理端安装包不对外公开，仅可在 Web 管理后台的「文件管理 → 管理端安装包」中上传与下载。",
+                    "管理端安装包不对外公开，仅可在「我的 → 文件管理 → 管理端安装包」中上传与下载。",
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 8.dp)
@@ -469,9 +531,16 @@ private fun SectionCard(content: @Composable ColumnScope.() -> Unit) {
     }
 }
 
+/* ---------------------------------- Users ---------------------------------- */
+
 @Composable
 private fun UsersTab(vm: MainViewModel) {
     var query by remember { mutableStateOf(vm.userQuery) }
+    var showCreate by remember { mutableStateOf(false) }
+    var editTarget by remember { mutableStateOf<AdminUser?>(null) }
+    var resetTarget by remember { mutableStateOf<AdminUser?>(null) }
+    var deleteTarget by remember { mutableStateOf<AdminUser?>(null) }
+
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
             modifier = Modifier
@@ -496,25 +565,71 @@ private fun UsersTab(vm: MainViewModel) {
                 Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp))
             }
         }
+        Button(
+            onClick = { showCreate = true },
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .height(42.dp)
+        ) {
+            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("新建用户", fontSize = 13.sp)
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            FilterChip("全部", vm.userStatus == "", { vm.filterUsers("") })
+            FilterChip("全部状态", vm.userStatus == "", { vm.filterUsers("") })
             FilterChip("正常", vm.userStatus == "1", { vm.filterUsers("1") })
             FilterChip("已禁用", vm.userStatus == "0", { vm.filterUsers("0") })
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FilterChip("全部角色", vm.userRoleFilter == "", { vm.filterUserRole("") })
+            FilterChip("普通用户", vm.userRoleFilter == "user", { vm.filterUserRole("user") })
+            FilterChip("管理员", vm.userRoleFilter == "admin", { vm.filterUserRole("admin") })
+            FilterChip("超管", vm.userRoleFilter == "super_admin", { vm.filterUserRole("super_admin") })
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FilterChip("全部分组", vm.userGroupFilter == "", { vm.filterUserGroup("") })
+            FilterChip("测试", vm.userGroupFilter == "test", { vm.filterUserGroup("test") })
+            FilterChip("尝鲜", vm.userGroupFilter == "trial", { vm.filterUserGroup("trial") })
+            FilterChip("正式", vm.userGroupFilter == "formal", { vm.filterUserGroup("formal") })
+            TextButton(onClick = { query = ""; vm.resetUserFilters() }) {
+                Text("重置", fontSize = 11.sp)
+            }
         }
         if (vm.usersLoading && vm.users.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         } else {
             LazyColumn(
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                items(vm.users, key = { it.uid }) { item -> UserCard(vm, item) }
+                items(vm.users, key = { it.uid }) { item ->
+                    UserCard(
+                        vm, item,
+                        onEdit = { editTarget = item },
+                        onReset = { resetTarget = item },
+                        onDelete = { deleteTarget = item }
+                    )
+                }
                 if (vm.users.size < vm.userTotal) {
                     item {
                         TextButton(
@@ -528,67 +643,107 @@ private fun UsersTab(vm: MainViewModel) {
             }
         }
     }
+
+    if (showCreate) {
+        CreateUserDialog(vm) { showCreate = false }
+    }
+    editTarget?.let { target ->
+        EditUserDialog(vm, target) { editTarget = null }
+    }
+    resetTarget?.let { target ->
+        ResetPasswordDialog(vm, target) { resetTarget = null }
+    }
+    deleteTarget?.let { target ->
+        ConfirmDialog(
+            title = "删除用户",
+            message = "确定删除用户 ${target.displayName}（UID ${target.uid}）？删除后不可恢复。",
+            confirmLabel = "删除",
+            onConfirm = { vm.deleteUser(target); deleteTarget = null },
+            onDismiss = { deleteTarget = null }
+        )
+    }
 }
 
 @Composable
-private fun UserCard(vm: MainViewModel, item: AdminUser) {
+private fun UserCard(
+    vm: MainViewModel,
+    item: AdminUser,
+    onEdit: () -> Unit,
+    onReset: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val me = vm.user
+    val canManage = me?.role == "super_admin" && item.uid != 1000
+    val canDelete = item.uid != me?.uid && item.uid != 1000
     Surface(shape = RoundedCornerShape(18.dp), color = Color.White) {
-        Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .background(avatarColor(item.uid), CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    item.displayName.take(1),
-                    color = Color.White,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-            Column(modifier = Modifier
-                .weight(1f)
-                .padding(horizontal = 12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .background(avatarColor(item.uid), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
                     Text(
-                        item.displayName,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        item.displayName.take(1),
+                        color = Color.White,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold
                     )
-                    if (item.status == 0) {
-                        Spacer(Modifier.width(6.dp))
-                        Tag("已禁用", Color(0xFFB91C1C), Color(0xFFFEE2E2))
+                }
+                Column(modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            item.displayName,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (item.status == 0) {
+                            Spacer(Modifier.width(6.dp))
+                            Tag("已禁用", Color(0xFFB91C1C), Color(0xFFFEE2E2))
+                        }
+                    }
+                    Text(
+                        "UID ${item.uid} · @${item.username}",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                    Row(modifier = Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Tag(roleLabel(item.role), Color(0xFF4F46E5), Color(0xFFEEF0FF))
+                        Tag(groupLabel(item.userGroup), Color(0xFF8B5CF6), Color(0xFFF3E8FF))
                     }
                 }
-                Text(
-                    "UID ${item.uid} · @${item.username}",
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 2.dp)
-                )
-                Row(modifier = Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Tag(roleLabel(item.role), Color(0xFF4F46E5), Color(0xFFEEF0FF))
-                    Tag(groupLabel(item.userGroup), Color(0xFF8B5CF6), Color(0xFFF3E8FF))
-                }
             }
-            Column(horizontalAlignment = Alignment.End) {
+            HorizontalDivider(color = LineColor, modifier = Modifier.padding(vertical = 10.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
                 SmallAction(
                     if (item.status == 1) "禁用" else "启用",
                     if (item.status == 1) Color(0xFFB91C1C) else Color(0xFF047857),
                     if (item.status == 1) Color(0xFFFEE2E2) else Color(0xFFECFDF5),
                     vm.actionUid != item.uid
                 ) { vm.toggleUser(item) }
-                if (vm.user?.role == "super_admin" && item.uid != 1000) {
-                    Spacer(Modifier.height(6.dp))
+                SmallAction("编辑", Color(0xFF4F46E5), Color(0xFFEEF0FF), vm.actionUid != item.uid, onEdit)
+                SmallAction("重置密码", Color(0xFF0EA5E9), Color(0xFFE0F2FE), vm.actionUid != item.uid, onReset)
+                if (canManage) {
                     SmallAction(
                         if (item.role == "admin") "取消管理" else "设为管理",
-                        Color(0xFF4F46E5),
-                        Color(0xFFEEF0FF),
+                        Color(0xFF8B5CF6),
+                        Color(0xFFF3E8FF),
                         vm.actionUid != item.uid
                     ) { vm.toggleRole(item) }
+                }
+                if (canDelete) {
+                    SmallAction("删除", Color(0xFFB91C1C), Color(0xFFFEE2E2), vm.actionUid != item.uid, onDelete)
                 }
             }
         }
@@ -596,15 +751,215 @@ private fun UserCard(vm: MainViewModel, item: AdminUser) {
 }
 
 @Composable
+private fun CreateUserDialog(vm: MainViewModel, onDismiss: () -> Unit) {
+    var username by remember { mutableStateOf("") }
+    var nickname by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var role by remember { mutableStateOf("user") }
+    var group by remember { mutableStateOf("test") }
+    val isSuper = vm.user?.role == "super_admin"
+    val context = LocalContext.current
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("新建用户") },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                OutlinedTextField(
+                    value = username,
+                    onValueChange = { username = it },
+                    label = { Text("用户名") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = nickname,
+                    onValueChange = { nickname = it },
+                    label = { Text("昵称（可选）") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp)
+                )
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = { Text("初始密码") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp)
+                )
+                DialogLabel("角色")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip("普通用户", role == "user", { role = "user" })
+                    if (isSuper) {
+                        FilterChip("管理员", role == "admin", { role = "admin" })
+                    }
+                }
+                DialogLabel("分组")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip("测试", group == "test", { group = "test" })
+                    FilterChip("尝鲜", group == "trial", { group = "trial" })
+                    FilterChip("正式", group == "formal", { group = "formal" })
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !vm.busy,
+                onClick = {
+                    if (username.isBlank() || password.length < 6) {
+                        Toast.makeText(context, "请填写用户名和至少 6 位密码", Toast.LENGTH_SHORT).show()
+                        return@TextButton
+                    }
+                    vm.createUser(username, nickname, password, role, group)
+                    onDismiss()
+                }
+            ) { Text("创建") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
+    )
+}
+
+@Composable
+private fun EditUserDialog(vm: MainViewModel, target: AdminUser, onDismiss: () -> Unit) {
+    var nickname by remember { mutableStateOf(target.nickname ?: "") }
+    var role by remember { mutableStateOf(target.role) }
+    var group by remember { mutableStateOf(target.userGroup) }
+    val isSuper = vm.user?.role == "super_admin"
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("编辑用户 · UID ${target.uid}") },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                OutlinedTextField(
+                    value = nickname,
+                    onValueChange = { nickname = it },
+                    label = { Text("昵称") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                DialogLabel("角色")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip("普通用户", role == "user", { role = "user" })
+                    if (isSuper && target.uid != 1000) {
+                        FilterChip("管理员", role == "admin", { role = "admin" })
+                    }
+                    if (target.uid == 1000) {
+                        FilterChip("超级管理员", role == "super_admin", {})
+                    }
+                }
+                DialogLabel("分组")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip("测试", group == "test", { group = "test" })
+                    FilterChip("尝鲜", group == "trial", { group = "trial" })
+                    FilterChip("正式", group == "formal", { group = "formal" })
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = vm.actionUid == 0,
+                onClick = {
+                    vm.editUser(target, nickname, role, group)
+                    onDismiss()
+                }
+            ) { Text("保存") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
+    )
+}
+
+@Composable
+private fun ResetPasswordDialog(vm: MainViewModel, target: AdminUser, onDismiss: () -> Unit) {
+    var password by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf("") }
+    val context = LocalContext.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("重置密码 · ${target.displayName}") },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = { Text("新密码") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = confirm,
+                    onValueChange = { confirm = it },
+                    label = { Text("确认新密码") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp)
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = vm.actionUid == 0,
+                onClick = {
+                    if (password.length < 6 || password != confirm) {
+                        Toast.makeText(context, "两次密码需一致且不少于 6 位", Toast.LENGTH_SHORT).show()
+                        return@TextButton
+                    }
+                    vm.resetUserPassword(target, password)
+                    onDismiss()
+                }
+            ) { Text("重置") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
+    )
+}
+
+/* -------------------------------- Feedback --------------------------------- */
+
+@Composable
 private fun FeedbackTab(vm: MainViewModel) {
+    var query by remember { mutableStateOf(vm.feedbackQuery) }
+    var replyTarget by remember { mutableStateOf<Feedback?>(null) }
+    var deleteTarget by remember { mutableStateOf<Feedback?>(null) }
+
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, top = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text("搜索反馈内容 / 用户", fontSize = 12.sp) },
+                singleLine = true,
+                modifier = Modifier.weight(1f)
+            )
+            Button(
+                onClick = { vm.searchFeedback(query) },
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .padding(start = 8.dp)
+                    .height(52.dp)
+            ) {
+                Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp))
+            }
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            FilterChip("全部", vm.feedbackStatus == "", { vm.filterFeedback("") })
             FilterChip("待处理", vm.feedbackStatus == "pending", { vm.filterFeedback("pending") })
             FilterChip("处理中", vm.feedbackStatus == "processing", { vm.filterFeedback("processing") })
             FilterChip("已完成", vm.feedbackStatus == "done", { vm.filterFeedback("done") })
@@ -616,7 +971,9 @@ private fun FeedbackTab(vm: MainViewModel) {
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                items(vm.feedback, key = { it.id }) { item -> FeedbackCard(vm, item) }
+                items(vm.feedback, key = { it.id }) { item ->
+                    FeedbackCard(vm, item, onReply = { replyTarget = item }, onDelete = { deleteTarget = item })
+                }
                 if (vm.feedback.size < vm.feedbackTotal) {
                     item {
                         TextButton(onClick = { vm.loadMoreFeedback() }, modifier = Modifier.fillMaxWidth()) {
@@ -627,10 +984,28 @@ private fun FeedbackTab(vm: MainViewModel) {
             }
         }
     }
+
+    replyTarget?.let { target ->
+        FeedbackReplyDialog(vm, target) { replyTarget = null }
+    }
+    deleteTarget?.let { target ->
+        ConfirmDialog(
+            title = "删除反馈",
+            message = "确定删除该条反馈？删除后不可恢复。",
+            confirmLabel = "删除",
+            onConfirm = { vm.deleteFeedback(target); deleteTarget = null },
+            onDismiss = { deleteTarget = null }
+        )
+    }
 }
 
 @Composable
-private fun FeedbackCard(vm: MainViewModel, item: Feedback) {
+private fun FeedbackCard(
+    vm: MainViewModel,
+    item: Feedback,
+    onReply: () -> Unit,
+    onDelete: () -> Unit
+) {
     Surface(shape = RoundedCornerShape(18.dp), color = Color.White) {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -670,6 +1045,20 @@ private fun FeedbackCard(vm: MainViewModel, item: Feedback) {
                     Text(item.contact, fontSize = 10.sp, color = Color(0xFF8B5CF6))
                 }
             }
+            if (item.reply.isNotBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = Color(0xFFF6F6FB),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp)
+                ) {
+                    Column(modifier = Modifier.padding(10.dp)) {
+                        Text("回复", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF6366F1))
+                        Text(item.reply, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp))
+                    }
+                }
+            }
             Row(modifier = Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (item.status != "processing" && item.status != "done") {
                     SmallAction("开始处理", Color(0xFFB45309), Color(0xFFFEF3C7), vm.actionFeedbackId != item.id) {
@@ -681,39 +1070,179 @@ private fun FeedbackCard(vm: MainViewModel, item: Feedback) {
                         vm.setFeedbackStatus(item, "done")
                     }
                 }
+                SmallAction("回复与编辑", Color(0xFF4F46E5), Color(0xFFEEF0FF), vm.actionFeedbackId != item.id, onReply)
                 Spacer(Modifier.weight(1f))
-                SmallAction("删除", Color(0xFFB91C1C), Color(0xFFFEE2E2), vm.actionFeedbackId != item.id) {
-                    vm.deleteFeedback(item)
+                SmallAction("删除", Color(0xFFB91C1C), Color(0xFFFEE2E2), vm.actionFeedbackId != item.id, onDelete)
+            }
+        }
+    }
+}
+
+@Composable
+private fun FeedbackReplyDialog(vm: MainViewModel, item: Feedback, onDismiss: () -> Unit) {
+    var status by remember { mutableStateOf(item.status) }
+    var reply by remember { mutableStateOf(item.reply) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("处理反馈") },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Text(item.content, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                DialogLabel("状态")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip("待处理", status == "pending", { status = "pending" })
+                    FilterChip("处理中", status == "processing", { status = "processing" })
+                    FilterChip("已完成", status == "done", { status = "done" })
+                }
+                DialogLabel("回复内容")
+                OutlinedTextField(
+                    value = reply,
+                    onValueChange = { reply = it },
+                    placeholder = { Text("给用户的回复（可选）", fontSize = 12.sp) },
+                    minLines = 3,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = vm.actionFeedbackId == 0L,
+                onClick = {
+                    vm.updateFeedback(item, status, reply)
+                    onDismiss()
+                }
+            ) { Text("保存") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
+    )
+}
+
+/* ---------------------------------- Apps ----------------------------------- */
+
+@Composable
+private fun AppsTab(vm: MainViewModel) {
+    var query by remember { mutableStateOf(vm.appQuery) }
+    var showUpload by remember { mutableStateOf(false) }
+    var editTarget by remember { mutableStateOf<AppRelease?>(null) }
+    var pushTarget by remember { mutableStateOf<AppRelease?>(null) }
+    var deleteTarget by remember { mutableStateOf<AppRelease?>(null) }
+    val context = LocalContext.current
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, top = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text("搜索版本 / 更新说明", fontSize = 12.sp) },
+                singleLine = true,
+                modifier = Modifier.weight(1f)
+            )
+            Button(
+                onClick = { vm.searchApps(query) },
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .padding(start = 8.dp)
+                    .height(52.dp)
+            ) {
+                Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp))
+            }
+        }
+        Button(
+            onClick = { showUpload = true },
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .height(42.dp)
+        ) {
+            Icon(Icons.Rounded.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("上传客户端", fontSize = 13.sp)
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FilterChip("全部平台", vm.appPlatformFilter == "", { vm.filterApps("", vm.appStatusFilter) })
+            platformOptions.forEach { (value, label) ->
+                FilterChip(label, vm.appPlatformFilter == value, { vm.filterApps(value, vm.appStatusFilter) })
+            }
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FilterChip("全部状态", vm.appStatusFilter == "", { vm.filterApps(vm.appPlatformFilter, "") })
+            FilterChip("草稿", vm.appStatusFilter == "draft", { vm.filterApps(vm.appPlatformFilter, "draft") })
+            FilterChip("已推送", vm.appStatusFilter == "published", { vm.filterApps(vm.appPlatformFilter, "published") })
+            FilterChip("已下线", vm.appStatusFilter == "offline", { vm.filterApps(vm.appPlatformFilter, "offline") })
+            TextButton(onClick = { query = ""; vm.searchApps(""); vm.filterApps("", "") }) {
+                Text("重置", fontSize = 11.sp)
+            }
+        }
+        if (vm.appsLoading && vm.apps.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        } else {
+            LazyColumn(
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                items(vm.apps, key = { it.id }) { item ->
+                    AppCard(
+                        vm, item,
+                        onEdit = { editTarget = item },
+                        onPush = { pushTarget = item },
+                        onDelete = { deleteTarget = item },
+                        onDownload = {
+                            AdminApi.absolute(item.fileUrl)?.let { openUrl(context, it) }
+                                ?: Toast.makeText(context, "暂无下载地址", Toast.LENGTH_SHORT).show()
+                        }
+                    )
                 }
             }
         }
     }
-}
 
-@Composable
-private fun AppsTab(vm: MainViewModel) {
-    if (vm.appsLoading && vm.apps.isEmpty()) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-    } else {
-        LazyColumn(
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.fillMaxSize()
-        ) {
-            item {
-                Text(
-                    "共 ${vm.appTotal} 个版本 · 管理端更新在「我的」中检查",
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            items(vm.apps, key = { it.id }) { item -> AppCard(vm, item) }
-        }
+    if (showUpload) {
+        UploadAppDialog(vm) { showUpload = false }
+    }
+    editTarget?.let { target ->
+        EditAppDialog(vm, target) { editTarget = null }
+    }
+    pushTarget?.let { target ->
+        PushAppDialog(vm, target) { pushTarget = null }
+    }
+    deleteTarget?.let { target ->
+        ConfirmDialog(
+            title = "删除版本",
+            message = "确定删除 v${target.version}？安装包文件也会一并删除。",
+            confirmLabel = "删除",
+            onConfirm = { vm.deleteApp(target); deleteTarget = null },
+            onDismiss = { deleteTarget = null }
+        )
     }
 }
 
 @Composable
-private fun AppCard(vm: MainViewModel, item: AppRelease) {
+private fun AppCard(
+    vm: MainViewModel,
+    item: AppRelease,
+    onEdit: () -> Unit,
+    onPush: () -> Unit,
+    onDelete: () -> Unit,
+    onDownload: () -> Unit
+) {
     Surface(shape = RoundedCornerShape(18.dp), color = Color.White) {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -728,7 +1257,7 @@ private fun AppCard(vm: MainViewModel, item: AppRelease) {
                 )
                 Tag(
                     when (item.status) {
-                        "published" -> "已发布"
+                        "published" -> "已推送"
                         "draft" -> "草稿"
                         else -> "已下线"
                     },
@@ -737,11 +1266,21 @@ private fun AppCard(vm: MainViewModel, item: AppRelease) {
                 )
             }
             Text(
-                "推送分组 ${item.targetGroup} · 下载 ${item.downloads} 次 · ${formatTime(item.createdAt)}",
+                "build ${item.build} · 推送分组 ${groupLabel(item.targetGroup).ifEmpty { item.targetGroup }} · 下载 ${item.downloads} 次",
                 fontSize = 10.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 6.dp)
             )
+            if (item.fileName.isNotBlank()) {
+                Text(
+                    "${item.fileName} · ${formatSize(item.fileSize)}",
+                    fontSize = 10.sp,
+                    color = Color(0xFF9CA3AF),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 3.dp)
+                )
+            }
             if (item.changelog.isNotBlank()) {
                 Text(
                     item.changelog,
@@ -752,21 +1291,257 @@ private fun AppCard(vm: MainViewModel, item: AppRelease) {
                     modifier = Modifier.padding(top = 5.dp)
                 )
             }
-            Row(modifier = Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (item.status != "published" || item.targetGroup != "test") {
-                    SmallAction("推送 test", Color(0xFF4F46E5), Color(0xFFEEF0FF), vm.actionAppId != item.id) {
-                        vm.pushTest(item)
-                    }
-                }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(top = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                SmallAction("编辑", Color(0xFF4F46E5), Color(0xFFEEF0FF), vm.actionAppId != item.id, onEdit)
+                SmallAction("推送", Color(0xFF059669), Color(0xFFECFDF5), vm.actionAppId != item.id, onPush)
                 if (item.status == "published") {
-                    SmallAction("下线", Color(0xFFB91C1C), Color(0xFFFEE2E2), vm.actionAppId != item.id) {
+                    SmallAction("下载", Color(0xFF0EA5E9), Color(0xFFE0F2FE), vm.actionAppId != item.id, onDownload)
+                    SmallAction("下线", Color(0xFFB45309), Color(0xFFFEF3C7), vm.actionAppId != item.id) {
                         vm.offlineRelease(item)
                     }
                 }
+                SmallAction("删除", Color(0xFFB91C1C), Color(0xFFFEE2E2), vm.actionAppId != item.id, onDelete)
             }
         }
     }
 }
+
+@Composable
+private fun UploadAppDialog(vm: MainViewModel, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    var platform by remember { mutableStateOf("android") }
+    var version by remember { mutableStateOf("") }
+    var build by remember { mutableStateOf("1") }
+    var group by remember { mutableStateOf("test") }
+    var changelog by remember { mutableStateOf("") }
+    var force by remember { mutableStateOf(false) }
+    var pushNow by remember { mutableStateOf(true) }
+    var fileUri by remember { mutableStateOf<Uri?>(null) }
+    var fileName by remember { mutableStateOf("") }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val name = queryDisplayName(context, uri)
+        if (!extAllowed(platform, name)) {
+            Toast.makeText(context, "文件格式与平台不匹配", Toast.LENGTH_SHORT).show()
+            return@rememberLauncherForActivityResult
+        }
+        fileUri = uri
+        fileName = name
+        if (version.isBlank()) {
+            Regex("(\\d+\\.\\d+(?:\\.\\d+)?)").find(name)?.let { version = it.value }
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("上传客户端") },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                DialogLabel("平台")
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    platformOptions.forEach { (value, label) ->
+                        FilterChip(label, platform == value, { platform = value })
+                    }
+                }
+                Row(modifier = Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = version,
+                        onValueChange = { version = it },
+                        label = { Text("版本号") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = build,
+                        onValueChange = { build = it.filter { ch -> ch.isDigit() } },
+                        label = { Text("构建号") },
+                        singleLine = true,
+                        modifier = Modifier.width(110.dp)
+                    )
+                }
+                DialogLabel("推送分组")
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    targetOptions.forEach { (value, label) ->
+                        FilterChip(label, group == value, { group = value })
+                    }
+                }
+                DialogLabel("更新说明")
+                OutlinedTextField(
+                    value = changelog,
+                    onValueChange = { changelog = it },
+                    placeholder = { Text("本次更新内容", fontSize = 12.sp) },
+                    minLines = 2,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                SwitchRow("强制更新", "客户端必须更新后才能继续使用", force) { force = it }
+                SwitchRow("上传后立即推送", "上传后推送到所选分组", pushNow) { pushNow = it }
+                DialogLabel("安装包")
+                OutlinedButton(
+                    onClick = { picker.launch("*/*") },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(fileName.ifBlank { "选择安装包" }, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (vm.appUploading) {
+                    LinearProgressIndicator(
+                        progress = if (vm.appUploadTotal > 0) (vm.appUploadDone.toFloat() / vm.appUploadTotal).coerceIn(0f, 1f) else 0f,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp)
+                    )
+                    Text(
+                        "${formatBytes(vm.appUploadDone)} / ${formatBytes(vm.appUploadTotal)}",
+                        fontSize = 10.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !vm.appUploading,
+                onClick = {
+                    val uri = fileUri
+                    val b = build.toIntOrNull() ?: 1
+                    if (version.isBlank() || uri == null) {
+                        Toast.makeText(context, "请填写版本号并选择安装包", Toast.LENGTH_SHORT).show()
+                        return@TextButton
+                    }
+                    vm.uploadApp(platform, version, b, group, changelog, force, pushNow, uri, fileName)
+                    onDismiss()
+                }
+            ) { Text(if (pushNow) "上传并推送" else "上传保存") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
+    )
+}
+
+@Composable
+private fun EditAppDialog(vm: MainViewModel, target: AppRelease, onDismiss: () -> Unit) {
+    var version by remember { mutableStateOf(target.version) }
+    var build by remember { mutableStateOf(target.build.toString()) }
+    var group by remember { mutableStateOf(target.targetGroup) }
+    var status by remember { mutableStateOf(target.status) }
+    var changelog by remember { mutableStateOf(target.changelog) }
+    var force by remember { mutableStateOf(target.forceUpdate) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("编辑版本 · ${platformLabel(target.platform)}") },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = version,
+                        onValueChange = { version = it },
+                        label = { Text("版本号") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = build,
+                        onValueChange = { build = it.filter { ch -> ch.isDigit() } },
+                        label = { Text("构建号") },
+                        singleLine = true,
+                        modifier = Modifier.width(110.dp)
+                    )
+                }
+                DialogLabel("推送分组")
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    targetOptions.forEach { (value, label) ->
+                        FilterChip(label, group == value, { group = value })
+                    }
+                }
+                DialogLabel("状态")
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip("草稿", status == "draft", { status = "draft" })
+                    FilterChip("已推送", status == "published", { status = "published" })
+                    FilterChip("已下线", status == "offline", { status = "offline" })
+                }
+                DialogLabel("更新说明")
+                OutlinedTextField(
+                    value = changelog,
+                    onValueChange = { changelog = it },
+                    minLines = 2,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                SwitchRow("强制更新", "客户端必须更新后才能继续使用", force) { force = it }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = vm.actionAppId == 0L,
+                onClick = {
+                    vm.updateApp(target, version, build.toIntOrNull() ?: target.build, group, status, changelog, force)
+                    onDismiss()
+                }
+            ) { Text("保存") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
+    )
+}
+
+@Composable
+private fun PushAppDialog(vm: MainViewModel, target: AppRelease, onDismiss: () -> Unit) {
+    var group by remember { mutableStateOf(target.targetGroup.ifBlank { "test" }) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("推送版本") },
+        text = {
+            Column {
+                Text(
+                    "正在推送 ${target.fileName.ifBlank { "v${target.version}" }}（v${target.version}）",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                DialogLabel("目标分组")
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    targetOptions.forEach { (value, label) ->
+                        FilterChip(label, group == value, { group = value })
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = vm.actionAppId == 0L,
+                onClick = {
+                    vm.pushApp(target, group)
+                    onDismiss()
+                }
+            ) { Text("确认推送") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
+    )
+}
+
+/* --------------------------------- Profile --------------------------------- */
 
 @Composable
 private fun ProfileTab(vm: MainViewModel) {
@@ -811,9 +1586,26 @@ private fun ProfileTab(vm: MainViewModel) {
         }
         item {
             SectionCard {
+                MenuRow(
+                    icon = Icons.Rounded.Folder,
+                    title = "文件管理",
+                    subtitle = "聊天文件 / 安装包 / 管理端安装包",
+                    onClick = { vm.openMore("files") }
+                )
+                HorizontalDivider(color = LineColor, modifier = Modifier.padding(vertical = 4.dp))
+                MenuRow(
+                    icon = Icons.Rounded.Settings,
+                    title = "系统设置",
+                    subtitle = "站点信息与功能开关",
+                    onClick = { vm.openMore("settings") }
+                )
+            }
+        }
+        item {
+            SectionCard {
                 ProfileLine("管理权限", roleLabel(me.role))
                 ProfileLine("客户端版本", "管理端 v${BuildConfig.VERSION_NAME}")
-                ProfileLine("安装包下载", "仅 Web 管理后台文件管理")
+                ProfileLine("安装包下载", "文件管理 → 管理端安装包")
                 ProfileLine("登录限制", "仅管理员可登录")
             }
         }
@@ -843,9 +1635,34 @@ private fun ProfileTab(vm: MainViewModel) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 4.dp, bottom = 16.dp),
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                textAlign = TextAlign.Center
             )
         }
+    }
+}
+
+@Composable
+private fun MenuRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = null, tint = Color(0xFF4F46E5), modifier = Modifier.size(22.dp))
+        Column(modifier = Modifier
+            .weight(1f)
+            .padding(start = 12.dp)) {
+            Text(title, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            Text(subtitle, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
+        }
+        Text("›", fontSize = 20.sp, color = Color(0xFFCBD5E1))
     }
 }
 
@@ -858,6 +1675,306 @@ private fun ProfileLine(label: String, value: String) {
         Text(value, fontSize = 12.sp)
     }
 }
+
+/* -------------------------------- More pages -------------------------------- */
+
+@Composable
+private fun MoreScreen(vm: MainViewModel) {
+    when (vm.morePage) {
+        "files" -> FilesScreen(vm)
+        "settings" -> SettingsScreen(vm)
+        else -> Box(Modifier.fillMaxSize())
+    }
+}
+
+@Composable
+private fun FilesScreen(vm: MainViewModel) {
+    val context = LocalContext.current
+    var query by remember { mutableStateOf(vm.fileQuery) }
+    var deleteTarget by remember { mutableStateOf<FileEntry?>(null) }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val name = queryDisplayName(context, uri)
+        val ext = name.substringAfterLast('.', "").lowercase()
+        if (ext != "apk" && ext != "hap" && ext != "zip") {
+            Toast.makeText(context, "仅支持 .apk / .hap / .zip", Toast.LENGTH_SHORT).show()
+            return@rememberLauncherForActivityResult
+        }
+        val mime = context.contentResolver.getType(uri) ?: appMimeFor(ext)
+        vm.uploadFile("private", uri, name, mime)
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FilterChip("聊天上传文件", vm.fileScope == "uploads", { vm.selectFileScope("uploads") })
+            FilterChip("安装包 / 下载", vm.fileScope == "downloads", { vm.selectFileScope("downloads") })
+            FilterChip("管理端安装包", vm.fileScope == "private", { vm.selectFileScope("private") })
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text("搜索文件名 / 路径", fontSize = 12.sp) },
+                singleLine = true,
+                modifier = Modifier.weight(1f)
+            )
+            Button(
+                onClick = { vm.searchFiles(query) },
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .padding(start = 8.dp)
+                    .height(52.dp)
+            ) {
+                Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp))
+            }
+        }
+        if (vm.fileScope == "private") {
+            Button(
+                onClick = { picker.launch("*/*") },
+                enabled = !vm.fileUploading,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .height(42.dp)
+            ) {
+                Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(if (vm.fileUploading) "上传中…" else "上传管理端安装包", fontSize = 13.sp)
+            }
+            if (vm.fileUploading) {
+                LinearProgressIndicator(
+                    progress = if (vm.fileUploadTotal > 0) (vm.fileUploadDone.toFloat() / vm.fileUploadTotal).coerceIn(0f, 1f) else 0f,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                )
+            }
+            Surface(
+                color = Color(0xFFFFFBEB),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Text(
+                    "管理端安装包存放在私有目录，仅登录管理员可下载，不会出现在首页或公共下载页。",
+                    fontSize = 11.sp,
+                    color = Color(0xFF92400E),
+                    modifier = Modifier.padding(10.dp)
+                )
+            }
+        }
+        if (vm.filesLoading && vm.files.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        } else if (vm.files.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text("暂无文件", fontSize = 12.sp, color = Color(0xFF9CA3AF))
+            }
+        } else {
+            LazyColumn(
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                items(vm.files, key = { it.path }) { item ->
+                    FileCard(
+                        vm, item,
+                        onOpen = {
+                            if (item.private) {
+                                vm.downloadFile(item)
+                            } else {
+                                AdminApi.absolute(item.url)?.let { openUrl(context, it) }
+                            }
+                        },
+                        onCopy = {
+                            AdminApi.absolute(item.url)?.let {
+                                copyToClipboard(context, "文件链接", it)
+                                Toast.makeText(context, "链接已复制", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        onDelete = { deleteTarget = item }
+                    )
+                }
+            }
+        }
+    }
+
+    deleteTarget?.let { target ->
+        ConfirmDialog(
+            title = "删除文件",
+            message = "确定删除 ${target.name}？删除后不可恢复。",
+            confirmLabel = "删除",
+            onConfirm = { vm.deleteFile(target); deleteTarget = null },
+            onDismiss = { deleteTarget = null }
+        )
+    }
+}
+
+@Composable
+private fun FileCard(
+    vm: MainViewModel,
+    item: FileEntry,
+    onOpen: () -> Unit,
+    onCopy: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val ext = item.ext.trimStart('.').ifBlank { "file" }.uppercase()
+    Surface(shape = RoundedCornerShape(16.dp), color = Color.White) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .background(Color(0xFFEEF2FF), RoundedCornerShape(11.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(ext, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFF6366F1), maxLines = 1)
+                }
+                Column(modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 10.dp)) {
+                    Text(item.name, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(item.path, fontSize = 10.sp, color = Color(0xFF9CA3AF), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Text(formatSize(item.size), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                SmallAction(if (item.private) "下载" else "查看", Color(0xFF4F46E5), Color(0xFFEEF0FF), true, onOpen)
+                if (!item.private) {
+                    SmallAction("复制链接", Color(0xFF0EA5E9), Color(0xFFE0F2FE), true, onCopy)
+                }
+                SmallAction("删除", Color(0xFFB91C1C), Color(0xFFFEE2E2), true, onDelete)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsScreen(vm: MainViewModel) {
+    val context = LocalContext.current
+    val s = vm.settings
+    var siteName by remember(s) { mutableStateOf(s?.siteName ?: "MM") }
+    var siteDesc by remember(s) { mutableStateOf(s?.siteDescription ?: "") }
+    var announcement by remember(s) { mutableStateOf(s?.announcement ?: "") }
+    var supportEmail by remember(s) { mutableStateOf(s?.supportEmail ?: "") }
+    var registerEnabled by remember(s) { mutableStateOf(s?.registerEnabled != "0") }
+    var feedbackEnabled by remember(s) { mutableStateOf(s?.feedbackEnabled != "0") }
+    var maintenance by remember(s) { mutableStateOf(s?.maintenanceMode == "1") }
+    var downloadNote by remember(s) { mutableStateOf(s?.appDownloadNote ?: "") }
+
+    if (vm.settingsLoading && s == null) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        return
+    }
+
+    LazyColumn(
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxSize()
+    ) {
+        item {
+            SectionCard {
+                Text("站点信息", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF475569))
+                SettingsField("站点名称", siteName, 40) { siteName = it }
+                SettingsField("站点描述", siteDesc, 120) { siteDesc = it }
+                SettingsField("支持邮箱", supportEmail, 128) { supportEmail = it }
+                DialogLabel("公告")
+                OutlinedTextField(
+                    value = announcement,
+                    onValueChange = { if (it.length <= 500) announcement = it },
+                    minLines = 3,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+        item {
+            SectionCard {
+                Text("功能开关", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF475569))
+                SwitchRow("开放注册", "关闭后新用户无法注册", registerEnabled) { registerEnabled = it }
+                SwitchRow("允许意见反馈", "关闭后客户端不能提交新反馈", feedbackEnabled) { feedbackEnabled = it }
+                SwitchRow("维护模式", "开启后仅管理员可访问", maintenance) { maintenance = it }
+            }
+        }
+        item {
+            SectionCard {
+                Text("下载提示", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF475569))
+                DialogLabel("APP 下载页提示")
+                OutlinedTextField(
+                    value = downloadNote,
+                    onValueChange = { if (it.length <= 500) downloadNote = it },
+                    minLines = 3,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+        item {
+            Button(
+                onClick = {
+                    if (siteName.isBlank()) {
+                        Toast.makeText(context, "站点名称不能为空", Toast.LENGTH_SHORT).show()
+                        return@Button
+                    }
+                    vm.saveSettings(
+                        mapOf(
+                            "site_name" to siteName.trim(),
+                            "site_description" to siteDesc.trim(),
+                            "announcement" to announcement.trim(),
+                            "support_email" to supportEmail.trim(),
+                            "register_enabled" to if (registerEnabled) "1" else "0",
+                            "feedback_enabled" to if (feedbackEnabled) "1" else "0",
+                            "maintenance_mode" to if (maintenance) "1" else "0",
+                            "app_download_note" to downloadNote.trim()
+                        )
+                    )
+                },
+                enabled = !vm.settingsSaving,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Text(if (vm.settingsSaving) "保存中…" else "保存配置", fontSize = 14.sp)
+            }
+        }
+        item { Spacer(Modifier.height(12.dp)) }
+    }
+}
+
+@Composable
+private fun SettingsField(
+    label: String,
+    value: String,
+    maxLength: Int,
+    onChange: (String) -> Unit
+) {
+    DialogLabel(label)
+    OutlinedTextField(
+        value = value,
+        onValueChange = { if (it.length <= maxLength) onChange(it) },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth()
+    )
+}
+
+/* --------------------------------- Update ---------------------------------- */
 
 @Composable
 private fun UpdateCard(vm: MainViewModel, onInstall: (String?) -> Unit) {
@@ -1031,6 +2148,8 @@ private fun UpdateCard(vm: MainViewModel, onInstall: (String?) -> Unit) {
     }
 }
 
+/* ------------------------------- Small parts ------------------------------- */
+
 @Composable
 private fun FilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
     Surface(
@@ -1045,6 +2164,33 @@ private fun FilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
             fontWeight = FontWeight.Medium,
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
         )
+    }
+}
+
+@Composable
+private fun DialogLabel(text: String) {
+    Text(
+        text,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Bold,
+        color = Color(0xFF64748B),
+        modifier = Modifier.padding(top = 12.dp, bottom = 6.dp)
+    )
+}
+
+@Composable
+private fun SwitchRow(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            Text(subtitle, fontSize = 10.5.sp, color = Color(0xFF9CA3AF), modifier = Modifier.padding(top = 2.dp))
+        }
+        Switch(checked = checked, onCheckedChange = onChange)
     }
 }
 
@@ -1080,6 +2226,29 @@ private fun SmallAction(
     }
 }
 
+@Composable
+private fun ConfirmDialog(
+    title: String,
+    message: String,
+    confirmLabel: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(message, fontSize = 13.sp) },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text(confirmLabel, color = Color(0xFFB91C1C))
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
+    )
+}
+
+/* --------------------------------- helpers --------------------------------- */
+
 private fun avatarColor(uid: Int): Color {
     val palette = listOf(
         Color(0xFF6366F1),
@@ -1090,6 +2259,68 @@ private fun avatarColor(uid: Int): Color {
         Color(0xFFEC4899)
     )
     return palette[Math.abs(uid) % palette.size]
+}
+
+private fun queryDisplayName(context: Context, uri: Uri): String {
+    var name = uri.lastPathSegment ?: "file"
+    runCatching {
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            if (idx >= 0 && cursor.moveToFirst()) {
+                val value = cursor.getString(idx)
+                if (!value.isNullOrBlank()) name = value
+            }
+        }
+    }
+    return name
+}
+
+private fun extAllowed(platform: String, name: String): Boolean {
+    val ext = name.substringAfterLast('.', "").lowercase()
+    return when (platform) {
+        "android", "android-admin" -> ext == "apk"
+        "harmony", "harmony-admin" -> ext == "hap" || ext == "zip"
+        "ios" -> ext == "ipa" || ext == "zip"
+        else -> true
+    }
+}
+
+private fun appMimeFor(ext: String): String = when (ext.lowercase()) {
+    "apk" -> "application/vnd.android.package-archive"
+    "hap", "zip" -> "application/zip"
+    "ipa" -> "application/octet-stream"
+    else -> "application/octet-stream"
+}
+
+private fun openUrl(context: Context, url: String) {
+    runCatching {
+        context.startActivity(
+            Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+    }.onFailure { Toast.makeText(context, "无法打开链接", Toast.LENGTH_SHORT).show() }
+}
+
+private fun copyToClipboard(context: Context, label: String, text: String) {
+    val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    manager.setPrimaryClip(ClipData.newPlainText(label, text))
+}
+
+private fun openSharedFile(context: Context, shared: SharedFile) {
+    val file = File(shared.path)
+    if (!file.isFile || file.length() <= 0) {
+        Toast.makeText(context, "文件不存在或已损坏", Toast.LENGTH_SHORT).show()
+        return
+    }
+    runCatching {
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        context.startActivity(
+            Intent(Intent.ACTION_VIEW)
+                .setDataAndType(uri, shared.mime)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+    }.onFailure {
+        Toast.makeText(context, "已下载到本地：${file.name}", Toast.LENGTH_LONG).show()
+    }
 }
 
 private fun installApk(context: Context, filePath: String?) {

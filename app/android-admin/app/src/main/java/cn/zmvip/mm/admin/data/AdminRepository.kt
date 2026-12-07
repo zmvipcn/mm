@@ -2,6 +2,7 @@ package cn.zmvip.mm.admin.data
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.File
 
 class AdminRepository(private val session: AdminSession) {
 
@@ -29,25 +30,47 @@ class AdminRepository(private val session: AdminSession) {
 
     suspend fun stats(): AdminStats = io { AdminApi.get<AdminStats>("/admin/stats") }
 
-    suspend fun users(page: Int, size: Int, q: String, status: String): PageResult<AdminUser> = io {
+    suspend fun users(
+        page: Int,
+        size: Int,
+        q: String,
+        role: String,
+        group: String,
+        status: String
+    ): PageResult<AdminUser> = io {
         val params = buildMap {
             put("page", page.toString())
             put("size", size.toString())
             if (q.isNotBlank()) put("q", q)
+            if (role.isNotBlank()) put("role", role)
+            if (group.isNotBlank()) put("group", group)
             if (status.isNotBlank()) put("status", status)
         }
         AdminApi.get("/admin/users", params)
+    }
+
+    suspend fun createUser(body: CreateUserBody): AdminUser = io {
+        AdminApi.post("/admin/users", body)
     }
 
     suspend fun updateUser(uid: Int, body: UpdateUserBody): AdminUser = io {
         AdminApi.put("/admin/users/$uid", body)
     }
 
-    suspend fun feedback(page: Int, size: Int, status: String): PageResult<Feedback> = io {
+    suspend fun resetPassword(uid: Int, password: String) {
+        io { AdminApi.post<Unit>("/admin/users/$uid/reset-password", mapOf("password" to password)) }
+    }
+
+    suspend fun deleteUser(uid: Int) {
+        io { AdminApi.delete<Unit>("/admin/users/$uid") }
+    }
+
+    suspend fun feedback(page: Int, size: Int, status: String, q: String): PageResult<Feedback> = io {
         val params = buildMap {
             put("page", page.toString())
             put("size", size.toString())
             if (status.isNotBlank()) put("status", status)
+            if (q.isNotBlank()) put("q", q)
         }
         AdminApi.get("/admin/feedback", params)
     }
@@ -60,8 +83,96 @@ class AdminRepository(private val session: AdminSession) {
         io { AdminApi.delete<Unit>("/admin/feedback/$id") }
     }
 
-    suspend fun apps(page: Int, size: Int): PageResult<AppRelease> = io {
-        AdminApi.get("/admin/apps", mapOf("page" to page.toString(), "size" to size.toString()))
+    suspend fun files(scope: String, page: Int, size: Int, q: String): FilePage = io {
+        val params = buildMap {
+            put("scope", scope)
+            put("page", page.toString())
+            put("size", size.toString())
+            if (q.isNotBlank()) put("q", q)
+        }
+        AdminApi.get("/admin/files", params)
+    }
+
+    suspend fun uploadFile(
+        scope: String,
+        file: File,
+        fileName: String,
+        mime: String,
+        onProgress: (Long, Long) -> Unit
+    ): FileEntry = io {
+        AdminApi.uploadFile<FileEntry>(scope, file, fileName, mime, onProgress)
+    }
+
+    suspend fun deleteFile(scope: String, path: String) {
+        io {
+            AdminApi.delete<Unit>(
+                "/admin/files?scope=" + java.net.URLEncoder.encode(scope, "UTF-8") +
+                    "&path=" + java.net.URLEncoder.encode(path, "UTF-8")
+            )
+        }
+    }
+
+    suspend fun downloadFile(scope: String, path: String, dest: File, onProgress: (Long, Long) -> Unit) = io {
+        AdminApi.downloadAdminFile(scope, path, dest, onProgress)
+    }
+
+    suspend fun apps(page: Int, size: Int, platform: String, status: String, q: String): PageResult<AppRelease> = io {
+        val params = buildMap {
+            put("page", page.toString())
+            put("size", size.toString())
+            if (platform.isNotBlank()) put("platform", platform)
+            if (status.isNotBlank()) put("status", status)
+            if (q.isNotBlank()) put("q", q)
+        }
+        AdminApi.get("/admin/apps", params)
+    }
+
+    suspend fun uploadApp(
+        platform: String,
+        version: String,
+        build: Int,
+        targetGroup: String,
+        changelog: String,
+        forceUpdate: Boolean,
+        file: File,
+        fileName: String,
+        onProgress: (Long, Long) -> Unit
+    ): AppRelease = io {
+        AdminApi.uploadApp<AppRelease>(
+            platform, version, build, targetGroup, changelog, forceUpdate, file, fileName, onProgress
+        )
+    }
+
+    suspend fun updateApp(
+        id: Long,
+        version: String,
+        build: Int,
+        targetGroup: String,
+        status: String,
+        changelog: String,
+        forceUpdate: Boolean
+    ): AppRelease = io {
+        AdminApi.put(
+            "/admin/apps/$id",
+            mapOf(
+                "version" to version,
+                "build" to build,
+                "target_group" to targetGroup,
+                "status" to status,
+                "changelog" to changelog,
+                "force_update" to forceUpdate
+            )
+        )
+    }
+
+    suspend fun deleteApp(id: Long) {
+        io { AdminApi.delete<Unit>("/admin/apps/$id") }
+    }
+
+    suspend fun settings(): SiteSettings = io { AdminApi.get("/admin/settings") }
+
+    suspend fun saveSettings(values: Map<String, String>): SiteSettings = io {
+        AdminApi.put("/admin/settings", values)
     }
 
     suspend fun pushApp(id: Long, group: String) {
