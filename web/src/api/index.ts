@@ -125,6 +125,15 @@ export const adminApi = {
       '/admin/files',
       { params }
     ),
+  uploadFile: (scope: string, file: File) => {
+    const form = new FormData()
+    form.append('file', file)
+    return http.post<any, FileEntry>('/admin/files', form, {
+      params: { scope },
+      timeout: 300000,
+      headers: { 'Content-Type': 'multipart/form-data' }
+    })
+  },
   deleteFile: (scope: string, path: string) =>
     http.delete('/admin/files', { params: { scope, path } }),
   apps: (params: Record<string, any>) =>

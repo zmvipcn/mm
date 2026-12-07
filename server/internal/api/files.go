@@ -2,6 +2,7 @@ package api
 
 import (
 	"io/fs"
+	"net/http"
 	"os"
 	"path/filepath"
 	"sort"
@@ -19,6 +20,7 @@ type fileEntry struct {
 	Ext     string    `json:"ext"`
 	Size    int64     `json:"size"`
 	ModTime time.Time `json:"mod_time"`
+	Private bool      `json:"private,omitempty"`
 }
 
 func (a *App) fileRoot(scope string) (string, string, bool) {
@@ -27,6 +29,8 @@ func (a *App) fileRoot(scope string) (string, string, bool) {
 		return a.Cfg.UploadDir, "/uploads", true
 	case "downloads":
 		return a.Cfg.DownloadDir, "/downloads", true
+	case "private":
+		return a.Cfg.PrivateDir, "", true
 	default:
 		return "", "", false
 	}
@@ -48,6 +52,10 @@ func (a *App) AdminListFiles(c *gin.Context) {
 		size = 30
 	}
 	query := strings.ToLower(strings.TrimSpace(c.Query("q")))
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		util.ServerError(c, "创建目录失败")
+		return
+	}
 	all := make([]fileEntry, 0)
 	var totalSize int64
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
@@ -66,13 +74,18 @@ func (a *App) AdminListFiles(c *gin.Context) {
 		if err != nil {
 			return nil
 		}
+		url := ""
+		if prefix != "" {
+			url = prefix + "/" + rel
+		}
 		all = append(all, fileEntry{
 			Name:    d.Name(),
 			Path:    rel,
-			URL:     prefix + "/" + rel,
+			URL:     url,
 			Ext:     strings.ToLower(filepath.Ext(d.Name())),
 			Size:    info.Size(),
 			ModTime: info.ModTime(),
+			Private: prefix == "",
 		})
 		totalSize += info.Size()
 		return nil
@@ -138,4 +151,90 @@ func (a *App) AdminDeleteFile(c *gin.Context) {
 		}
 	}
 	util.OK(c, nil)
+}
+
+func (a *App) AdminUploadFile(c *gin.Context) {
+	scope := c.DefaultQuery("scope", "private")
+	if scope != "private" {
+		util.BadRequest(c, "仅支持上传管理端安装包")
+		return
+	}
+	root, _, ok := a.fileRoot(scope)
+	if !ok {
+		util.BadRequest(c, "文件范围不正确")
+		return
+	}
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxAppPackageSize+(1<<20))
+	header, err := c.FormFile("file")
+	if err != nil {
+		util.BadRequest(c, "请选择安装包文件")
+		return
+	}
+	if header.Size <= 0 || header.Size > maxAppPackageSize {
+		util.BadRequest(c, "安装包大小不能超过 300MB")
+		return
+	}
+	ext := strings.ToLower(filepath.Ext(header.Filename))
+	if ext != ".hap" && ext != ".zip" && ext != ".apk" {
+		util.BadRequest(c, "安装包格式不正确")
+		return
+	}
+	dir := filepath.Join(root, "admin-apps")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		util.ServerError(c, "创建目录失败")
+		return
+	}
+	name := time.Now().Format("20060102-150405") + "-" + filepath.Base(header.Filename)
+	dest := filepath.Join(dir, name)
+	if err := c.SaveUploadedFile(header, dest); err != nil {
+		util.ServerError(c, "保存文件失败")
+		return
+	}
+	info, err := os.Stat(dest)
+	if err != nil {
+		util.ServerError(c, "读取文件失败")
+		return
+	}
+	util.OK(c, fileEntry{
+		Name:    name,
+		Path:    filepath.ToSlash(filepath.Join("admin-apps", name)),
+		Ext:     ext,
+		Size:    info.Size(),
+		ModTime: info.ModTime(),
+		Private: true,
+	})
+}
+
+func (a *App) AdminDownloadFile(c *gin.Context) {
+	scope := c.DefaultQuery("scope", "private")
+	root, _, ok := a.fileRoot(scope)
+	if !ok {
+		util.BadRequest(c, "文件范围不正确")
+		return
+	}
+	rel := strings.TrimSpace(c.Query("path"))
+	full, ok := safeFileJoin(root, rel)
+	if !ok {
+		util.BadRequest(c, "文件路径不正确")
+		return
+	}
+	info, err := os.Stat(full)
+	if err != nil || info.IsDir() {
+		util.NotFound(c, "文件不存在")
+		return
+	}
+	c.FileAttachment(full, info.Name())
+}
+
+func safeFileJoin(root, rel string) (string, bool) {
+	rel = filepath.Clean(filepath.FromSlash(strings.TrimSpace(rel)))
+	if rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
+		return "", false
+	}
+	full := filepath.Join(root, rel)
+	cleanRoot := filepath.Clean(root) + string(os.PathSeparator)
+	if !strings.HasPrefix(full, cleanRoot) {
+		return "", false
+	}
+	return full, true
 }

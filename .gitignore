@@ -27,6 +27,7 @@ keys/*.txt
 
 # uploads / runtime
 uploads/
+server/private/
 logs/
 *.log
 *.pid

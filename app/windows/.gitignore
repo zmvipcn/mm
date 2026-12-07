@@ -1,0 +1,11 @@
+.vs/
+.idea/
+[Bb]in/
+[Oo]bj/
+build/
+*.user
+*.suo
+*.pfx
+*.p12
+*.cer
+*.key

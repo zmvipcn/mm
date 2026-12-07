@@ -112,6 +112,8 @@ func (a *App) Router() *gin.Engine {
 				admin.POST("/users/:uid/reset-password", a.AdminResetPassword)
 				admin.GET("/stats", a.AdminStats)
 				admin.GET("/files", a.AdminListFiles)
+				admin.POST("/files", a.AdminUploadFile)
+				admin.GET("/files/download", a.AdminDownloadFile)
 				admin.DELETE("/files", a.AdminDeleteFile)
 				admin.GET("/apps", a.AdminListApps)
 				admin.POST("/apps", a.AdminCreateApp)

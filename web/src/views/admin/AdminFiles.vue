@@ -5,6 +5,7 @@
         <el-select v-model="scope" style="width: 136px" @change="load(1)">
           <el-option label="聊天上传文件" value="uploads" />
           <el-option label="安装包 / 下载" value="downloads" />
+          <el-option label="管理端安装包（仅管理员）" value="private" />
         </el-select>
         <el-input
           v-model="q"
@@ -16,6 +17,22 @@
         />
         <el-button type="primary" :icon="Search" @click="load(1)">查询</el-button>
         <el-button :icon="Refresh" @click="refresh">刷新</el-button>
+        <el-button
+          v-if="scope === 'private'"
+          type="success"
+          :icon="Upload"
+          :loading="uploading"
+          @click="pickFile"
+        >
+          上传管理端安装包
+        </el-button>
+        <input
+          ref="fileInput"
+          type="file"
+          accept=".hap,.zip,.apk"
+          hidden
+          @change="uploadFile"
+        />
       </div>
       <div class="file-summary">
         <span>共 {{ total }} 个文件</span>
@@ -23,7 +40,16 @@
       </div>
     </div>
 
-    <el-table :data="files" v-loading="loading" row-key="url">
+    <el-alert
+      v-if="scope === 'private'"
+      title="管理端安装包存放在私有目录，仅已登录管理员可下载，不会出现在 Web 首页或公共下载页。"
+      type="warning"
+      :closable="false"
+      show-icon
+      style="margin-bottom: 14px"
+    />
+
+    <el-table :data="files" v-loading="loading" row-key="path">
       <el-table-column label="文件" min-width="280">
         <template #default="{ row }">
           <div class="file-cell">
@@ -44,10 +70,18 @@
       <el-table-column label="操作" width="230" fixed="right">
         <template #default="{ row }">
           <div class="row-actions">
-            <el-button size="small" text type="primary" :icon="View" @click="openFile(row)">
-              查看
+            <el-button size="small" text type="primary" :icon="Download" @click="openFile(row)">
+              {{ row.private ? '下载' : '查看' }}
             </el-button>
-            <el-button size="small" text :icon="Link" @click="copyLink(row)">复制链接</el-button>
+            <el-button
+              v-if="!row.private"
+              size="small"
+              text
+              :icon="Link"
+              @click="copyLink(row)"
+            >
+              复制链接
+            </el-button>
             <el-button size="small" text type="danger" :icon="Delete" @click="remove(row)">
               删除
             </el-button>
@@ -73,7 +107,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Delete, Link, Refresh, Search, View } from '@element-plus/icons-vue'
+import { Delete, Download, Link, Refresh, Search, Upload } from '@element-plus/icons-vue'
 import { adminApi } from '../../api'
 import type { FileEntry } from '../../api/types'
 import { formatFullTime } from '../../utils/format'
@@ -86,6 +120,8 @@ const files = ref<FileEntry[]>([])
 const total = ref(0)
 const totalSize = ref(0)
 const loading = ref(false)
+const uploading = ref(false)
+const fileInput = ref<HTMLInputElement>()
 
 function formatSize(size: number) {
   if (!size) return '0 B'
@@ -115,8 +151,52 @@ function refresh() {
   load(1)
 }
 
-function openFile(row: FileEntry) {
+async function openFile(row: FileEntry) {
+  if (row.private) {
+    await downloadPrivate(row)
+    return
+  }
   window.open(row.url, '_blank', 'noopener')
+}
+
+async function downloadPrivate(row: FileEntry) {
+  const token = localStorage.getItem('mm_token') || ''
+  const params = new URLSearchParams({ scope: scope.value, path: row.path })
+  const res = await fetch(`/api/admin/files/download?${params}`, {
+    headers: { Authorization: `Bearer ${token}` }
+  })
+  if (!res.ok) {
+    ElMessage.error('下载失败，请重新登录后重试')
+    return
+  }
+  const blob = await res.blob()
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = row.name
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  URL.revokeObjectURL(url)
+}
+
+function pickFile() {
+  fileInput.value?.click()
+}
+
+async function uploadFile(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+  uploading.value = true
+  try {
+    await adminApi.uploadFile(scope.value, file)
+    ElMessage.success('安装包已上传')
+    await load(1)
+  } finally {
+    uploading.value = false
+    input.value = ''
+  }
 }
 
 async function copyLink(row: FileEntry) {

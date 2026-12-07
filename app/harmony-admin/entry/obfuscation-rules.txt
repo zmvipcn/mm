@@ -1,0 +1,2 @@
+# Keep API model field names for JSON parsing.
+-keep-property-name

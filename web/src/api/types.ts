@@ -100,6 +100,7 @@ export interface FileEntry {
   ext: string
   size: number
   mod_time: string
+  private?: boolean
 }
 
 export interface Feedback {

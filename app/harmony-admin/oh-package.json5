@@ -1,0 +1,11 @@
+{
+  "modelVersion": "5.0.0",
+  "name": "mm-harmony-admin",
+  "version": "1.0.0",
+  "description": "MM HarmonyOS admin console",
+  "main": "",
+  "author": "zmvipcn",
+  "license": "UNLICENSED",
+  "dependencies": {},
+  "devDependencies": {}
+}

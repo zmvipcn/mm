@@ -1,0 +1,16 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "MM 管理控制台"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "MM 管理控制台，仅限管理员登录"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "MM 管理"
+    }
+  ]
+}
