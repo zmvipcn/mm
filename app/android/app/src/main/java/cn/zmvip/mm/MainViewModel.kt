@@ -14,14 +14,20 @@ import cn.zmvip.mm.data.ApiException
 import cn.zmvip.mm.data.ContactUser
 import cn.zmvip.mm.data.Conversation
 import cn.zmvip.mm.data.FriendRequest
+import cn.zmvip.mm.data.LocalCache
 import cn.zmvip.mm.data.Message
 import cn.zmvip.mm.data.MmRepository
 import cn.zmvip.mm.data.SavedAccount
 import cn.zmvip.mm.data.SessionStore
+import cn.zmvip.mm.data.UpdateDownloadPhase
+import cn.zmvip.mm.data.UpdateDownloadState
+import cn.zmvip.mm.data.UpdateDownloader
 import cn.zmvip.mm.data.User
 import com.google.gson.JsonParser
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -35,6 +41,8 @@ import java.net.URLEncoder
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val store = SessionStore(app)
     private val repo = MmRepository(store)
+    private val updater = UpdateDownloader(app)
+    private val cache = LocalCache(app)
 
     var booting by mutableStateOf(true)
         private set
@@ -98,7 +106,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var feedbackError by mutableStateOf<String?>(null)
         private set
+    var updateDownload by mutableStateOf(UpdateDownloadState())
+        private set
+    var cacheSizeBytes by mutableStateOf(0L)
+        private set
 
+    private var updateJob: Job? = null
+    private var downloadGeneration = 0
+    private var conversationsCacheJob: Job? = null
+    private var messagesCacheJob: Job? = null
     private var ws: WebSocket? = null
     private var heartbeatJob: Job? = null
     private var reconnectJob: Job? = null
@@ -120,6 +136,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun loadInitial() {
+        user?.uid?.let { uid ->
+            if (applyCachedHome(uid)) booting = false
+        }
         try {
             val me = repo.me()
             user = me.user
@@ -154,6 +173,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 disconnectWs()
                 resetChatData()
                 resetUpdateState()
+                applyCachedHome(result.user.uid)
                 refreshAccounts()
                 refreshConversations()
                 refreshFriends()
@@ -181,6 +201,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 disconnectWs()
                 resetChatData()
                 resetUpdateState()
+                applyCachedHome(result.user.uid)
                 refreshAccounts()
                 refreshConversations()
                 refreshFriends()
@@ -245,6 +266,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 store.saveUser(me.user)
                 resetChatData()
                 resetUpdateState()
+                applyCachedHome(me.user.uid)
                 refreshAccounts()
                 refreshConversations()
                 refreshFriends()
@@ -286,10 +308,95 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 latestRelease = result.release
                 updateAvailable = result.updateAvailable
                 updateChecked = true
+                if (updateJob?.isActive != true) {
+                    updateDownload = if (result.updateAvailable) {
+                        updater.inspect(result.release) ?: UpdateDownloadState(
+                            releaseId = result.release?.id ?: 0,
+                            version = result.release?.version.orEmpty(),
+                            build = result.release?.build ?: 0,
+                            total = result.release?.fileSize ?: 0
+                        )
+                    } else {
+                        UpdateDownloadState()
+                    }
+                }
             } catch (e: Exception) {
                 updateError = friendly(e)
             } finally {
                 updateChecking = false
+            }
+        }
+    }
+
+    fun startUpdateDownload(release: AppRelease) {
+        if (updateDownload.releaseId == release.id && updateDownload.phase == UpdateDownloadPhase.DOWNLOADING) {
+            return
+        }
+        val existing = updater.inspect(release)
+        if (existing?.phase == UpdateDownloadPhase.READY) {
+            updateDownload = existing
+            return
+        }
+        val previous = updateJob
+        val generation = ++downloadGeneration
+        updateDownload = UpdateDownloadState(
+            releaseId = release.id,
+            version = release.version,
+            build = release.build,
+            downloaded = existing?.downloaded ?: 0,
+            total = release.fileSize,
+            phase = UpdateDownloadPhase.DOWNLOADING,
+            filePath = existing?.filePath
+        )
+        updateJob = viewModelScope.launch {
+            previous?.cancelAndJoin()
+            if (downloadGeneration != generation) return@launch
+            try {
+                val file = updater.download(release) { done, total ->
+                    withContext(Dispatchers.Main) {
+                        if (downloadGeneration == generation && updateDownload.releaseId == release.id) {
+                            updateDownload = updateDownload.copy(
+                                downloaded = done,
+                                total = if (total > 0) total else updateDownload.total,
+                                phase = UpdateDownloadPhase.DOWNLOADING,
+                                error = null
+                            )
+                        }
+                    }
+                }
+                if (downloadGeneration == generation && updateDownload.releaseId == release.id) {
+                    updateDownload = updateDownload.copy(
+                        downloaded = file.length(),
+                        total = if (release.fileSize > 0) release.fileSize else file.length(),
+                        phase = UpdateDownloadPhase.READY,
+                        error = null,
+                        filePath = file.absolutePath
+                    )
+                }
+            } catch (e: CancellationException) {
+                if (downloadGeneration == generation && updateDownload.releaseId == release.id) {
+                    updateDownload = (updater.inspect(release) ?: updateDownload)
+                        .copy(phase = UpdateDownloadPhase.PAUSED, error = null)
+                }
+                throw e
+            } catch (e: Exception) {
+                if (downloadGeneration == generation && updateDownload.releaseId == release.id) {
+                    updateDownload = (updater.inspect(release) ?: updateDownload)
+                        .copy(phase = UpdateDownloadPhase.FAILED, error = friendly(e))
+                }
+            }
+        }
+    }
+
+    fun pauseUpdateDownload() {
+        if (updateJob?.isActive != true) return
+        downloadGeneration += 1
+        updater.cancel()
+        updateJob?.cancel()
+        latestRelease?.let { release ->
+            if (updateDownload.releaseId == release.id) {
+                updateDownload = (updater.inspect(release) ?: updateDownload)
+                    .copy(phase = UpdateDownloadPhase.PAUSED, error = null)
             }
         }
     }
@@ -326,6 +433,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         searchResults = emptyList()
         searchBusy = false
         resetFriendAddState()
+        conversationsCacheJob?.cancel()
+        messagesCacheJob?.cancel()
+        cacheSizeBytes = 0
         wsConnected = false
     }
 
@@ -334,6 +444,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun resetUpdateState() {
+        downloadGeneration += 1
+        updateJob?.cancel()
+        updater.cancel()
+        updateJob = null
+        updateDownload = UpdateDownloadState()
         latestRelease = null
         updateAvailable = false
         updateChecked = false
@@ -361,20 +476,87 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun refreshConversations() {
         viewModelScope.launch {
             runCatching { repo.conversations() }
-                .onSuccess { conversations = it.sortedByDescending { c -> c.updatedAt ?: "" } }
+                .onSuccess {
+                    conversations = it.sortedByDescending { c -> c.updatedAt ?: "" }
+                    cacheConversations()
+                }
                 .onFailure { if (it is ApiException && it.code == 401) clearLocalSession() }
         }
     }
 
     fun refreshFriends() {
         viewModelScope.launch {
-            runCatching { repo.friends() }.onSuccess { friends = it }
+            runCatching { repo.friends() }.onSuccess {
+                friends = it
+                cacheFriends()
+            }
         }
     }
 
     fun refreshRequests() {
         viewModelScope.launch {
-            runCatching { repo.friendRequests() }.onSuccess { requests = it.incoming }
+            runCatching { repo.friendRequests() }.onSuccess {
+                requests = it.incoming
+                cacheRequests()
+            }
+        }
+    }
+
+    private suspend fun applyCachedHome(uid: Int): Boolean {
+        val cachedConversations = cache.loadConversations(uid)
+        val cachedFriends = cache.loadFriends(uid)
+        val cachedRequests = cache.loadRequests(uid)
+        if (conversations.isEmpty() && cachedConversations.isNotEmpty()) {
+            conversations = cachedConversations.sortedByDescending { it.updatedAt ?: "" }
+        }
+        if (friends.isEmpty() && cachedFriends.isNotEmpty()) friends = cachedFriends
+        if (requests.isEmpty() && cachedRequests.isNotEmpty()) requests = cachedRequests
+        return cachedConversations.isNotEmpty() || cachedFriends.isNotEmpty() || cachedRequests.isNotEmpty()
+    }
+
+    private fun cacheConversations() {
+        val uid = user?.uid ?: return
+        val snapshot = conversations
+        conversationsCacheJob?.cancel()
+        conversationsCacheJob = viewModelScope.launch {
+            delay(300)
+            cache.saveConversations(uid, snapshot)
+        }
+    }
+
+    private fun cacheFriends() {
+        val uid = user?.uid ?: return
+        val snapshot = friends
+        viewModelScope.launch { cache.saveFriends(uid, snapshot) }
+    }
+
+    private fun cacheRequests() {
+        val uid = user?.uid ?: return
+        val snapshot = requests
+        viewModelScope.launch { cache.saveRequests(uid, snapshot) }
+    }
+
+    private fun cacheMessages(conversationId: Long, list: List<Message>) {
+        val uid = user?.uid ?: return
+        messagesCacheJob?.cancel()
+        messagesCacheJob = viewModelScope.launch {
+            delay(250)
+            cache.saveMessages(uid, conversationId, list)
+        }
+    }
+
+    fun refreshCacheSize() {
+        val uid = user?.uid ?: return
+        viewModelScope.launch { cacheSizeBytes = cache.sizeBytes(uid) }
+    }
+
+    fun clearLocalCache() {
+        val uid = user?.uid ?: return
+        conversationsCacheJob?.cancel()
+        messagesCacheJob?.cancel()
+        viewModelScope.launch {
+            cache.clear(uid)
+            cacheSizeBytes = 0
         }
     }
 
@@ -383,20 +565,33 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         messages = emptyList()
         typingUsers = emptySet()
         chatLoading = true
+        val uid = user?.uid
         viewModelScope.launch {
+            if (uid != null) {
+                val cached = cache.loadMessages(uid, conversation.id)
+                if (active?.id == conversation.id && cached.isNotEmpty()) {
+                    messages = cached
+                    chatLoading = false
+                }
+            }
             try {
                 val loaded = repo.messages(conversation.id)
+                if (active?.id != conversation.id) return@launch
                 messages = loaded
+                cacheMessages(conversation.id, loaded)
                 val detail = runCatching { repo.conversation(conversation.id) }.getOrNull()
-                if (detail != null) active = detail
+                if (detail != null && active?.id == conversation.id) active = detail
                 conversations = conversations.map {
                     if (it.id == conversation.id) it.copy(unreadCount = 0) else it
                 }
+                cacheConversations()
                 loaded.lastOrNull()?.let { repo.markRead(conversation.id, it.id) }
             } catch (e: Exception) {
-                error = friendly(e)
+                if (active?.id == conversation.id) {
+                    error = if (messages.isEmpty()) friendly(e) else "网络暂不可用，正在显示本地缓存"
+                }
             } finally {
-                chatLoading = false
+                if (active?.id == conversation.id) chatLoading = false
             }
         }
     }
@@ -605,12 +800,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 )
             } else conv
         }.sortedByDescending { it.updatedAt ?: "" }
+        cacheConversations()
         if (conversations.none { it.id == msg.conversationId }) refreshConversations()
     }
 
     private fun addMessage(msg: Message) {
         if (messages.any { it.id == msg.id }) return
         messages = (messages + msg).sortedBy { it.id }
+        cacheMessages(msg.conversationId, messages)
     }
 
     private fun upsertConversation(conversation: Conversation) {
@@ -620,6 +817,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         } else {
             conversations + conversation
         }.sortedByDescending { it.updatedAt ?: "" }
+        cacheConversations()
     }
 
     private fun connectWs() {

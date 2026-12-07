@@ -3,6 +3,9 @@ package cn.zmvip.mm.ui
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -32,6 +35,8 @@ import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Logout
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.AlertDialog
@@ -64,17 +69,20 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
 import cn.zmvip.mm.BuildConfig
 import cn.zmvip.mm.MainViewModel
-import cn.zmvip.mm.data.ApiClient
-import cn.zmvip.mm.data.AppRelease
 import cn.zmvip.mm.data.SavedAccount
+import cn.zmvip.mm.data.UpdateDownloadPhase
 
 @Composable
 fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
     BackHandler(onBack = onBack)
     var confirmLogout by remember { mutableStateOf(false) }
+    var confirmClearCache by remember { mutableStateOf(false) }
     var removeTarget by remember { mutableStateOf<SavedAccount?>(null) }
+
+    LaunchedEffect(vm.user?.uid) { vm.refreshCacheSize() }
 
     Column(
         modifier = Modifier
@@ -146,6 +154,39 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                 }
             }
 
+            SectionLabel("存储", "本地缓存")
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surface
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { confirmClearCache = true }
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Rounded.DeleteOutline,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(21.dp)
+                    )
+                    Spacer(Modifier.width(14.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("清除本地缓存", fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            if (vm.cacheSizeBytes > 0) "会话、好友与聊天记录 · ${formatBytes(vm.cacheSizeBytes)}"
+                            else "暂无缓存，不影响服务器数据",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 11.5.sp
+                        )
+                    }
+                    Text("清理", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                }
+            }
+
             Button(
                 onClick = { confirmLogout = true },
                 shape = RoundedCornerShape(16.dp),
@@ -188,6 +229,25 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
             },
             dismissButton = {
                 TextButton(onClick = { confirmLogout = false }) { Text("取消") }
+            }
+        )
+    }
+
+    if (confirmClearCache) {
+        AlertDialog(
+            onDismissRequest = { confirmClearCache = false },
+            title = { Text("清除本地缓存") },
+            text = { Text("将删除本机缓存的最近会话、好友和聊天记录，不会影响服务器上的数据。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.clearLocalCache()
+                    confirmClearCache = false
+                }) {
+                    Text("清除", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClearCache = false }) { Text("取消") }
             }
         )
     }
@@ -240,7 +300,7 @@ fun AboutScreen(vm: MainViewModel, onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             BrandCard()
-            UpdateCard(vm) { release -> openDownload(context, release) }
+            UpdateCard(vm) { filePath -> installApk(context, filePath) }
             HelpCard(
                 type = feedbackType,
                 content = content,
@@ -468,8 +528,10 @@ private fun BrandCard() {
 }
 
 @Composable
-private fun UpdateCard(vm: MainViewModel, onDownload: (AppRelease) -> Unit) {
+private fun UpdateCard(vm: MainViewModel, onInstall: (String?) -> Unit) {
     val release = vm.latestRelease
+    val downloadState = vm.updateDownload.takeIf { it.releaseId == release?.id }
+    val phase = downloadState?.phase ?: UpdateDownloadPhase.IDLE
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
@@ -544,15 +606,80 @@ private fun UpdateCard(vm: MainViewModel, onDownload: (AppRelease) -> Unit) {
                             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f),
                             fontSize = 11.sp
                         )
+                        if (downloadState != null && phase != UpdateDownloadPhase.IDLE) {
+                            Spacer(Modifier.height(10.dp))
+                            if (downloadState.total > 0) {
+                                LinearProgressIndicator(
+                                    progress = (downloadState.downloaded.toFloat() / downloadState.total)
+                                        .coerceIn(0f, 1f),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            } else {
+                                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                "${formatBytes(downloadState.downloaded)} / ${formatBytes(downloadState.total)} · ${downloadState.percent}%",
+                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.72f),
+                                fontSize = 11.sp
+                            )
+                            when {
+                                phase == UpdateDownloadPhase.READY -> Text(
+                                    "安装包已下载完成，点击下方立即安装",
+                                    color = Color(0xFF16A34A),
+                                    fontSize = 11.5.sp
+                                )
+                                phase == UpdateDownloadPhase.FAILED -> Text(
+                                    "下载中断${downloadState.error?.let { "：$it" } ?: ""}，点击可继续续传",
+                                    color = MaterialTheme.colorScheme.error,
+                                    fontSize = 11.5.sp
+                                )
+                                phase == UpdateDownloadPhase.PAUSED -> Text(
+                                    "已暂停，点击继续将从断点续传",
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f),
+                                    fontSize = 11.5.sp
+                                )
+                            }
+                        }
                         Spacer(Modifier.height(10.dp))
                         Button(
-                            onClick = { onDownload(release) },
+                            onClick = {
+                                when (phase) {
+                                    UpdateDownloadPhase.DOWNLOADING -> vm.pauseUpdateDownload()
+                                    UpdateDownloadPhase.READY -> onInstall(downloadState?.filePath)
+                                    else -> vm.startUpdateDownload(release)
+                                }
+                            },
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("下载并安装")
+                            when (phase) {
+                                UpdateDownloadPhase.DOWNLOADING -> {
+                                    Icon(Icons.Rounded.Pause, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("暂停下载")
+                                }
+                                UpdateDownloadPhase.READY -> {
+                                    Icon(Icons.Rounded.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("立即安装")
+                                }
+                                UpdateDownloadPhase.PAUSED -> {
+                                    Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("继续下载")
+                                }
+                                UpdateDownloadPhase.FAILED -> {
+                                    Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("重新下载")
+                                }
+                                else -> {
+                                    Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("下载并安装")
+                                }
+                            }
                         }
                     }
                 }
@@ -743,18 +870,39 @@ private fun FeedbackTypeChip(text: String, selected: Boolean, onClick: () -> Uni
     }
 }
 
-private fun openDownload(context: Context, release: AppRelease) {
-    val url = if (release.id > 0) {
-        "${ApiClient.BASE_URL}/app/download/${release.id}"
-    } else {
-        ApiClient.absolute(release.fileUrl)
-    } ?: return
-    runCatching {
-        context.startActivity(
-            Intent(Intent.ACTION_VIEW, Uri.parse(url))
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        )
+private fun installApk(context: Context, filePath: String?) {
+    val file = filePath?.let { java.io.File(it) }
+    if (file == null || !file.isFile || file.length() <= 0) {
+        Toast.makeText(context, "安装包不存在，请重新下载", Toast.LENGTH_SHORT).show()
+        return
     }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
+        Toast.makeText(context, "请允许 MM 安装未知应用后再次点击安装", Toast.LENGTH_LONG).show()
+        runCatching {
+            context.startActivity(
+                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
+        return
+    }
+    runCatching {
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        context.startActivity(
+            Intent(Intent.ACTION_VIEW)
+                .setDataAndType(uri, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+    }.onFailure {
+        Toast.makeText(context, "无法启动安装程序", Toast.LENGTH_SHORT).show()
+    }
+}
+
+private fun formatBytes(size: Long): String {
+    if (size <= 0) return "0 B"
+    if (size < 1024) return "$size B"
+    if (size < 1024 * 1024) return "${size / 1024} KB"
+    return String.format("%.1f MB", size / 1024f / 1024f)
 }
 
 private fun formatSize(size: Long): String {
