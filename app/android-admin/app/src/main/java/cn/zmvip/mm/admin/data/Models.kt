@@ -1,0 +1,124 @@
+package cn.zmvip.mm.admin.data
+
+import com.google.gson.annotations.SerializedName
+
+data class AdminUser(
+    val id: Long = 0,
+    val uid: Int = 0,
+    val username: String = "",
+    val nickname: String? = null,
+    val avatar: String? = null,
+    val bio: String? = null,
+    val role: String = "user",
+    @SerializedName("user_group") val userGroup: String = "test",
+    val status: Int = 1,
+    @SerializedName("created_at") val createdAt: String? = null,
+    @SerializedName("last_seen_at") val lastSeenAt: String? = null
+) {
+    val displayName: String get() = nickname?.takeIf { it.isNotBlank() } ?: username
+    val isAdmin: Boolean get() = role == "admin" || role == "super_admin"
+}
+
+data class AuthResult(
+    val token: String = "",
+    @SerializedName("expires_at") val expiresAt: String? = null,
+    val user: AdminUser = AdminUser()
+)
+
+data class MeResult(val user: AdminUser = AdminUser(), val online: Boolean = false)
+
+data class AdminStats(
+    val users: Int = 0,
+    val disabled: Int = 0,
+    val admins: Int = 0,
+    val messages: Int = 0,
+    val conversations: Int = 0,
+    val online: Int = 0,
+    val groups: Map<String, Int> = emptyMap(),
+    val apps: Int = 0,
+    @SerializedName("feedback_pending") val feedbackPending: Int = 0
+)
+
+data class PageResult<T>(
+    val list: List<T> = emptyList(),
+    val total: Int = 0,
+    val page: Int = 1,
+    val size: Int = 20
+)
+
+data class Feedback(
+    val id: Long = 0,
+    @SerializedName("user_uid") val userUid: Int = 0,
+    val type: String = "other",
+    val content: String = "",
+    val contact: String = "",
+    val status: String = "pending",
+    val reply: String = "",
+    @SerializedName("created_at") val createdAt: String? = null,
+    @SerializedName("updated_at") val updatedAt: String? = null,
+    val nickname: String? = null,
+    val username: String? = null
+)
+
+data class AppRelease(
+    val id: Long = 0,
+    val platform: String = "android-admin",
+    val version: String = "",
+    val build: Int = 0,
+    @SerializedName("file_name") val fileName: String = "",
+    @SerializedName("file_url") val fileUrl: String = "",
+    @SerializedName("file_size") val fileSize: Long = 0,
+    val changelog: String = "",
+    @SerializedName("force_update") val forceUpdate: Boolean = false,
+    @SerializedName("target_group") val targetGroup: String = "all",
+    val status: String = "draft",
+    val downloads: Int = 0,
+    @SerializedName("created_at") val createdAt: String? = null,
+    @SerializedName("published_at") val publishedAt: String? = null
+)
+
+data class LatestAppResult(
+    val release: AppRelease? = null,
+    @SerializedName("update_available") val updateAvailable: Boolean = false
+)
+
+data class UpdateUserBody(val role: String? = null, @SerializedName("user_group") val userGroup: String? = null, val status: Int? = null)
+
+data class UpdateFeedbackBody(val status: String? = null, val reply: String? = null)
+
+class ApiException(val code: Int, override val message: String) : Exception(message)
+
+fun roleLabel(role: String): String = when (role) {
+    "super_admin" -> "超级管理员"
+    "admin" -> "管理员"
+    else -> "普通用户"
+}
+
+fun groupLabel(group: String): String = when (group) {
+    "trial" -> "尝鲜用户"
+    "formal" -> "正式用户"
+    else -> "测试用户"
+}
+
+fun statusLabel(status: String): String = when (status) {
+    "processing" -> "处理中"
+    "done" -> "已完成"
+    else -> "待处理"
+}
+
+fun platformLabel(platform: String): String = when (platform) {
+    "android" -> "Android"
+    "android-admin" -> "Android 管理端"
+    "harmony" -> "HarmonyOS"
+    "harmony-admin" -> "HarmonyOS 管理端"
+    "ios" -> "iOS"
+    "windows" -> "Windows"
+    else -> platform
+}
+
+fun formatTime(iso: String?): String {
+    if (iso.isNullOrBlank()) return ""
+    val date = runCatching { java.time.OffsetDateTime.parse(iso) }.getOrNull() ?: return iso
+    val local = date.atZoneSameInstant(java.time.ZoneId.systemDefault())
+    return String.format("%04d-%02d-%02d %02d:%02d", local.year, local.monthValue, local.dayOfMonth, local.hour, local.minute)
+}

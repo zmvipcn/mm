@@ -153,8 +153,14 @@ export function platformLabel(platform: string): string {
   if (platform === 'android') {
     return 'Android';
   }
+  if (platform === 'android-admin') {
+    return 'Android 管理端';
+  }
   if (platform === 'harmony') {
     return 'HarmonyOS';
+  }
+  if (platform === 'harmony-admin') {
+    return 'HarmonyOS 管理端';
   }
   if (platform === 'ios') {
     return 'iOS';

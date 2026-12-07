@@ -2,6 +2,10 @@
 
 纯原生 Android 客户端，使用 Kotlin、Jetpack Compose、Material 3、OkHttp、Coil。
 
+## 1.0.9 更新页优化
+
+- 软件更新中的版本号不再显示构建号括号。
+
 ## 1.0.8 弱网秒开
 
 - 启动时不再等待 `/auth/me`：有本地会话立即进入主界面，最多只等待 1.5 秒读取本地缓存。

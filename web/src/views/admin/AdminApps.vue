@@ -4,7 +4,9 @@
       <div class="filters">
         <el-select v-model="filters.platform" placeholder="平台" clearable style="width: 120px">
           <el-option label="Android" value="android" />
+          <el-option label="Android 管理端" value="android-admin" />
           <el-option label="HarmonyOS" value="harmony" />
+          <el-option label="HarmonyOS 管理端" value="harmony-admin" />
           <el-option label="iOS" value="ios" />
         </el-select>
         <el-select v-model="filters.status" placeholder="状态" clearable style="width: 120px">
@@ -127,7 +129,9 @@
         <label class="label">平台</label>
         <el-select v-model="uploadForm.platform" style="width: 100%">
           <el-option label="Android" value="android" />
+          <el-option label="Android 管理端" value="android-admin" />
           <el-option label="HarmonyOS" value="harmony" />
+          <el-option label="HarmonyOS 管理端" value="harmony-admin" />
           <el-option label="iOS" value="ios" />
         </el-select>
       </div>
@@ -325,20 +329,24 @@ const pushRow = ref<AppRelease | null>(null)
 const pushTarget = ref('test')
 
 const acceptExt = computed(() => {
-  if (uploadForm.platform === 'android') return '.apk'
-  if (uploadForm.platform === 'harmony') return '.hap,.zip'
+  if (uploadForm.platform === 'android' || uploadForm.platform === 'android-admin') return '.apk'
+  if (uploadForm.platform === 'harmony' || uploadForm.platform === 'harmony-admin') return '.hap,.zip'
   return '.ipa,.zip'
 })
 
 function platformLabel(p: string) {
   if (p === 'android') return 'Android'
+  if (p === 'android-admin') return 'Android 管理端'
   if (p === 'harmony') return 'HarmonyOS'
+  if (p === 'harmony-admin') return 'HarmonyOS 管理端'
   return 'iOS'
 }
 
 function platformTag(p: string) {
   if (p === 'android') return 'success'
+  if (p === 'android-admin') return 'danger'
   if (p === 'harmony') return 'warning'
+  if (p === 'harmony-admin') return 'primary'
   return 'info'
 }
 

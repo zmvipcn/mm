@@ -76,7 +76,7 @@ export interface MessageExtra {
 }
 export interface AppRelease {
   id: number
-  platform: 'android' | 'harmony' | 'ios'
+  platform: 'android' | 'android-admin' | 'harmony' | 'harmony-admin' | 'ios'
   version: string
   build: number
   file_name: string

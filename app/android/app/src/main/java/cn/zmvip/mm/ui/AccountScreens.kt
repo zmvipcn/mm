@@ -552,7 +552,7 @@ private fun UpdateCard(vm: MainViewModel, onInstall: (String?) -> Unit) {
                 }
             }
             Text(
-                "当前版本 v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                "当前版本 v${BuildConfig.VERSION_NAME}",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 12.sp
             )
@@ -585,7 +585,7 @@ private fun UpdateCard(vm: MainViewModel, onInstall: (String?) -> Unit) {
                 ) {
                     Column(modifier = Modifier.padding(14.dp)) {
                         Text(
-                            "发现新版本 v${release.version} (${release.build})",
+                            "发现新版本 v${release.version}",
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold

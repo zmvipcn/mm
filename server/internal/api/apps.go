@@ -57,7 +57,7 @@ func scanAppRelease(row interface{ Scan(...interface{}) error }) (AppRelease, er
 }
 
 func validPlatform(p string) bool {
-	return p == "android" || p == "harmony" || p == "ios"
+	return p == "android" || p == "android-admin" || p == "harmony" || p == "harmony-admin" || p == "ios"
 }
 
 func validTargetGroup(g string) bool {
@@ -66,9 +66,9 @@ func validTargetGroup(g string) bool {
 
 func appFileExt(platform string) map[string]bool {
 	switch platform {
-	case "android":
+	case "android", "android-admin":
 		return map[string]bool{".apk": true}
-	case "harmony":
+	case "harmony", "harmony-admin":
 		return map[string]bool{".hap": true, ".zip": true}
 	case "ios":
 		return map[string]bool{".ipa": true, ".zip": true}
