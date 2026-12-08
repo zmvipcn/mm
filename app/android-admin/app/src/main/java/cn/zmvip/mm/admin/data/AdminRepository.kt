@@ -100,6 +100,7 @@ class AdminRepository(private val session: AdminSession) {
     suspend fun createApiKey(
         name: String,
         scopes: List<String>,
+        domains: List<String>,
         remark: String,
         tradePassword: String
     ): ApiKeyCreateResult = io {
@@ -108,6 +109,7 @@ class AdminRepository(private val session: AdminSession) {
             mapOf(
                 "name" to name,
                 "scopes" to scopes,
+                "domains" to domains,
                 "remark" to remark,
                 "trade_password" to tradePassword
             )
@@ -118,6 +120,7 @@ class AdminRepository(private val session: AdminSession) {
         id: Long,
         name: String,
         scopes: List<String>,
+        domains: List<String>,
         remark: String,
         status: Int,
         tradePassword: String
@@ -127,6 +130,7 @@ class AdminRepository(private val session: AdminSession) {
             mapOf(
                 "name" to name,
                 "scopes" to scopes,
+                "domains" to domains,
                 "remark" to remark,
                 "status" to status,
                 "trade_password" to tradePassword

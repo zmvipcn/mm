@@ -2096,6 +2096,12 @@ private fun ApiKeyCard(
                 }
             }
             Text(
+                if (item.domainList.isEmpty()) "安全域名：不限制" else "安全域名：" + item.domainList.joinToString("、"),
+                fontSize = 10.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 6.dp)
+            )
+            Text(
                 "最近使用：" + (item.lastUsedAt?.let { formatTime(it) } ?: "从未使用"),
                 fontSize = 10.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -2118,6 +2124,9 @@ private fun ApiKeyFormDialog(vm: MainViewModel, target: ApiKeyInfo?, onDismiss: 
     var name by remember(target?.id) { mutableStateOf(target?.name ?: "") }
     var scopes by remember(target?.id) {
         mutableStateOf(target?.scopeList ?: listOf("user:read", "login", "chat", "wallet"))
+    }
+    var domains by remember(target?.id) {
+        mutableStateOf(target?.domainList?.joinToString(", ") ?: "")
     }
     var remark by remember(target?.id) { mutableStateOf(target?.remark ?: "") }
     var enabled by remember(target?.id) { mutableStateOf(target?.enabled ?: true) }
@@ -2156,6 +2165,20 @@ private fun ApiKeyFormDialog(vm: MainViewModel, target: ApiKeyInfo?, onDismiss: 
                     FilterChip(options[2].second, scopes.contains(options[2].first)) { toggle(options[2].first) }
                     FilterChip(options[3].second, scopes.contains(options[3].first)) { toggle(options[3].first) }
                 }
+                OutlinedTextField(
+                    value = domains,
+                    onValueChange = { domains = it.take(1000) },
+                    label = { Text("安全域名（选填）") },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 10.dp)
+                )
+                Text(
+                    "多个域名用逗号分隔，授权主域名后子域名自动放行；留空不限制。",
+                    fontSize = 10.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 5.dp)
+                )
                 OutlinedTextField(
                     value = remark,
                     onValueChange = { remark = it.take(120) },
@@ -2210,13 +2233,15 @@ private fun ApiKeyFormDialog(vm: MainViewModel, target: ApiKeyInfo?, onDismiss: 
                     if (name.isBlank()) { errorText = "请输入密钥名称"; return@TextButton }
                     if (scopes.isEmpty()) { errorText = "请至少选择一个权限"; return@TextButton }
                     if (tradePassword.length != 6) { errorText = "请输入 6 位数字交易密码"; return@TextButton }
+                    val domainList = domains.split(",", "\n")
+                        .map { it.trim() }.filter { it.isNotEmpty() }
                     if (target == null) {
-                        vm.createApiKey(name.trim(), scopes, remark.trim(), tradePassword) { err ->
+                        vm.createApiKey(name.trim(), scopes, domainList, remark.trim(), tradePassword) { err ->
                             if (err == null) onDismiss() else errorText = err
                         }
                     } else {
                         vm.updateApiKey(
-                            target.id, name.trim(), scopes, remark.trim(),
+                            target.id, name.trim(), scopes, domainList, remark.trim(),
                             if (enabled) 1 else 0, tradePassword
                         ) { err -> if (err == null) onDismiss() else errorText = err }
                     }
@@ -2332,7 +2357,8 @@ private fun ApiDocsDialog(onDismiss: () -> Unit) {
                         "2. 把完整密钥保存到第三方服务端环境变量，禁止写入前端或仓库。\n" +
                         "3. 调用 POST /api/open/login（账号 + 密码 + X-Api-Key）获取用户 token。\n" +
                         "4. 聊天与钱包接口需同时携带 X-Api-Key 和 Authorization。\n" +
-                        "5. 怀疑泄露时立即轮换密钥，旧密钥会立即失效。",
+                        "5. 可为密钥填写安全域名，授权主域名后子域名自动放行；浏览器请求的 Origin / Referer 必须命中，未携带这两个请求头的服务端调用不受限制。\n" +
+                        "6. 怀疑泄露时立即轮换密钥，旧密钥会立即失效。",
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     lineHeight = 17.sp,

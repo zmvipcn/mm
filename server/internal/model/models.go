@@ -96,6 +96,7 @@ type APIKey struct {
 	Name       string    `json:"name"`
 	KeyPrefix  string    `json:"key_prefix"`
 	Scopes     string    `json:"scopes"`
+	Domains    string    `json:"domains"`
 	Status     int       `json:"status"`
 	Remark     string    `json:"remark"`
 	LastUsedAt string    `json:"last_used_at,omitempty"`

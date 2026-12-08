@@ -344,6 +344,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun createApiKey(
         name: String,
         scopes: List<String>,
+        domains: List<String>,
         remark: String,
         tradePassword: String,
         onDone: (String?) -> Unit
@@ -353,7 +354,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             apiKeyBusy = true
             apiKeyError = null
             try {
-                val result: ApiKeyCreateResult = repo.createApiKey(name, scopes, remark, tradePassword)
+                val result: ApiKeyCreateResult = repo.createApiKey(name, scopes, domains, remark, tradePassword)
                 newApiKey = result.key
                 notice = "API 密钥已创建"
                 onDone(null)
@@ -372,6 +373,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         id: Long,
         name: String,
         scopes: List<String>,
+        domains: List<String>,
         remark: String,
         status: Int,
         tradePassword: String,
@@ -382,7 +384,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             apiKeyBusy = true
             apiKeyError = null
             try {
-                repo.updateApiKey(id, name, scopes, remark, status, tradePassword)
+                repo.updateApiKey(id, name, scopes, domains, remark, status, tradePassword)
                 notice = "API 密钥已更新"
                 onDone(null)
                 loadApiKeys(true)

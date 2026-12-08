@@ -43,6 +43,16 @@
             </div>
           </template>
         </el-table-column>
+        <el-table-column label="安全域名" min-width="200">
+          <template #default="{ row }">
+            <div v-if="splitDomains(row.domains).length" class="scope-list">
+              <el-tag v-for="domain in splitDomains(row.domains)" :key="domain" size="small" effect="plain" round>
+                {{ domain }}
+              </el-tag>
+            </div>
+            <span v-else class="time-text">不限制</span>
+          </template>
+        </el-table-column>
         <el-table-column label="状态" width="90">
           <template #default="{ row }">
             <el-tag :type="row.status === 1 ? 'success' : 'info'" effect="light" round>
@@ -172,6 +182,7 @@ curl https://mm.zmvip.cn/api/open/wallet \\
           <li>API 密钥只放在第三方服务端，禁止写进前端 JS、APP 包或公开仓库。</li>
           <li>按最小权限选择 scope；只读用户信息就不要勾选聊天和钱包。</li>
           <li>怀疑泄露时立即「轮换」密钥，旧密钥会立即失效。</li>
+          <li>为密钥填写安全域名后，浏览器携带的 Origin / Referer 必须命中授权域名或其子域名；未携带这两个请求头的服务端调用不受域名限制。</li>
           <li>所有请求必须走 HTTPS；建议第三方服务端按用户维度做登录态与频率限制。</li>
           <li>新建、编辑、轮换、删除密钥均需管理员 6 位交易密码。</li>
         </ul>
@@ -188,6 +199,13 @@ curl https://mm.zmvip.cn/api/open/wallet \\
           <span class="scope-desc">{{ option.desc }}</span>
         </el-checkbox>
       </el-checkbox-group>
+      <label class="label">安全域名</label>
+      <el-input
+        v-model="form.domains"
+        maxlength="1000"
+        placeholder="多个域名用逗号分隔，如 m.zmvip.cn, api.abc.com"
+      />
+      <p class="field-tip">授权主域名后其子域名自动放行；留空表示不限制来源域名。</p>
       <label class="label">备注</label>
       <el-input v-model="form.remark" maxlength="120" placeholder="用途说明（选填）" />
       <template v-if="editId">
@@ -252,6 +270,7 @@ const editId = ref(0)
 const form = reactive({
   name: '',
   scopes: ['user:read', 'login', 'chat', 'wallet'] as string[],
+  domains: '',
   remark: '',
   enabled: true,
   tradePassword: ''
@@ -284,6 +303,10 @@ function splitScopes(value: string) {
   return value.split(',').map((item) => item.trim()).filter(Boolean)
 }
 
+function splitDomains(value: string) {
+  return value.split(/[,\n]/).map((item) => item.trim()).filter(Boolean)
+}
+
 function scopeLabel(value: string) {
   return scopeOptions.find((item) => item.value === value)?.label || value
 }
@@ -304,6 +327,7 @@ function openCreate() {
   editId.value = 0
   form.name = ''
   form.scopes = ['user:read', 'login', 'chat', 'wallet']
+  form.domains = ''
   form.remark = ''
   form.enabled = true
   form.tradePassword = ''
@@ -314,6 +338,7 @@ function openEdit(row: ApiKeyInfo) {
   editId.value = row.id
   form.name = row.name
   form.scopes = splitScopes(row.scopes)
+  form.domains = row.domains
   form.remark = row.remark
   form.enabled = row.status === 1
   form.tradePassword = ''
@@ -339,6 +364,7 @@ async function submitForm() {
       await adminApi.updateApiKey(editId.value, {
         name: form.name.trim(),
         scopes: form.scopes,
+        domains: splitDomains(form.domains),
         remark: form.remark.trim(),
         status: form.enabled ? 1 : 0,
         trade_password: form.tradePassword
@@ -350,6 +376,7 @@ async function submitForm() {
       const res = await adminApi.createApiKey({
         name: form.name.trim(),
         scopes: form.scopes,
+        domains: splitDomains(form.domains),
         remark: form.remark.trim(),
         trade_password: form.tradePassword
       })
@@ -581,6 +608,12 @@ onMounted(() => load(1))
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+
+.field-tip {
+  margin: 6px 0 0;
+  font-size: 11px;
+  color: #94a3b8;
 }
 
 .scope-desc {

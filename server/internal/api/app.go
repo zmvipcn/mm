@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"net/http"
 	"os"
+	"strings"
 
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
@@ -48,7 +49,25 @@ func (a *App) Router() *gin.Engine {
 	corsCfg.AllowMethods = []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"}
 	corsCfg.ExposeHeaders = []string{"Content-Length"}
 	corsCfg.AllowCredentials = true
-	r.Use(cors.New(corsCfg))
+	corsHandler := cors.New(corsCfg)
+	r.Use(func(c *gin.Context) {
+		if strings.HasPrefix(c.Request.URL.Path, "/api/open") {
+			if origin := c.GetHeader("Origin"); origin != "" {
+				c.Header("Access-Control-Allow-Origin", origin)
+				c.Header("Access-Control-Allow-Credentials", "true")
+				c.Header("Access-Control-Allow-Headers", "Origin, Content-Type, Authorization, Accept, X-Api-Key")
+				c.Header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+				c.Header("Vary", "Origin")
+			}
+			if c.Request.Method == http.MethodOptions {
+				c.AbortWithStatus(http.StatusNoContent)
+				return
+			}
+			c.Next()
+			return
+		}
+		corsHandler(c)
+	})
 
 	r.Static("/uploads", a.Cfg.UploadDir)
 	_ = os.MkdirAll(a.Cfg.DownloadDir, 0755)

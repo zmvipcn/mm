@@ -127,6 +127,7 @@ data class ApiKeyInfo(
     val name: String = "",
     @SerializedName("key_prefix") val keyPrefix: String = "",
     val scopes: String = "",
+    val domains: String = "",
     val status: Int = 1,
     val remark: String = "",
     @SerializedName("last_used_at") val lastUsedAt: String? = null,
@@ -137,6 +138,8 @@ data class ApiKeyInfo(
     val enabled: Boolean get() = status == 1
     val scopeList: List<String>
         get() = scopes.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+    val domainList: List<String>
+        get() = domains.split(",").map { it.trim() }.filter { it.isNotEmpty() }
 }
 
 data class ApiKeyCreateResult(

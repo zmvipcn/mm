@@ -5,6 +5,8 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"net"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -58,10 +60,104 @@ func normalizeAPIScopes(scopes []string) (string, bool) {
 	return strings.Join(clean, ","), true
 }
 
+func normalizeAPIDomain(raw string) string {
+	s := strings.ToLower(strings.TrimSpace(raw))
+	s = strings.TrimPrefix(s, "https://")
+	s = strings.TrimPrefix(s, "http://")
+	if i := strings.IndexAny(s, "/?#"); i >= 0 {
+		s = s[:i]
+	}
+	s = strings.TrimPrefix(s, "*.")
+	s = strings.TrimSuffix(s, ".")
+	if s == "" {
+		return ""
+	}
+	if h, _, err := net.SplitHostPort(s); err == nil {
+		s = h
+	}
+	return strings.Trim(s, "[]")
+}
+
+func validAPIDomain(d string) bool {
+	if d == "" || len(d) > 253 {
+		return false
+	}
+	if d == "localhost" {
+		return true
+	}
+	if strings.HasPrefix(d, ".") || strings.HasSuffix(d, ".") || strings.Contains(d, "..") {
+		return false
+	}
+	for _, r := range d {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '-' || r == '.' || r == ':' {
+			continue
+		}
+		return false
+	}
+	return strings.Contains(d, ".") || strings.Contains(d, ":")
+}
+
+func normalizeAPIDomains(domains []string) (string, bool) {
+	clean := make([]string, 0, len(domains))
+	seen := map[string]bool{}
+	for _, raw := range domains {
+		d := normalizeAPIDomain(raw)
+		if d == "" {
+			continue
+		}
+		if !validAPIDomain(d) {
+			return "", false
+		}
+		if seen[d] {
+			continue
+		}
+		seen[d] = true
+		clean = append(clean, d)
+		if len(clean) > 20 {
+			return "", false
+		}
+	}
+	return strings.Join(clean, ","), true
+}
+
+func requestOriginHost(c *gin.Context) string {
+	for _, header := range []string{c.GetHeader("Origin"), c.GetHeader("Referer")} {
+		header = strings.TrimSpace(header)
+		if header == "" || header == "null" {
+			continue
+		}
+		u, err := url.Parse(header)
+		if err != nil || u.Host == "" {
+			continue
+		}
+		return strings.ToLower(u.Hostname())
+	}
+	return ""
+}
+
+func apiDomainsAllow(domains, host string) bool {
+	if strings.TrimSpace(domains) == "" {
+		return true
+	}
+	if host == "" {
+		return true
+	}
+	for _, raw := range strings.Split(domains, ",") {
+		d := strings.TrimSpace(raw)
+		if d == "" {
+			continue
+		}
+		if host == d || strings.HasSuffix(host, "."+d) {
+			return true
+		}
+	}
+	return false
+}
+
 func scanAPIKey(row interface{ Scan(...interface{}) error }) (model.APIKey, error) {
 	var k model.APIKey
 	var lastUsed sql.NullTime
-	err := row.Scan(&k.ID, &k.Name, &k.KeyPrefix, &k.Scopes, &k.Status, &k.Remark,
+	err := row.Scan(&k.ID, &k.Name, &k.KeyPrefix, &k.Scopes, &k.Domains, &k.Status, &k.Remark,
 		&lastUsed, &k.CreatedBy, &k.CreatedAt, &k.UpdatedAt)
 	if err != nil {
 		return k, err
@@ -94,7 +190,7 @@ func (a *App) AdminListAPIKeys(c *gin.Context) {
 		return
 	}
 	queryArgs := append(append([]interface{}{}, args...), size, (page-1)*size)
-	rows, err := a.DB.Query(`SELECT id, name, key_prefix, scopes, status, remark, last_used_at,
+	rows, err := a.DB.Query(`SELECT id, name, key_prefix, scopes, domains, status, remark, last_used_at,
 			created_by, created_at, updated_at FROM api_keys`+where+
 		" ORDER BY id DESC LIMIT ? OFFSET ?", queryArgs...)
 	if err != nil {
@@ -115,6 +211,7 @@ func (a *App) AdminListAPIKeys(c *gin.Context) {
 type apiKeyReq struct {
 	Name          string   `json:"name"`
 	Scopes        []string `json:"scopes"`
+	Domains       []string `json:"domains"`
 	Remark        string   `json:"remark"`
 	Status        *int     `json:"status"`
 	TradePassword string   `json:"trade_password"`
@@ -141,18 +238,23 @@ func (a *App) AdminCreateAPIKey(c *gin.Context) {
 		util.BadRequest(c, "请至少选择一个有效权限")
 		return
 	}
+	domains, ok := normalizeAPIDomains(req.Domains)
+	if !ok {
+		util.BadRequest(c, "安全域名格式不正确")
+		return
+	}
 	if !a.checkTradePasswordOrFail(c, req.TradePassword) {
 		return
 	}
 	key := newAPIKey()
-	res, err := a.DB.Exec(`INSERT INTO api_keys (name, key_prefix, key_hash, scopes, status, remark, created_by)
-		VALUES (?, ?, ?, ?, 1, ?, ?)`, req.Name, apiKeyPrefix(key), hashAPIKey(key), scopes, req.Remark, currentUID(c))
+	res, err := a.DB.Exec(`INSERT INTO api_keys (name, key_prefix, key_hash, scopes, domains, status, remark, created_by)
+		VALUES (?, ?, ?, ?, ?, 1, ?, ?)`, req.Name, apiKeyPrefix(key), hashAPIKey(key), scopes, domains, req.Remark, currentUID(c))
 	if err != nil {
 		util.ServerError(c, "创建 API 密钥失败")
 		return
 	}
 	id, _ := res.LastInsertId()
-	row := a.DB.QueryRow(`SELECT id, name, key_prefix, scopes, status, remark, last_used_at,
+	row := a.DB.QueryRow(`SELECT id, name, key_prefix, scopes, domains, status, remark, last_used_at,
 		created_by, created_at, updated_at FROM api_keys WHERE id = ?`, id)
 	k, err := scanAPIKey(row)
 	if err != nil {
@@ -184,6 +286,11 @@ func (a *App) AdminUpdateAPIKey(c *gin.Context) {
 		util.BadRequest(c, "请至少选择一个有效权限")
 		return
 	}
+	domains, ok := normalizeAPIDomains(req.Domains)
+	if !ok {
+		util.BadRequest(c, "安全域名格式不正确")
+		return
+	}
 	status := 1
 	if req.Status != nil {
 		if *req.Status != 0 && *req.Status != 1 {
@@ -195,8 +302,8 @@ func (a *App) AdminUpdateAPIKey(c *gin.Context) {
 	if !a.checkTradePasswordOrFail(c, req.TradePassword) {
 		return
 	}
-	res, err := a.DB.Exec("UPDATE api_keys SET name = ?, scopes = ?, status = ?, remark = ? WHERE id = ?",
-		req.Name, scopes, status, req.Remark, id)
+	res, err := a.DB.Exec("UPDATE api_keys SET name = ?, scopes = ?, domains = ?, status = ?, remark = ? WHERE id = ?",
+		req.Name, scopes, domains, status, req.Remark, id)
 	if err != nil {
 		util.ServerError(c, "更新 API 密钥失败")
 		return
@@ -205,7 +312,7 @@ func (a *App) AdminUpdateAPIKey(c *gin.Context) {
 		util.NotFound(c, "API 密钥不存在")
 		return
 	}
-	row := a.DB.QueryRow(`SELECT id, name, key_prefix, scopes, status, remark, last_used_at,
+	row := a.DB.QueryRow(`SELECT id, name, key_prefix, scopes, domains, status, remark, last_used_at,
 		created_by, created_at, updated_at FROM api_keys WHERE id = ?`, id)
 	k, err := scanAPIKey(row)
 	if err != nil {
@@ -248,7 +355,7 @@ func (a *App) AdminRotateAPIKey(c *gin.Context) {
 		util.NotFound(c, "API 密钥不存在")
 		return
 	}
-	row := a.DB.QueryRow(`SELECT id, name, key_prefix, scopes, status, remark, last_used_at,
+	row := a.DB.QueryRow(`SELECT id, name, key_prefix, scopes, domains, status, remark, last_used_at,
 		created_by, created_at, updated_at FROM api_keys WHERE id = ?`, id)
 	k, err := scanAPIKey(row)
 	if err != nil {
@@ -268,9 +375,10 @@ func (a *App) APIKeyAuth() gin.HandlerFunc {
 		}
 		var id int64
 		var scopes string
+		var domains string
 		var status int
-		err := a.DB.QueryRow("SELECT id, scopes, status FROM api_keys WHERE key_hash = ?", hashAPIKey(key)).
-			Scan(&id, &scopes, &status)
+		err := a.DB.QueryRow("SELECT id, scopes, domains, status FROM api_keys WHERE key_hash = ?", hashAPIKey(key)).
+			Scan(&id, &scopes, &domains, &status)
 		if err == sql.ErrNoRows {
 			util.Unauthorized(c, "API 密钥无效")
 			c.Abort()
@@ -283,6 +391,11 @@ func (a *App) APIKeyAuth() gin.HandlerFunc {
 		}
 		if status != 1 {
 			util.Unauthorized(c, "API 密钥已停用")
+			c.Abort()
+			return
+		}
+		if !apiDomainsAllow(domains, requestOriginHost(c)) {
+			util.Forbidden(c, "请求域名未获得 API 密钥授权")
 			c.Abort()
 			return
 		}

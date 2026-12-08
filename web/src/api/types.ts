@@ -157,6 +157,7 @@ export interface ApiKeyInfo {
   name: string
   key_prefix: string
   scopes: string
+  domains: string
   status: number
   remark: string
   last_used_at?: string
