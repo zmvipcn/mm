@@ -2180,7 +2180,7 @@ private fun ApiKeysTab(vm: MainViewModel) {
                     SectionCard {
                         Text("快速接入", fontSize = 13.sp, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(6.dp))
-                        Text("1. 新建密钥并选择权限；2. 在第三方服务端保存密钥；3. 调用 /api/open/login 获取用户 token；4. 携带 X-Api-Key 与 Authorization 调用聊天、钱包接口。", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, lineHeight = 17.sp)
+                        Text("1. 新建密钥并选择权限；2. 在第三方服务端保存密钥；3. 调用 /api/open/login 获取用户 token；4. 携带 X-Api-Key 与 Authorization 调用聊天、钱包、联系方式与反馈接口。", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, lineHeight = 17.sp)
                         Spacer(Modifier.height(8.dp))
                         TextButton(onClick = { showDocs = true }) { Text("查看完整接入文档", fontSize = 11.sp) }
                     }
@@ -2530,7 +2530,7 @@ private fun ApiDocsDialog(onDismiss: () -> Unit) {
                     "1. 新建密钥并按需勾选权限。\n" +
                         "2. 把完整密钥保存到第三方服务端环境变量，禁止写入前端或仓库。\n" +
                         "3. 调用 POST /api/open/login（账号 + 密码 + X-Api-Key）获取用户 token。\n" +
-                        "4. 聊天与钱包接口需同时携带 X-Api-Key 和 Authorization。\n" +
+                        "4. 聊天、钱包、反馈与联系方式接口需同时携带 X-Api-Key 和 Authorization。\n" +
                         "5. 可为密钥填写安全域名，授权主域名后子域名自动放行；浏览器请求的 Origin / Referer 必须命中，未携带这两个请求头的服务端调用不受限制。\n" +
                         "6. 怀疑泄露时立即轮换密钥，旧密钥会立即失效。",
                     fontSize = 11.sp,
@@ -2541,21 +2541,25 @@ private fun ApiDocsDialog(onDismiss: () -> Unit) {
                 Text("接口清单", fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp))
                 Text(
                     "POST /api/open/login                     登录\n" +
-                        "GET  /api/open/users/:uid                用户资料\n" +
-                        "GET  /api/open/me                        当前用户\n" +
+                        "GET  /api/open/users/:uid                用户资料（含手机/邮箱）\n" +
+                        "GET  /api/open/me                        当前用户（含手机/邮箱）\n" +
+                        "GET  /api/open/me/contacts               读取手机号/邮箱\n" +
+                        "PUT  /api/open/me/contacts               更新手机号/邮箱\n" +
                         "GET  /api/open/friends                   好友列表\n" +
                         "GET  /api/open/conversations             会话列表\n" +
                         "GET  /api/open/conversations/:id/messages\n" +
                         "POST /api/open/conversations/:id/messages\n" +
                         "GET  /api/open/wallet                    钱包\n" +
                         "GET  /api/open/wallet/transactions       账单\n" +
-                        "POST /api/open/wallet/transfer           转账",
+                        "POST /api/open/wallet/transfer           转账\n" +
+                        "POST /api/open/feedback                  提交用户反馈",
                     fontSize = 10.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     lineHeight = 16.sp,
                     modifier = Modifier.padding(top = 4.dp)
                 )
-                Text("权限范围：用户资料 / 用户登录 / 聊天 / M豆钱包。请遵循最小权限原则。", fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp))
+                Text("联系方式示例：PUT /api/open/me/contacts\n{\"phone\":\"13800138000\",\"email\":\"user@example.com\"}\n\n反馈示例：POST /api/open/feedback\n{\"type\":\"bug\",\"content\":\"页面打不开\",\"contact\":\"user@example.com\",\"source_name\":\"合作站点\"}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, lineHeight = 16.sp, modifier = Modifier.padding(top = 8.dp))
+                Text("权限范围：用户资料 / 用户登录 / 聊天 / M豆钱包 / 用户反馈。请遵循最小权限原则。", fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp))
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("知道了") } }

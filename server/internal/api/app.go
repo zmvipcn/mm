@@ -98,7 +98,9 @@ func (a *App) Router() *gin.Engine {
 			openUser := open.Group("")
 			openUser.Use(a.AuthRequired())
 			{
-				openUser.GET("/me", a.APIScope("user:read"), a.Me)
+				openUser.GET("/me", a.APIScope("user:read"), a.OpenMe)
+				openUser.GET("/me/contacts", a.APIScope("user:read"), a.GetMyContacts)
+				openUser.PUT("/me/contacts", a.APIScope("user:read"), a.UpdateMyContacts)
 				openUser.GET("/friends", a.APIScope("chat"), a.ListFriends)
 				openUser.GET("/conversations", a.APIScope("chat"), a.ListConversations)
 				openUser.POST("/conversations/direct", a.APIScope("chat"), a.CreateDirectConversation)

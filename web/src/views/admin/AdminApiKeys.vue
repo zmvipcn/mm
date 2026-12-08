@@ -106,7 +106,7 @@
       <div class="api-head">
         <div class="api-title">
           <h3>部署与接入说明</h3>
-          <p>把 MM 的账号、聊天与 M豆能力接入其它网站或 APP。</p>
+          <p>把 MM 的账号、联系方式、聊天、M豆与反馈能力接入其它网站或 APP。</p>
         </div>
       </div>
 
@@ -129,7 +129,7 @@
           <code>Authorization: Bearer &lt;登录返回的 token&gt;</code>
         </div>
         <p class="docs-tip">
-          除「登录」和「查询用户资料」外，聊天与钱包接口必须同时携带 API 密钥和用户令牌；密钥权限需与接口匹配。
+          「查询用户资料」「提交反馈」只需 API 密钥；聊天、钱包、联系方式接口必须同时携带 API 密钥和用户令牌。密钥权限需与接口匹配。
         </p>
       </div>
 
@@ -173,7 +173,24 @@ curl -X POST https://mm.zmvip.cn/api/open/conversations/12/messages \\
 # 查询钱包 / 转账
 curl https://mm.zmvip.cn/api/open/wallet \\
   -H "X-Api-Key: mm_xxxxxxxx" \\
-  -H "Authorization: Bearer &lt;token&gt;"</pre>
+  -H "Authorization: Bearer &lt;token&gt;"
+
+# 读取 / 更新手机号与邮箱
+curl https://mm.zmvip.cn/api/open/me/contacts \
+  -H "X-Api-Key: mm_xxxxxxxx" \
+  -H "Authorization: Bearer &lt;token&gt;"
+
+curl -X PUT https://mm.zmvip.cn/api/open/me/contacts \
+  -H "X-Api-Key: mm_xxxxxxxx" \
+  -H "Authorization: Bearer &lt;token&gt;" \
+  -H "Content-Type: application/json" \
+  -d '{"phone":"13800138000","email":"user@example.com"}'
+
+# 第三方网站提交反馈（仅需 API 密钥）
+curl -X POST https://mm.zmvip.cn/api/open/feedback \
+  -H "X-Api-Key: mm_xxxxxxxx" \
+  -H "Content-Type: application/json" \
+  -d '{"type":"bug","content":"页面打不开","contact":"user@example.com","source_name":"合作站点"}'</pre>
       </div>
 
       <div class="docs-block">
@@ -280,7 +297,7 @@ const keyVisible = ref(false)
 const newKey = ref('')
 
 const scopeOptions = [
-  { value: 'user:read', label: '用户资料', desc: '按 UID 查询用户公开信息' },
+  { value: 'user:read', label: '用户资料', desc: '查询用户资料，包含手机号与邮箱' },
   { value: 'login', label: '用户登录', desc: '校验账号密码并签发令牌' },
   { value: 'chat', label: '聊天', desc: '好友、会话与消息读写' },
   { value: 'wallet', label: 'M豆钱包', desc: '余额、账单与转账' },
@@ -290,7 +307,9 @@ const scopeOptions = [
 const endpoints = [
   { method: 'POST', path: '/open/login', scope: 'login', desc: '账号密码登录，返回 token' },
   { method: 'GET', path: '/open/users/:uid', scope: 'user:read', desc: '查询用户公开资料' },
-  { method: 'GET', path: '/open/me', scope: 'user:read', desc: '当前登录用户信息' },
+  { method: 'GET', path: '/open/me', scope: 'user:read', desc: '当前登录用户信息（含手机/邮箱）' },
+  { method: 'GET', path: '/open/me/contacts', scope: 'user:read', desc: '读取当前用户手机号/邮箱' },
+  { method: 'PUT', path: '/open/me/contacts', scope: 'user:read', desc: '更新当前用户手机号/邮箱' },
   { method: 'GET', path: '/open/friends', scope: 'chat', desc: '好友列表' },
   { method: 'GET', path: '/open/conversations', scope: 'chat', desc: '会话列表' },
   { method: 'GET', path: '/open/conversations/:id/messages', scope: 'chat', desc: '消息列表' },
@@ -298,7 +317,7 @@ const endpoints = [
   { method: 'GET', path: '/open/wallet', scope: 'wallet', desc: '钱包余额与状态' },
   { method: 'GET', path: '/open/wallet/transactions', scope: 'wallet', desc: '钱包账单' },
   { method: 'POST', path: '/open/wallet/transfer', scope: 'wallet', desc: 'M豆转账' },
-  { method: 'POST', path: '/open/feedback', scope: 'feedback', desc: '第三方网站提交用户反馈' }
+  { method: 'POST', path: '/open/feedback', scope: 'feedback', desc: '第三方网站提交用户反馈（仅需 API 密钥）' }
 ]
 
 function splitScopes(value: string) {

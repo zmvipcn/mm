@@ -453,9 +453,38 @@ func (a *App) OpenUserInfo(c *gin.Context) {
 		"nickname":   u.Nickname,
 		"avatar":     u.Avatar,
 		"bio":        u.Bio,
+		"real_name":  u.RealName,
+		"phone":      u.Phone,
+		"email":      u.Email,
+		"signature":  u.Signature,
 		"role":       u.Role,
+		"user_group": u.UserGroup,
 		"online":     a.Cache.IsOnline(c.Request.Context(), u.UID),
 		"created_at": u.CreatedAt,
+	})
+}
+
+func (a *App) OpenMe(c *gin.Context) {
+	u, err := a.userByUID(currentUID(c))
+	if err != nil || u == nil {
+		util.NotFound(c, "账号不存在")
+		return
+	}
+	util.OK(c, gin.H{
+		"uid":          u.UID,
+		"username":     u.Username,
+		"nickname":     u.Nickname,
+		"avatar":       u.Avatar,
+		"bio":          u.Bio,
+		"real_name":    u.RealName,
+		"phone":        u.Phone,
+		"email":        u.Email,
+		"signature":    u.Signature,
+		"role":         u.Role,
+		"user_group":   u.UserGroup,
+		"status":       u.Status,
+		"created_at":   u.CreatedAt,
+		"last_seen_at": u.LastSeenTxt,
 	})
 }
 
@@ -469,6 +498,8 @@ func (a *App) OpenAPIInfo(c *gin.Context) {
 			"POST /api/open/login",
 			"GET /api/open/users/:uid",
 			"GET /api/open/me",
+			"GET /api/open/me/contacts",
+			"PUT /api/open/me/contacts",
 			"GET /api/open/friends",
 			"GET /api/open/conversations",
 			"GET /api/open/conversations/:id/messages",
