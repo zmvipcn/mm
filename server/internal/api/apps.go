@@ -387,7 +387,9 @@ func (a *App) AppLatest(c *gin.Context) {
 		if err != nil {
 			continue
 		}
-		if r.TargetGroup != "all" && r.TargetGroup != group {
+		// 管理端始终获取最新的管理端构建，避免因推送分组不同而检测不到更新。
+		adminBypass := platform == "android-admin" && group == "all"
+		if !adminBypass && r.TargetGroup != "all" && r.TargetGroup != group {
 			continue
 		}
 		latest = &r
