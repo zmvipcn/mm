@@ -184,6 +184,8 @@ export const adminApi = {
   settings: () => http.get<any, Record<string, string>>('/admin/settings'),
   saveSettings: (payload: Record<string, string>) =>
     http.put<any, Record<string, string>>('/admin/settings', payload),
+  testEmail: (to: string) => http.post<any, any>('/admin/settings/test-email', { to }),
+  testSms: (phone: string) => http.post<any, any>('/admin/settings/test-sms', { phone }),
   feedback: (params: Record<string, any>) =>
     http.get<any, { list: Feedback[]; total: number; page: number; size: number }>(
       '/admin/feedback',

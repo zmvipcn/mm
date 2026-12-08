@@ -105,6 +105,7 @@ export interface FileEntry {
   size: number
   mod_time: string
   private?: boolean
+  kind: string
 }
 
 export interface Feedback {
@@ -113,6 +114,9 @@ export interface Feedback {
   type: 'bug' | 'feature' | 'other'
   content: string
   contact: string
+  source_type: 'app' | 'web' | 'api'
+  source_name: string
+  source_domain: string
   status: 'pending' | 'processing' | 'done'
   reply: string
   created_at: string

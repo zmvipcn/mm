@@ -99,6 +99,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var fileScope by mutableStateOf("uploads")
         private set
+    var fileKind by mutableStateOf("")
+        private set
     var fileQuery by mutableStateOf("")
     var filesLoading by mutableStateOf(false)
         private set
@@ -841,6 +843,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun selectFileScope(scope: String) {
         fileScope = scope
+        fileKind = ""
+        viewModelScope.launch { loadFiles() }
+    }
+
+    fun selectFileKind(kind: String) {
+        fileKind = kind
         viewModelScope.launch { loadFiles() }
     }
 
@@ -853,7 +861,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (filesLoading) return
         filesLoading = true
         try {
-            val result = repo.files(fileScope, 1, 100, fileQuery.trim())
+            val result = repo.files(fileScope, 1, 100, fileQuery.trim(), if (fileScope == "uploads") fileKind else "")
             files = result.list
             fileTotal = result.total
             fileTotalSize = result.totalSize
@@ -1120,6 +1128,28 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 error = friendly(e)
             } finally {
                 settingsSaving = false
+            }
+        }
+    }
+
+    fun testEmail(to: String, onResult: (String?, String?) -> Unit) {
+        viewModelScope.launch {
+            try {
+                repo.testEmail(to)
+                onResult("测试邮件已发送", null)
+            } catch (e: Exception) {
+                onResult(null, friendly(e))
+            }
+        }
+    }
+
+    fun testSms(phone: String, onResult: (String?, String?) -> Unit) {
+        viewModelScope.launch {
+            try {
+                repo.testSms(phone)
+                onResult("测试短信已发送", null)
+            } catch (e: Exception) {
+                onResult(null, friendly(e))
             }
         }
     }

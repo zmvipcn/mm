@@ -21,6 +21,33 @@ type fileEntry struct {
 	Size    int64     `json:"size"`
 	ModTime time.Time `json:"mod_time"`
 	Private bool      `json:"private,omitempty"`
+	Kind    string    `json:"kind"`
+}
+
+var fileKindExts = map[string]map[string]bool{
+	"image":    setOf("jpg", "jpeg", "png", "gif", "webp", "bmp", "svg", "heic", "heif"),
+	"audio":    setOf("mp3", "wav", "flac", "aac", "ogg", "m4a", "amr", "wma"),
+	"video":    setOf("mp4", "mov", "avi", "mkv", "webm", "m4v", "3gp", "flv"),
+	"document": setOf("pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "md", "csv", "rtf"),
+	"archive":  setOf("zip", "rar", "7z", "tar", "gz", "bz2", "xz"),
+}
+
+func setOf(values ...string) map[string]bool {
+	out := make(map[string]bool, len(values))
+	for _, v := range values {
+		out[v] = true
+	}
+	return out
+}
+
+func fileKind(ext string) string {
+	ext = strings.TrimPrefix(strings.ToLower(ext), ".")
+	for kind, exts := range fileKindExts {
+		if exts[ext] {
+			return kind
+		}
+	}
+	return "other"
 }
 
 func (a *App) fileRoot(scope string) (string, string, bool) {
@@ -52,6 +79,10 @@ func (a *App) AdminListFiles(c *gin.Context) {
 		size = 30
 	}
 	query := strings.ToLower(strings.TrimSpace(c.Query("q")))
+	kind := strings.ToLower(strings.TrimSpace(c.Query("kind")))
+	if kind == "all" {
+		kind = ""
+	}
 	if err := os.MkdirAll(root, 0o755); err != nil {
 		util.ServerError(c, "创建目录失败")
 		return
@@ -70,6 +101,10 @@ func (a *App) AdminListFiles(c *gin.Context) {
 		if query != "" && !strings.Contains(strings.ToLower(rel), query) {
 			return nil
 		}
+		ext := strings.ToLower(filepath.Ext(d.Name()))
+		if kind != "" && fileKind(ext) != kind {
+			return nil
+		}
 		info, err := d.Info()
 		if err != nil {
 			return nil
@@ -82,7 +117,8 @@ func (a *App) AdminListFiles(c *gin.Context) {
 			Name:    d.Name(),
 			Path:    rel,
 			URL:     url,
-			Ext:     strings.ToLower(filepath.Ext(d.Name())),
+			Ext:     ext,
+			Kind:    fileKind(ext),
 			Size:    info.Size(),
 			ModTime: info.ModTime(),
 			Private: prefix == "",

@@ -93,6 +93,7 @@ func (a *App) Router() *gin.Engine {
 		{
 			open.GET("", a.OpenAPIInfo)
 			open.POST("/login", a.APIScope("login"), a.OpenLogin)
+			open.POST("/feedback", a.APIScope("feedback"), a.OpenSubmitFeedback)
 			open.GET("/users/:uid", a.APIScope("user:read"), a.OpenUserInfo)
 			openUser := open.Group("")
 			openUser.Use(a.AuthRequired())
@@ -172,6 +173,8 @@ func (a *App) Router() *gin.Engine {
 				admin.GET("/system-info", a.AdminSystemInfo)
 				admin.GET("/settings", a.AdminGetSettings)
 				admin.PUT("/settings", a.AdminUpdateSettings)
+				admin.POST("/settings/test-email", a.AdminTestEmail)
+				admin.POST("/settings/test-sms", a.AdminTestSMS)
 				admin.GET("/feedback", a.AdminListFeedback)
 				admin.PUT("/feedback/:id", a.AdminUpdateFeedback)
 				admin.DELETE("/feedback/:id", a.AdminDeleteFeedback)

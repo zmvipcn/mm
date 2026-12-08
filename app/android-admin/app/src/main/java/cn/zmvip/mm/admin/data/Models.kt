@@ -56,6 +56,9 @@ data class Feedback(
     val type: String = "other",
     val content: String = "",
     val contact: String = "",
+    @SerializedName("source_type") val sourceType: String = "app",
+    @SerializedName("source_name") val sourceName: String = "",
+    @SerializedName("source_domain") val sourceDomain: String = "",
     val status: String = "pending",
     val reply: String = "",
     @SerializedName("created_at") val createdAt: String? = null,
@@ -152,6 +155,7 @@ fun apiScopeLabel(scope: String): String = when (scope) {
     "login" -> "用户登录"
     "chat" -> "聊天"
     "wallet" -> "M豆钱包"
+    "feedback" -> "用户反馈"
     else -> scope
 }
 
@@ -162,7 +166,8 @@ data class FileEntry(
     val ext: String = "",
     val size: Long = 0,
     @SerializedName("mod_time") val modTime: String? = null,
-    val private: Boolean = false
+    val private: Boolean = false,
+    val kind: String = "other"
 )
 
 data class FilePage(

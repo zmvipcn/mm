@@ -36,7 +36,7 @@
           </el-select>
           <el-input
             v-model="q"
-            placeholder="搜索内容 / 用户"
+            placeholder="搜索内容 / 用户 / 来源"
             :prefix-icon="Search"
             clearable
             style="width: 200px"
@@ -65,6 +65,15 @@
             <div class="feedback-content">
               <p>{{ row.content }}</p>
               <span v-if="row.reply">回复：{{ row.reply }}</span>
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column label="来源" width="190">
+          <template #default="{ row }">
+            <div class="source-cell">
+              <b>{{ row.source_name || sourceLabel(row.source_type) }}</b>
+              <span v-if="row.source_domain">{{ row.source_domain }}</span>
+              <span v-else>{{ sourceLabel(row.source_type, true) }}</span>
             </div>
           </template>
         </el-table-column>
@@ -174,6 +183,12 @@ function typeTag(t: string) {
   if (t === 'bug') return 'danger'
   if (t === 'feature') return 'warning'
   return 'info'
+}
+
+function sourceLabel(t: string, fallback = false) {
+  if (t === 'api') return fallback ? '第三方服务端' : '第三方网站'
+  if (t === 'web') return fallback ? '本站 Web' : 'Web 端'
+  return fallback ? '客户端' : '客户端'
 }
 
 function statusLabel(s: string) {
@@ -342,6 +357,24 @@ onMounted(() => load(1))
 .user-cell span {
   font-size: 10.5px;
   color: #94a3b8;
+}
+
+.source-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.source-cell b {
+  font-size: 12px;
+  color: #334155;
+  word-break: break-all;
+}
+
+.source-cell span {
+  font-size: 10.5px;
+  color: #94a3b8;
+  word-break: break-all;
 }
 
 .feedback-content p {

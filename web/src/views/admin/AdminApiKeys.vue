@@ -269,7 +269,7 @@ const formVisible = ref(false)
 const editId = ref(0)
 const form = reactive({
   name: '',
-  scopes: ['user:read', 'login', 'chat', 'wallet'] as string[],
+  scopes: ['user:read', 'login', 'chat', 'wallet', 'feedback'] as string[],
   domains: '',
   remark: '',
   enabled: true,
@@ -283,7 +283,8 @@ const scopeOptions = [
   { value: 'user:read', label: '用户资料', desc: '按 UID 查询用户公开信息' },
   { value: 'login', label: '用户登录', desc: '校验账号密码并签发令牌' },
   { value: 'chat', label: '聊天', desc: '好友、会话与消息读写' },
-  { value: 'wallet', label: 'M豆钱包', desc: '余额、账单与转账' }
+  { value: 'wallet', label: 'M豆钱包', desc: '余额、账单与转账' },
+  { value: 'feedback', label: '用户反馈', desc: '接收来自第三方网站的用户反馈' }
 ]
 
 const endpoints = [
@@ -296,7 +297,8 @@ const endpoints = [
   { method: 'POST', path: '/open/conversations/:id/messages', scope: 'chat', desc: '发送消息' },
   { method: 'GET', path: '/open/wallet', scope: 'wallet', desc: '钱包余额与状态' },
   { method: 'GET', path: '/open/wallet/transactions', scope: 'wallet', desc: '钱包账单' },
-  { method: 'POST', path: '/open/wallet/transfer', scope: 'wallet', desc: 'M豆转账' }
+  { method: 'POST', path: '/open/wallet/transfer', scope: 'wallet', desc: 'M豆转账' },
+  { method: 'POST', path: '/open/feedback', scope: 'feedback', desc: '第三方网站提交用户反馈' }
 ]
 
 function splitScopes(value: string) {
@@ -326,7 +328,7 @@ async function load(target = page.value) {
 function openCreate() {
   editId.value = 0
   form.name = ''
-  form.scopes = ['user:read', 'login', 'chat', 'wallet']
+  form.scopes = ['user:read', 'login', 'chat', 'wallet', 'feedback']
   form.domains = ''
   form.remark = ''
   form.enabled = true

@@ -180,12 +180,13 @@ class AdminRepository(private val session: AdminSession) {
         io { AdminApi.delete<Unit>("/admin/feedback/$id") }
     }
 
-    suspend fun files(scope: String, page: Int, size: Int, q: String): FilePage = io {
+    suspend fun files(scope: String, page: Int, size: Int, q: String, kind: String = ""): FilePage = io {
         val params = buildMap {
             put("scope", scope)
             put("page", page.toString())
             put("size", size.toString())
             if (q.isNotBlank()) put("q", q)
+            if (kind.isNotBlank()) put("kind", kind)
         }
         AdminApi.get("/admin/files", params)
     }
@@ -269,6 +270,14 @@ class AdminRepository(private val session: AdminSession) {
     suspend fun settings(): SiteSettings = io { AdminApi.get("/admin/settings") }
 
     suspend fun systemInfo(): SystemInfo = io { AdminApi.get("/admin/system-info") }
+
+    suspend fun testEmail(to: String) {
+        io { AdminApi.post<Unit>("/admin/settings/test-email", mapOf("to" to to)) }
+    }
+
+    suspend fun testSms(phone: String) {
+        io { AdminApi.post<Unit>("/admin/settings/test-sms", mapOf("phone" to phone)) }
+    }
 
     suspend fun saveSettings(values: Map<String, String>): SiteSettings = io {
         AdminApi.put("/admin/settings", values)

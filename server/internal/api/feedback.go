@@ -10,23 +10,28 @@ import (
 )
 
 type Feedback struct {
-	ID        int64     `json:"id"`
-	UserUID   int       `json:"user_uid"`
-	Type      string    `json:"type"`
-	Content   string    `json:"content"`
-	Contact   string    `json:"contact"`
-	Status    string    `json:"status"`
-	Reply     string    `json:"reply"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
-	Nickname  string    `json:"nickname,omitempty"`
-	Username  string    `json:"username,omitempty"`
+	ID           int64     `json:"id"`
+	UserUID      int       `json:"user_uid"`
+	Type         string    `json:"type"`
+	Content      string    `json:"content"`
+	Contact      string    `json:"contact"`
+	SourceType   string    `json:"source_type"`
+	SourceName   string    `json:"source_name"`
+	SourceDomain string    `json:"source_domain"`
+	Status       string    `json:"status"`
+	Reply        string    `json:"reply"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
+	Nickname     string    `json:"nickname,omitempty"`
+	Username     string    `json:"username,omitempty"`
 }
 
 func scanFeedback(row interface{ Scan(...interface{}) error }) (Feedback, error) {
 	var f Feedback
 	var reply sqlNullString
-	err := row.Scan(&f.ID, &f.UserUID, &f.Type, &f.Content, &f.Contact, &f.Status, &reply, &f.CreatedAt, &f.UpdatedAt, &f.Nickname, &f.Username)
+	err := row.Scan(&f.ID, &f.UserUID, &f.Type, &f.Content, &f.Contact,
+		&f.SourceType, &f.SourceName, &f.SourceDomain,
+		&f.Status, &reply, &f.CreatedAt, &f.UpdatedAt, &f.Nickname, &f.Username)
 	if err != nil {
 		return f, err
 	}
@@ -58,9 +63,42 @@ func (s *sqlNullString) Scan(value interface{}) error {
 }
 
 type feedbackReq struct {
-	Type    string `json:"type"`
-	Content string `json:"content"`
-	Contact string `json:"contact"`
+	Type         string `json:"type"`
+	Content      string `json:"content"`
+	Contact      string `json:"contact"`
+	SourceName   string `json:"source_name"`
+	SourceDomain string `json:"source_domain"`
+}
+
+func normalizeFeedbackReq(c *gin.Context, req *feedbackReq) bool {
+	req.Content = strings.TrimSpace(req.Content)
+	req.Contact = strings.TrimSpace(req.Contact)
+	if req.Type != "bug" && req.Type != "feature" && req.Type != "other" {
+		req.Type = "other"
+	}
+	if len([]rune(req.Content)) < 2 || len([]rune(req.Content)) > 2000 {
+		util.BadRequest(c, "反馈内容需为 2-2000 个字符")
+		return false
+	}
+	if len([]rune(req.Contact)) > 128 {
+		util.BadRequest(c, "联系方式过长")
+		return false
+	}
+	return true
+}
+
+func clientSource(c *gin.Context) (string, string) {
+	host := requestOriginHost(c)
+	if host != "" {
+		return "web", host
+	}
+	ua := strings.ToLower(c.GetHeader("User-Agent"))
+	switch {
+	case strings.Contains(ua, "okhttp"), strings.Contains(ua, "android"), strings.Contains(ua, "mm/"):
+		return "app", "MM Android"
+	default:
+		return "app", "MM 客户端"
+	}
 }
 
 func (a *App) SubmitFeedback(c *gin.Context) {
@@ -73,21 +111,59 @@ func (a *App) SubmitFeedback(c *gin.Context) {
 		util.BadRequest(c, "参数格式不正确")
 		return
 	}
-	req.Content = strings.TrimSpace(req.Content)
-	req.Contact = strings.TrimSpace(req.Contact)
-	if req.Type != "bug" && req.Type != "feature" && req.Type != "other" {
-		req.Type = "other"
-	}
-	if len([]rune(req.Content)) < 2 || len([]rune(req.Content)) > 2000 {
-		util.BadRequest(c, "反馈内容需为 2-2000 个字符")
+	if !normalizeFeedbackReq(c, &req) {
 		return
 	}
-	if len([]rune(req.Contact)) > 128 {
-		util.BadRequest(c, "联系方式过长")
+	sourceType, sourceName := clientSource(c)
+	sourceDomain := ""
+	if sourceType == "web" {
+		sourceDomain = sourceName
+		sourceName = a.settingValue("site_name")
+	}
+	if _, err := a.DB.Exec(`INSERT INTO feedback
+		(user_uid, type, content, contact, source_type, source_name, source_domain)
+		VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		currentUID(c), req.Type, req.Content, req.Contact, sourceType, sourceName, sourceDomain); err != nil {
+		util.ServerError(c, "提交反馈失败")
 		return
 	}
-	if _, err := a.DB.Exec("INSERT INTO feedback (user_uid, type, content, contact) VALUES (?, ?, ?, ?)",
-		currentUID(c), req.Type, req.Content, req.Contact); err != nil {
+	util.OK(c, gin.H{"status": "pending"})
+}
+
+func (a *App) OpenSubmitFeedback(c *gin.Context) {
+	if !a.settingEnabled("feedback_enabled") {
+		util.Forbidden(c, "反馈功能暂未开放")
+		return
+	}
+	var req feedbackReq
+	if err := c.ShouldBindJSON(&req); err != nil {
+		util.BadRequest(c, "参数格式不正确")
+		return
+	}
+	if !normalizeFeedbackReq(c, &req) {
+		return
+	}
+	sourceDomain := requestOriginHost(c)
+	if sourceDomain == "" {
+		sourceDomain = normalizeAPIDomain(req.SourceDomain)
+	}
+	sourceName := strings.TrimSpace(req.SourceName)
+	if len([]rune(sourceName)) > 100 {
+		util.BadRequest(c, "来源名称过长")
+		return
+	}
+	if sourceName == "" {
+		if id, ok := c.Get("api_key_id"); ok {
+			_ = a.DB.QueryRow("SELECT name FROM api_keys WHERE id = ?", id).Scan(&sourceName)
+		}
+	}
+	if sourceName == "" {
+		sourceName = "第三方网站"
+	}
+	if _, err := a.DB.Exec(`INSERT INTO feedback
+		(user_uid, type, content, contact, source_type, source_name, source_domain)
+		VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		0, req.Type, req.Content, req.Contact, "api", sourceName, sourceDomain); err != nil {
 		util.ServerError(c, "提交反馈失败")
 		return
 	}
@@ -109,10 +185,15 @@ func (a *App) AdminListFeedback(c *gin.Context) {
 		where = append(where, "f.status = ?")
 		args = append(args, s)
 	}
+	if s := c.Query("source"); s != "" {
+		where = append(where, "f.source_type = ?")
+		args = append(args, s)
+	}
 	if q := strings.TrimSpace(c.Query("q")); q != "" {
-		where = append(where, "(f.content LIKE ? OR u.nickname LIKE ? OR u.username LIKE ?)")
+		where = append(where, `(f.content LIKE ? OR u.nickname LIKE ? OR u.username LIKE ?
+			OR f.source_name LIKE ? OR f.source_domain LIKE ?)`)
 		like := "%" + q + "%"
-		args = append(args, like, like, like)
+		args = append(args, like, like, like, like, like)
 	}
 	clause := strings.Join(where, " AND ")
 	var total int
@@ -121,7 +202,9 @@ func (a *App) AdminListFeedback(c *gin.Context) {
 		return
 	}
 	listArgs := append(append([]interface{}{}, args...), size, (page-1)*size)
-	rows, err := a.DB.Query(`SELECT f.id, f.user_uid, f.type, f.content, f.contact, f.status, f.reply, f.created_at, f.updated_at,
+	rows, err := a.DB.Query(`SELECT f.id, f.user_uid, f.type, f.content, f.contact,
+		f.source_type, f.source_name, f.source_domain,
+		f.status, f.reply, f.created_at, f.updated_at,
 		COALESCE(u.nickname,''), COALESCE(u.username,'')
 		FROM feedback f LEFT JOIN users u ON u.uid = f.user_uid
 		WHERE `+clause+` ORDER BY f.id DESC LIMIT ? OFFSET ?`, listArgs...)

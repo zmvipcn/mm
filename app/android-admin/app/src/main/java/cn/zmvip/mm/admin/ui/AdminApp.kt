@@ -8,11 +8,15 @@ import android.net.Uri
 import android.os.Build
 import android.provider.OpenableColumns
 import android.provider.Settings
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.rememberTransformableState
+import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,6 +34,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -97,13 +102,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.FileProvider
 import cn.zmvip.mm.admin.BuildConfig
 import cn.zmvip.mm.admin.MainViewModel
@@ -118,6 +129,7 @@ import cn.zmvip.mm.admin.data.FileEntry
 import cn.zmvip.mm.admin.data.UpdateDownloadPhase
 import cn.zmvip.mm.admin.data.UpdateDownloadState
 import cn.zmvip.mm.admin.data.apiScopeLabel
+import coil.compose.AsyncImage
 import cn.zmvip.mm.admin.data.formatTime
 import cn.zmvip.mm.admin.data.groupLabel
 import cn.zmvip.mm.admin.data.platformLabel
@@ -492,19 +504,7 @@ private fun Header(vm: MainViewModel, onOpenProfile: () -> Unit) {
                         .padding(end = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(32.dp)
-                            .background(Color.White.copy(alpha = 0.22f), CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            me.displayName.take(1),
-                            color = Color.White,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+                    AdminAvatar(me.displayName, me.avatar, me.uid, 32.dp, 14)
                     Spacer(Modifier.width(7.dp))
                     Column {
                         Text(
@@ -875,19 +875,7 @@ private fun UserCard(
     Surface(shape = RoundedCornerShape(18.dp), color = Color.White) {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .background(avatarColor(item.uid), CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        item.displayName.take(1),
-                        color = Color.White,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+                AdminAvatar(item.displayName, item.avatar, item.uid, 44.dp, 18)
                 Column(modifier = Modifier
                     .weight(1f)
                     .padding(horizontal = 12.dp)) {
@@ -1573,6 +1561,25 @@ private fun FeedbackCard(
                     Text(item.contact, fontSize = 10.sp, color = Color(0xFF8B5CF6))
                 }
             }
+            val source = buildString {
+                append("来源：")
+                append(item.sourceName.ifBlank { when (item.sourceType) { "api" -> "第三方网站"; "web" -> "Web 端"; else -> "客户端" } })
+                if (item.sourceDomain.isNotBlank()) append(" · ").append(item.sourceDomain)
+            }
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = Color(0xFFF8FAFC),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp)
+            ) {
+                Text(
+                    source,
+                    fontSize = 10.sp,
+                    color = Color(0xFF64748B),
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+            }
             if (item.reply.isNotBlank()) {
                 Surface(
                     shape = RoundedCornerShape(10.dp),
@@ -2110,17 +2117,23 @@ private fun ApiKeysTab(vm: MainViewModel) {
             Button(
                 onClick = { showCreate = true },
                 shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.weight(1f)
+                contentPadding = PaddingValues(horizontal = 8.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(40.dp)
             ) {
-                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("新建密钥", fontSize = 12.sp)
+                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(15.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("新建密钥", fontSize = 11.5.sp, maxLines = 1, softWrap = false)
             }
             OutlinedButton(
                 onClick = { showDocs = true },
                 shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.weight(1f)
-            ) { Text("部署说明", fontSize = 12.sp) }
+                contentPadding = PaddingValues(horizontal = 8.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(40.dp)
+            ) { Text("部署说明", fontSize = 11.5.sp, maxLines = 1, softWrap = false) }
         }
         Text(
             "API 密钥用于第三方服务端接入，完整密钥仅创建/轮换时显示一次。",
@@ -2282,7 +2295,7 @@ private fun ApiKeyCard(
 private fun ApiKeyFormDialog(vm: MainViewModel, target: ApiKeyInfo?, onDismiss: () -> Unit) {
     var name by remember(target?.id) { mutableStateOf(target?.name ?: "") }
     var scopes by remember(target?.id) {
-        mutableStateOf(target?.scopeList ?: listOf("user:read", "login", "chat", "wallet"))
+        mutableStateOf(target?.scopeList ?: listOf("user:read", "login", "chat", "wallet", "feedback"))
     }
     var domains by remember(target?.id) {
         mutableStateOf(target?.domainList?.joinToString(", ") ?: "")
@@ -2295,7 +2308,8 @@ private fun ApiKeyFormDialog(vm: MainViewModel, target: ApiKeyInfo?, onDismiss: 
         "user:read" to "用户资料",
         "login" to "用户登录",
         "chat" to "聊天",
-        "wallet" to "M豆钱包"
+        "wallet" to "M豆钱包",
+        "feedback" to "用户反馈"
     )
     fun toggle(scope: String) {
         scopes = if (scopes.contains(scope)) scopes - scope else scopes + scope
@@ -2323,6 +2337,7 @@ private fun ApiKeyFormDialog(vm: MainViewModel, target: ApiKeyInfo?, onDismiss: 
                 ) {
                     FilterChip(options[2].second, scopes.contains(options[2].first)) { toggle(options[2].first) }
                     FilterChip(options[3].second, scopes.contains(options[3].first)) { toggle(options[3].first) }
+                    FilterChip(options[4].second, scopes.contains(options[4].first)) { toggle(options[4].first) }
                 }
                 OutlinedTextField(
                     value = domains,
@@ -2563,19 +2578,7 @@ private fun ProfileTab(vm: MainViewModel) {
         item {
             Surface(shape = RoundedCornerShape(20.dp), color = Color.White) {
                 Row(modifier = Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(64.dp)
-                            .background(Color(0xFF4F46E5), CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            me.displayName.take(1),
-                            color = Color.White,
-                            fontSize = 26.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+                    AdminAvatar(me.displayName, me.avatar, me.uid, 64.dp, 26)
                     Column(modifier = Modifier
                         .weight(1f)
                         .padding(start = 16.dp)) {
@@ -2689,6 +2692,7 @@ private fun FilesScreen(vm: MainViewModel) {
     val context = LocalContext.current
     var query by remember { mutableStateOf(vm.fileQuery) }
     var deleteTarget by remember { mutableStateOf<FileEntry?>(null) }
+    var viewer by remember { mutableStateOf<FileEntry?>(null) }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -2713,6 +2717,27 @@ private fun FilesScreen(vm: MainViewModel) {
             FilterChip("聊天上传文件", vm.fileScope == "uploads", { vm.selectFileScope("uploads") })
             FilterChip("安装包 / 下载", vm.fileScope == "downloads", { vm.selectFileScope("downloads") })
             FilterChip("管理端安装包", vm.fileScope == "private", { vm.selectFileScope("private") })
+        }
+        if (vm.fileScope == "uploads") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                listOf(
+                    "" to "全部",
+                    "image" to "图片",
+                    "audio" to "音乐",
+                    "video" to "视频",
+                    "document" to "文档",
+                    "archive" to "压缩包",
+                    "other" to "其它"
+                ).forEach { (key, label) ->
+                    FilterChip(label, vm.fileKind == key, { vm.selectFileKind(key) })
+                }
+            }
         }
         Row(
             modifier = Modifier
@@ -2792,7 +2817,7 @@ private fun FilesScreen(vm: MainViewModel) {
                             if (item.private) {
                                 vm.downloadFile(item)
                             } else {
-                                AdminApi.absolute(item.url)?.let { openUrl(context, it) }
+                                viewer = item
                             }
                         },
                         onCopy = {
@@ -2817,6 +2842,90 @@ private fun FilesScreen(vm: MainViewModel) {
             onDismiss = { deleteTarget = null }
         )
     }
+    viewer?.let { item ->
+        FileViewerDialog(item) { viewer = null }
+    }
+}
+
+@Composable
+private fun FileViewerDialog(item: FileEntry, onDismiss: () -> Unit) {
+    val url = AdminApi.absolute(item.url).orEmpty()
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF0F172A)) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                if (item.kind == "image") {
+                    var scale by remember { mutableStateOf(1f) }
+                    var offsetX by remember { mutableStateOf(0f) }
+                    var offsetY by remember { mutableStateOf(0f) }
+                    val transformState = rememberTransformableState { zoomChange, panChange, _ ->
+                        scale = (scale * zoomChange).coerceIn(1f, 5f)
+                        if (scale > 1f) {
+                            offsetX += panChange.x
+                            offsetY += panChange.y
+                        } else {
+                            offsetX = 0f
+                            offsetY = 0f
+                        }
+                    }
+                    AsyncImage(
+                        model = url,
+                        contentDescription = item.name,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(12.dp)
+                            .graphicsLayer(
+                                scaleX = scale,
+                                scaleY = scale,
+                                translationX = offsetX,
+                                translationY = offsetY
+                            )
+                            .transformable(transformState)
+                    )
+                } else {
+                    AndroidView(
+                        factory = { context ->
+                            WebView(context).apply {
+                                webViewClient = WebViewClient()
+                                settings.javaScriptEnabled = true
+                                settings.mediaPlaybackRequiresUserGesture = false
+                                settings.loadWithOverviewMode = true
+                                settings.useWideViewPort = true
+                                setBackgroundColor(android.graphics.Color.BLACK)
+                                if (item.kind == "audio" || item.kind == "video") {
+                                    val tag = if (item.kind == "video") "video" else "audio"
+                                    val html = """<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;background:#000;display:flex;align-items:center;justify-content:center;height:100vh">
+<$tag src="$url" controls autoplay playsinline style="max-width:100%;max-height:100%"></$tag></body></html>"""
+                                    loadDataWithBaseURL(null, html, "text/html", "utf-8", null)
+                                } else {
+                                    loadUrl(url)
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color.Black.copy(alpha = 0.45f))
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        item.name,
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = onDismiss) { Text("关闭", color = Color.White) }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -2834,10 +2943,21 @@ private fun FileCard(
                 Box(
                     modifier = Modifier
                         .size(42.dp)
-                        .background(Color(0xFFEEF2FF), RoundedCornerShape(11.dp)),
+                        .background(Color(0xFFEEF2FF), RoundedCornerShape(11.dp))
+                        .clip(RoundedCornerShape(11.dp)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(ext, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFF6366F1), maxLines = 1)
+                    val thumb = if (item.kind == "image" && !item.private) AdminApi.absolute(item.url) else null
+                    if (!thumb.isNullOrBlank()) {
+                        AsyncImage(
+                            model = thumb,
+                            contentDescription = item.name,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Text(ext, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFF6366F1), maxLines = 1)
+                    }
                 }
                 Column(modifier = Modifier
                     .weight(1f)
@@ -3056,6 +3176,7 @@ private fun EmailSettingsScreen(vm: MainViewModel) {
     var secure by remember(s) { mutableStateOf(s?.smtpSecure ?: "ssl") }
     var from by remember(s) { mutableStateOf(s?.smtpFrom ?: "") }
     var fromName by remember(s) { mutableStateOf(s?.smtpFromName ?: "MM") }
+    var testTo by remember { mutableStateOf("") }
 
     if (vm.settingsLoading && s == null) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
@@ -3092,6 +3213,39 @@ private fun EmailSettingsScreen(vm: MainViewModel) {
                 )
                 SettingsField("发件邮箱", from, 128) { from = it }
                 SettingsField("发件人名称", fromName, 64) { fromName = it }
+            }
+        }
+        item {
+            SectionCard {
+                Text("测试发送", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF475569))
+                Text(
+                    "先保存配置，再向下方邮箱发送一封测试邮件以验证 SMTP 是否可用。",
+                    fontSize = 10.5.sp,
+                    color = Color(0xFF94A3B8),
+                    modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
+                )
+                OutlinedTextField(
+                    value = testTo,
+                    onValueChange = { testTo = it },
+                    label = { Text("收件邮箱") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedButton(
+                    onClick = {
+                        if (testTo.isBlank()) {
+                            Toast.makeText(context, "请填写收件邮箱", Toast.LENGTH_SHORT).show()
+                            return@OutlinedButton
+                        }
+                        vm.testEmail(testTo.trim()) { ok, err ->
+                            Toast.makeText(context, ok ?: (err ?: "发送失败"), Toast.LENGTH_LONG).show()
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                    shape = RoundedCornerShape(12.dp)
+                ) { Text("发送测试邮件", fontSize = 12.sp) }
             }
         }
         item {
@@ -3145,6 +3299,7 @@ private fun SmsSettingsScreen(vm: MainViewModel) {
     var tencentAppId by remember(s) { mutableStateOf(s?.tencentSdkAppId ?: "") }
     var tencentSign by remember(s) { mutableStateOf(s?.tencentSignName ?: "") }
     var tencentTemplate by remember(s) { mutableStateOf(s?.tencentTemplateId ?: "") }
+    var testPhone by remember { mutableStateOf("") }
 
     if (vm.settingsLoading && s == null) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
@@ -3203,6 +3358,39 @@ private fun SmsSettingsScreen(vm: MainViewModel) {
                 SettingsField("SDK AppID", tencentAppId, 64) { tencentAppId = it }
                 SettingsField("短信签名", tencentSign, 64) { tencentSign = it }
                 SettingsField("模板 ID", tencentTemplate, 64) { tencentTemplate = it }
+            }
+        }
+        item {
+            SectionCard {
+                Text("测试发送", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF475569))
+                Text(
+                    "先保存配置，再向下方手机号发送一条包含验证码的测试短信。",
+                    fontSize = 10.5.sp,
+                    color = Color(0xFF94A3B8),
+                    modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
+                )
+                OutlinedTextField(
+                    value = testPhone,
+                    onValueChange = { testPhone = it.filter { ch -> ch.isDigit() || ch == '+' }.take(15) },
+                    label = { Text("手机号") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedButton(
+                    onClick = {
+                        if (testPhone.isBlank()) {
+                            Toast.makeText(context, "请填写手机号", Toast.LENGTH_SHORT).show()
+                            return@OutlinedButton
+                        }
+                        vm.testSms(testPhone.trim()) { ok, err ->
+                            Toast.makeText(context, ok ?: (err ?: "发送失败"), Toast.LENGTH_LONG).show()
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                    shape = RoundedCornerShape(12.dp)
+                ) { Text("发送测试短信", fontSize = 12.sp) }
             }
         }
         item {
@@ -3535,6 +3723,37 @@ private fun ConfirmDialog(
 }
 
 /* --------------------------------- helpers --------------------------------- */
+
+@Composable
+private fun AdminAvatar(name: String, avatar: String?, uid: Int, size: Dp, fontSize: Int = 16) {
+    Box(modifier = Modifier.size(size)) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(CircleShape)
+                .background(avatarColor(uid)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                name.trim().take(1).ifBlank { "?" }.uppercase(),
+                color = Color.White,
+                fontSize = fontSize.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        val url = AdminApi.absolute(avatar)
+        if (!url.isNullOrBlank()) {
+            AsyncImage(
+                model = url,
+                contentDescription = name,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(CircleShape)
+            )
+        }
+    }
+}
 
 private fun avatarColor(uid: Int): Color {
     val palette = listOf(

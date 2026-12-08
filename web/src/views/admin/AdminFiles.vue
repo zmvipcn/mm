@@ -2,10 +2,19 @@
   <section class="table-card">
     <div class="table-head">
       <div class="filters">
-        <el-select v-model="scope" style="width: 136px" @change="load(1)">
+        <el-select v-model="scope" style="width: 136px" @change="onScopeChange">
           <el-option label="聊天上传文件" value="uploads" />
           <el-option label="安装包 / 下载" value="downloads" />
           <el-option label="管理端安装包（仅管理员）" value="private" />
+        </el-select>
+        <el-select v-if="scope === 'uploads'" v-model="kind" style="width: 120px" @change="load(1)">
+          <el-option label="全部类型" value="" />
+          <el-option label="图片" value="image" />
+          <el-option label="音乐" value="audio" />
+          <el-option label="视频" value="video" />
+          <el-option label="文档" value="document" />
+          <el-option label="压缩包" value="archive" />
+          <el-option label="其它" value="other" />
         </el-select>
         <el-input
           v-model="q"
@@ -53,7 +62,8 @@
       <el-table-column label="文件" min-width="280">
         <template #default="{ row }">
           <div class="file-cell">
-            <span class="file-ext">{{ (row.ext || 'file').replace('.', '').toUpperCase() || 'FILE' }}</span>
+            <img v-if="row.kind === 'image' && !row.private" class="file-thumb" :src="row.url" alt="" />
+            <span v-else class="file-ext">{{ (row.ext || 'file').replace('.', '').toUpperCase() || 'FILE' }}</span>
             <div>
               <b class="ellipsis">{{ row.name }}</b>
               <span class="ellipsis">{{ row.path }}</span>
@@ -113,6 +123,7 @@ import type { FileEntry } from '../../api/types'
 import { formatFullTime } from '../../utils/format'
 
 const scope = ref('uploads')
+const kind = ref('')
 const q = ref('')
 const page = ref(1)
 const size = ref(30)
@@ -136,6 +147,7 @@ async function load(targetPage = page.value) {
   try {
     const params: Record<string, any> = { scope: scope.value, page: targetPage, size: size.value }
     if (q.value.trim()) params.q = q.value.trim()
+    if (scope.value === 'uploads' && kind.value) params.kind = kind.value
     const res = await adminApi.files(params)
     files.value = res.list
     total.value = res.total
@@ -148,6 +160,12 @@ async function load(targetPage = page.value) {
 
 function refresh() {
   q.value = ''
+  kind.value = ''
+  load(1)
+}
+
+function onScopeChange() {
+  kind.value = ''
   load(1)
 }
 
@@ -258,6 +276,15 @@ onMounted(() => load(1))
 .file-summary b {
   font-size: 15px;
   color: #1e293b;
+}
+
+.file-thumb {
+  width: 38px;
+  height: 38px;
+  border-radius: 9px;
+  object-fit: cover;
+  background: #eef2ff;
+  flex: none;
 }
 
 .file-cell {
