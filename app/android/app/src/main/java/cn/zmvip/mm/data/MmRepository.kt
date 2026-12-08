@@ -42,6 +42,24 @@ class MmRepository(private val store: SessionStore) {
         )["user"] ?: throw ApiException(-1, "资料保存失败")
     }
 
+    suspend fun contacts(): UserContacts = io { ApiClient.get("/users/me/contacts") }
+
+    suspend fun updateContacts(phone: String, email: String): UserContacts = io {
+        ApiClient.put(
+            "/users/me/contacts",
+            mapOf("phone" to phone, "email" to email)
+        )
+    }
+
+    suspend fun changePassword(oldPassword: String, newPassword: String) {
+        io {
+            ApiClient.put<Unit>(
+                "/auth/password",
+                mapOf("old_password" to oldPassword, "new_password" to newPassword)
+            )
+        }
+    }
+
     suspend fun conversations(): List<Conversation> = io {
         ApiClient.get<List<Conversation>>("/conversations")
     }

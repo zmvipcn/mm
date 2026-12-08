@@ -23,6 +23,7 @@ import cn.zmvip.mm.data.UpdateDownloadPhase
 import cn.zmvip.mm.data.UpdateDownloadState
 import cn.zmvip.mm.data.UpdateDownloader
 import cn.zmvip.mm.data.User
+import cn.zmvip.mm.data.UserContacts
 import cn.zmvip.mm.data.Wallet
 import cn.zmvip.mm.data.WalletTransaction
 import com.google.gson.JsonParser
@@ -86,6 +87,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var wsConnected by mutableStateOf(false)
         private set
     var avatarBusy by mutableStateOf(false)
+        private set
+    var contacts by mutableStateOf<UserContacts?>(null)
+        private set
+    var contactsBusy by mutableStateOf(false)
+        private set
+    var passwordBusy by mutableStateOf(false)
         private set
     var accounts by mutableStateOf<List<SavedAccount>>(emptyList())
         private set
@@ -823,6 +830,46 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 refreshAccounts()
             } catch (e: Exception) {
                 error = friendly(e)
+            }
+        }
+    }
+
+    fun refreshContacts() {
+        viewModelScope.launch {
+            try {
+                contacts = repo.contacts()
+            } catch (e: Exception) {
+                error = friendly(e)
+            }
+        }
+    }
+
+    fun updateContacts(phone: String, email: String, onResult: (String?) -> Unit) {
+        if (contactsBusy) return
+        viewModelScope.launch {
+            contactsBusy = true
+            try {
+                contacts = repo.updateContacts(phone.trim(), email.trim())
+                onResult(null)
+            } catch (e: Exception) {
+                onResult(friendly(e))
+            } finally {
+                contactsBusy = false
+            }
+        }
+    }
+
+    fun changeLoginPassword(oldPassword: String, newPassword: String, onResult: (String?) -> Unit) {
+        if (passwordBusy) return
+        viewModelScope.launch {
+            passwordBusy = true
+            try {
+                repo.changePassword(oldPassword, newPassword)
+                onResult(null)
+            } catch (e: Exception) {
+                onResult(friendly(e))
+            } finally {
+                passwordBusy = false
             }
         }
     }

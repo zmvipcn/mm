@@ -42,6 +42,14 @@ data class AuthResult(
 
 data class MeResult(val user: User = User(), val online: Boolean = false)
 
+data class UserContacts(
+    val phone: String = "",
+    val email: String = ""
+) {
+    val phoneBound: Boolean get() = phone.isNotBlank()
+    val emailBound: Boolean get() = email.isNotBlank()
+}
+
 data class Message(
     val id: Long = 0,
     @SerializedName("conversation_id") val conversationId: Long = 0,

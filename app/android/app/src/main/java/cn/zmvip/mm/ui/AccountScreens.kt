@@ -23,11 +23,20 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Email
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Phone
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ErrorOutline
@@ -271,6 +280,366 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
         )
     }
 }
+
+
+@Composable
+fun PersonalCenterScreen(vm: MainViewModel, onBack: () -> Unit) {
+    BackHandler(onBack = onBack)
+    val me = vm.user ?: return
+    val context = LocalContext.current
+    var showEditProfile by remember { mutableStateOf(false) }
+    var showLoginPassword by remember { mutableStateOf(false) }
+    var showTradePassword by remember { mutableStateOf(false) }
+    var contactMode by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(me.uid) {
+        if (vm.contacts == null) vm.refreshContacts()
+        if (vm.wallet == null) vm.refreshWallet()
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
+        ScreenTopBar("个人中心", onBack)
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surface
+            ) {
+                Column(modifier = Modifier.padding(20.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        ProfileAvatar(
+                            name = me.displayName,
+                            avatar = me.avatar,
+                            uid = me.uid,
+                            size = 78.dp
+                        )
+                        Spacer(Modifier.width(16.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                me.displayName,
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                "@${me.username} · UID ${me.uid}",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 12.sp
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                LabelChip(roleLabel(me.role))
+                                LabelChip(groupLabel(me.userGroup), MaterialTheme.colorScheme.secondary)
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    Text(
+                        text = me.bio?.takeIf { it.isNotBlank() } ?: "这个人很神秘，什么都没有写。",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 13.sp
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    Button(
+                        onClick = { showEditProfile = true },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(17.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("编辑资料")
+                    }
+                }
+            }
+
+            SectionLabel("账号与安全", "登录密码与联系方式")
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surface
+            ) {
+                Column {
+                    AccountRow(
+                        icon = Icons.Rounded.Lock,
+                        title = "修改登录密码",
+                        subtitle = "定期更换密码，保护账号安全"
+                    ) { showLoginPassword = true }
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 52.dp),
+                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                    )
+                    AccountRow(
+                        icon = Icons.Rounded.Lock,
+                        title = "交易密码",
+                        subtitle = if (vm.wallet?.tradePasswordSet == true) "已设置，用于转账等资金操作" else "未设置，建议立即设置"
+                    ) { showTradePassword = true }
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 52.dp),
+                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                    )
+                    AccountRow(
+                        icon = Icons.Rounded.Phone,
+                        title = "绑定手机号",
+                        subtitle = vm.contacts?.phone?.takeIf { it.isNotBlank() }?.let { maskPhone(it) } ?: "未绑定"
+                    ) { contactMode = "phone" }
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 52.dp),
+                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                    )
+                    AccountRow(
+                        icon = Icons.Rounded.Email,
+                        title = "绑定邮箱",
+                        subtitle = vm.contacts?.email?.takeIf { it.isNotBlank() } ?: "未绑定"
+                    ) { contactMode = "email" }
+                }
+            }
+
+            Text(
+                text = "MM · v${BuildConfig.VERSION_NAME}",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 11.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(20.dp))
+        }
+    }
+
+    if (showEditProfile) {
+        EditProfileDialog(vm) { showEditProfile = false }
+    }
+    if (showLoginPassword) {
+        ChangeLoginPasswordDialog(vm) { showLoginPassword = false }
+    }
+    if (showTradePassword) {
+        TradePasswordDialog(vm) { showTradePassword = false }
+    }
+    contactMode?.let { mode ->
+        ContactBindingDialog(vm, mode) { contactMode = null }
+    }
+}
+
+@Composable
+private fun AccountRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(21.dp))
+        Spacer(Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
+            Text(subtitle, fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Icon(
+            Icons.Rounded.ChevronRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp)
+        )
+    }
+}
+
+@Composable
+private fun ChangeLoginPasswordDialog(vm: MainViewModel, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    var oldPassword by remember { mutableStateOf("") }
+    var newPassword by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf("") }
+    var errorText by remember { mutableStateOf<String?>(null) }
+    var hide by remember { mutableStateOf(true) }
+
+    AlertDialog(
+        onDismissRequest = { if (!vm.passwordBusy) onDismiss() },
+        title = { Text("修改登录密码", fontWeight = FontWeight.SemiBold) },
+        text = {
+            Column {
+                Text(
+                    "新密码长度需为 6-64 位，请勿与交易密码相同。",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = oldPassword,
+                    onValueChange = { oldPassword = it.take(64) },
+                    label = { Text("原登录密码") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = newPassword,
+                    onValueChange = { newPassword = it.take(64) },
+                    label = { Text("新登录密码") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = confirm,
+                    onValueChange = { confirm = it.take(64) },
+                    label = { Text("确认新登录密码") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                errorText?.let {
+                    Spacer(Modifier.height(6.dp))
+                    Text(it, color = MaterialTheme.colorScheme.error, fontSize = 11.5.sp)
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = !vm.passwordBusy,
+                onClick = {
+                    when {
+                        oldPassword.isEmpty() -> errorText = "请输入原登录密码"
+                        newPassword.length < 6 -> errorText = "新密码至少 6 位"
+                        newPassword != confirm -> errorText = "两次输入的新密码不一致"
+                        newPassword == oldPassword -> errorText = "新密码不能与原密码相同"
+                        else -> {
+                            errorText = null
+                            vm.changeLoginPassword(oldPassword, newPassword) { err ->
+                                if (err == null) {
+                                    Toast.makeText(context, "登录密码已修改", Toast.LENGTH_SHORT).show()
+                                    onDismiss()
+                                } else {
+                                    errorText = err
+                                }
+                            }
+                        }
+                    }
+                },
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                if (vm.passwordBusy) {
+                    CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(6.dp))
+                }
+                Text("保存")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !vm.passwordBusy) { Text("取消") }
+        }
+    )
+}
+
+@Composable
+private fun ContactBindingDialog(vm: MainViewModel, mode: String, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val isPhone = mode == "phone"
+    val current = vm.contacts
+    var value by remember(mode) {
+        mutableStateOf(if (isPhone) current?.phone ?: "" else current?.email ?: "")
+    }
+    var errorText by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = { if (!vm.contactsBusy) onDismiss() },
+        title = { Text(if (isPhone) "绑定手机号" else "绑定邮箱", fontWeight = FontWeight.SemiBold) },
+        text = {
+            Column {
+                Text(
+                    if (isPhone) "绑定后可用于账号找回与安全验证。" else "绑定后可用于账号找回与接收通知。",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = value,
+                    onValueChange = { value = it.take(if (isPhone) 20 else 120) },
+                    label = { Text(if (isPhone) "手机号" else "邮箱") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = if (isPhone) KeyboardType.Phone else KeyboardType.Email
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "留空后保存即可解绑。",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                errorText?.let {
+                    Spacer(Modifier.height(6.dp))
+                    Text(it, color = MaterialTheme.colorScheme.error, fontSize = 11.5.sp)
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = !vm.contactsBusy,
+                onClick = {
+                    val trimmed = value.trim()
+                    if (isPhone && trimmed.isNotEmpty() && !trimmed.matches(Regex("^\\+?[0-9]{5,20}$"))) {
+                        errorText = "手机号格式不正确"
+                        return@Button
+                    }
+                    if (!isPhone && trimmed.isNotEmpty() && !trimmed.matches(Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"))) {
+                        errorText = "邮箱格式不正确"
+                        return@Button
+                    }
+                    errorText = null
+                    val phone = if (isPhone) trimmed else current?.phone ?: ""
+                    val email = if (isPhone) current?.email ?: "" else trimmed
+                    vm.updateContacts(phone, email) { err ->
+                        if (err == null) {
+                            Toast.makeText(
+                                context,
+                                if (trimmed.isEmpty()) "已解绑" else "绑定成功",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                            onDismiss()
+                        } else {
+                            errorText = err
+                        }
+                    }
+                },
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                if (vm.contactsBusy) {
+                    CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(6.dp))
+                }
+                Text("保存")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !vm.contactsBusy) { Text("取消") }
+        }
+    )
+}
+
+private fun maskPhone(phone: String): String =
+    if (phone.length >= 7) phone.take(3) + "****" + phone.takeLast(4) else phone
 
 @Composable
 fun AboutScreen(vm: MainViewModel, onBack: () -> Unit) {

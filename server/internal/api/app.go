@@ -116,6 +116,8 @@ func (a *App) Router() *gin.Engine {
 			auth.POST("/auth/logout", a.Logout)
 			auth.PUT("/auth/password", a.ChangePassword)
 			auth.PUT("/users/me", a.UpdateProfile)
+			auth.GET("/users/me/contacts", a.GetMyContacts)
+			auth.PUT("/users/me/contacts", a.UpdateMyContacts)
 			auth.GET("/users/search", a.SearchUsers)
 			auth.GET("/users/:uid", a.GetUser)
 			auth.GET("/presence", a.Presence)

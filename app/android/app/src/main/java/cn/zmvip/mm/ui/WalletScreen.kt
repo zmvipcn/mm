@@ -596,7 +596,7 @@ private fun TransferDialog(vm: MainViewModel, onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun TradePasswordDialog(
+fun TradePasswordDialog(
     vm: MainViewModel,
     onDismiss: () -> Unit
 ) {

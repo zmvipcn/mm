@@ -16,6 +16,8 @@ import (
 )
 
 var usernameRe = regexp.MustCompile(`^[a-zA-Z0-9_]{3,32}$`)
+var phoneRe = regexp.MustCompile(`^\+?[0-9]{5,20}$`)
+var emailRe = regexp.MustCompile(`^[^@\s]+@[^@\s]+\.[^@\s]+$`)
 
 type registerReq struct {
 	Username string `json:"username"`
@@ -263,4 +265,67 @@ func (a *App) UpdateProfile(c *gin.Context) {
 	}
 	u, _ := a.userByUID(currentUID(c))
 	util.OK(c, gin.H{"user": u})
+}
+
+type contactsReq struct {
+	Phone string `json:"phone"`
+	Email string `json:"email"`
+}
+
+func (a *App) GetMyContacts(c *gin.Context) {
+	var phone, email string
+	if err := a.DB.QueryRow("SELECT phone, email FROM users WHERE uid = ?", currentUID(c)).
+		Scan(&phone, &email); err != nil {
+		util.NotFound(c, "账号不存在")
+		return
+	}
+	util.OK(c, gin.H{"phone": phone, "email": email})
+}
+
+func (a *App) UpdateMyContacts(c *gin.Context) {
+	var req contactsReq
+	if err := c.ShouldBindJSON(&req); err != nil {
+		util.BadRequest(c, "参数格式不正确")
+		return
+	}
+	uid := currentUID(c)
+	phone := strings.TrimSpace(req.Phone)
+	email := strings.TrimSpace(req.Email)
+	if phone != "" && !phoneRe.MatchString(phone) {
+		util.BadRequest(c, "手机号格式不正确")
+		return
+	}
+	if len(email) > 120 || (email != "" && !emailRe.MatchString(email)) {
+		util.BadRequest(c, "邮箱格式不正确")
+		return
+	}
+	if phone != "" {
+		var other int
+		err := a.DB.QueryRow("SELECT uid FROM users WHERE phone = ? AND uid <> ? LIMIT 1", phone, uid).Scan(&other)
+		if err == nil {
+			util.BadRequest(c, "该手机号已被其他账号绑定")
+			return
+		}
+		if err != sql.ErrNoRows {
+			util.ServerError(c, "校验手机号失败")
+			return
+		}
+	}
+	if email != "" {
+		var other int
+		err := a.DB.QueryRow("SELECT uid FROM users WHERE email = ? AND uid <> ? LIMIT 1", email, uid).Scan(&other)
+		if err == nil {
+			util.BadRequest(c, "该邮箱已被其他账号绑定")
+			return
+		}
+		if err != sql.ErrNoRows {
+			util.ServerError(c, "校验邮箱失败")
+			return
+		}
+	}
+	if _, err := a.DB.Exec("UPDATE users SET phone = ?, email = ? WHERE uid = ?", phone, email, uid); err != nil {
+		util.ServerError(c, "保存联系方式失败")
+		return
+	}
+	util.OK(c, gin.H{"phone": phone, "email": email})
 }

@@ -31,10 +31,10 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Contacts
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Message
@@ -90,12 +90,16 @@ fun MainScreen(vm: MainViewModel) {
     var tab by rememberSaveable { mutableStateOf(0) }
     var showNewChat by rememberSaveable { mutableStateOf(false) }
     var showAddFriend by rememberSaveable { mutableStateOf(false) }
-    var showEditProfile by rememberSaveable { mutableStateOf(false) }
+    var showPersonalCenter by rememberSaveable { mutableStateOf(false) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showAbout by rememberSaveable { mutableStateOf(false) }
     var showWallet by rememberSaveable { mutableStateOf(false) }
     val unread = vm.conversations.sumOf { it.unreadCount }
 
+    if (showPersonalCenter) {
+        PersonalCenterScreen(vm, onBack = { showPersonalCenter = false })
+        return
+    }
     if (showSettings) {
         SettingsScreen(vm, onBack = { showSettings = false })
         return
@@ -210,7 +214,7 @@ fun MainScreen(vm: MainViewModel) {
                     vm.error?.let { ErrorBanner(it) { vm.clearError() } }
                     ProfileTab(
                         vm = vm,
-                        onEdit = { showEditProfile = true },
+                        onPersonalCenter = { showPersonalCenter = true },
                         onWallet = { showWallet = true },
                         onSettings = { showSettings = true },
                         onAbout = { showAbout = true }
@@ -237,9 +241,6 @@ fun MainScreen(vm: MainViewModel) {
         AddFriendDialog(vm) { showAddFriend = false }
     }
 
-    if (showEditProfile) {
-        EditProfileDialog(vm) { showEditProfile = false }
-    }
 }
 
 @Composable
@@ -553,7 +554,7 @@ private fun FriendRow(friend: ContactUser, onClick: () -> Unit) {
 @Composable
 private fun ProfileTab(
     vm: MainViewModel,
-    onEdit: () -> Unit,
+    onPersonalCenter: () -> Unit,
     onWallet: () -> Unit,
     onSettings: () -> Unit,
     onAbout: () -> Unit
@@ -569,7 +570,8 @@ private fun ProfileTab(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
+                .padding(16.dp)
+                .clickable(onClick = onPersonalCenter),
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surface
         ) {
@@ -608,15 +610,23 @@ private fun ProfileTab(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 13.sp
                 )
-                Spacer(Modifier.height(16.dp))
-                Button(
-                    onClick = onEdit,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
+                Spacer(Modifier.height(14.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(17.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("编辑资料")
+                    Text(
+                        "点击进入个人中心 · 账号与资料管理",
+                        color = MaterialTheme.colorScheme.primary,
+                        fontSize = 12.sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Icon(
+                        Icons.Rounded.ChevronRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
             }
         }
@@ -847,7 +857,7 @@ private fun AddFriendDialog(vm: MainViewModel, onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun EditProfileDialog(vm: MainViewModel, onDismiss: () -> Unit) {
+fun EditProfileDialog(vm: MainViewModel, onDismiss: () -> Unit) {
     val me = vm.user ?: return
     var nickname by remember(me.uid) { mutableStateOf(me.nickname ?: "") }
     var bio by remember(me.uid) { mutableStateOf(me.bio ?: "") }
