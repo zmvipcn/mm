@@ -9,6 +9,10 @@ data class AdminUser(
     val nickname: String? = null,
     val avatar: String? = null,
     val bio: String? = null,
+    @SerializedName("real_name") val realName: String? = null,
+    val phone: String? = null,
+    val email: String? = null,
+    val signature: String? = null,
     val role: String = "user",
     @SerializedName("user_group") val userGroup: String = "test",
     val status: Int = 1,
@@ -92,6 +96,10 @@ data class CreateUserBody(
 
 data class UpdateUserBody(
     val nickname: String? = null,
+    @SerializedName("real_name") val realName: String? = null,
+    val phone: String? = null,
+    val email: String? = null,
+    val signature: String? = null,
     val role: String? = null,
     @SerializedName("user_group") val userGroup: String? = null,
     val status: Int? = null

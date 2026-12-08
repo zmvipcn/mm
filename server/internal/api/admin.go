@@ -11,6 +11,24 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
+type adminUser struct {
+	model.User
+	RealName  string `json:"real_name"`
+	Phone     string `json:"phone"`
+	Email     string `json:"email"`
+	Signature string `json:"signature"`
+}
+
+func toAdminUser(u model.User) adminUser {
+	return adminUser{
+		User:      u,
+		RealName:  u.RealName,
+		Phone:     u.Phone,
+		Email:     u.Email,
+		Signature: u.Signature,
+	}
+}
+
 func roleRank(role string) int {
 	switch role {
 	case "super_admin":
@@ -36,10 +54,10 @@ func (a *App) AdminListUsers(c *gin.Context) {
 	where := []string{"1=1"}
 	args := []interface{}{}
 	if q := strings.TrimSpace(c.Query("q")); q != "" {
-		where = append(where, "(username LIKE ? OR nickname LIKE ? OR uid = ?)")
+		where = append(where, "(username LIKE ? OR nickname LIKE ? OR real_name LIKE ? OR phone LIKE ? OR email LIKE ? OR uid = ?)")
 		like := "%" + q + "%"
 		uid, _ := strconv.Atoi(q)
-		args = append(args, like, like, uid)
+		args = append(args, like, like, like, like, like, uid)
 	}
 	if role := c.Query("role"); role != "" {
 		where = append(where, "role = ?")
@@ -61,18 +79,18 @@ func (a *App) AdminListUsers(c *gin.Context) {
 		return
 	}
 	listArgs := append(append([]interface{}{}, args...), size, (page-1)*size)
-	rows, err := a.DB.Query(`SELECT id, uid, username, nickname, avatar, bio, role, user_group, status, created_at, last_seen_at
+	rows, err := a.DB.Query(`SELECT id, uid, username, nickname, avatar, bio, real_name, phone, email, signature, role, user_group, status, created_at, last_seen_at
 		FROM users WHERE `+clause+` ORDER BY uid ASC LIMIT ? OFFSET ?`, listArgs...)
 	if err != nil {
 		util.ServerError(c, "读取用户列表失败")
 		return
 	}
 	defer rows.Close()
-	users := make([]model.User, 0)
+	users := make([]adminUser, 0)
 	for rows.Next() {
 		u, err := scanUser(rows)
 		if err == nil {
-			users = append(users, u)
+			users = append(users, toAdminUser(u))
 		}
 	}
 	util.OK(c, gin.H{"list": users, "total": total, "page": page, "size": size})
@@ -156,11 +174,15 @@ func (a *App) AdminCreateUser(c *gin.Context) {
 		return
 	}
 	u, _ := a.userByUID(uid)
-	util.OK(c, u)
+	util.OK(c, toAdminUser(*u))
 }
 
 type adminUpdateUserReq struct {
 	Nickname  *string `json:"nickname"`
+	RealName  *string `json:"real_name"`
+	Phone     *string `json:"phone"`
+	Email     *string `json:"email"`
+	Signature *string `json:"signature"`
 	Role      *string `json:"role"`
 	UserGroup *string `json:"user_group"`
 	Status    *int    `json:"status"`
@@ -194,6 +216,42 @@ func (a *App) AdminUpdateUser(c *gin.Context) {
 		}
 		sets = append(sets, "nickname = ?")
 		args = append(args, n)
+	}
+	if req.RealName != nil {
+		v := strings.TrimSpace(*req.RealName)
+		if len([]rune(v)) > 50 {
+			util.BadRequest(c, "真实姓名最多 50 个字符")
+			return
+		}
+		sets = append(sets, "real_name = ?")
+		args = append(args, v)
+	}
+	if req.Phone != nil {
+		v := strings.TrimSpace(*req.Phone)
+		if len(v) > 20 {
+			util.BadRequest(c, "手机号最多 20 个字符")
+			return
+		}
+		sets = append(sets, "phone = ?")
+		args = append(args, v)
+	}
+	if req.Email != nil {
+		v := strings.TrimSpace(*req.Email)
+		if len(v) > 100 {
+			util.BadRequest(c, "邮箱最多 100 个字符")
+			return
+		}
+		sets = append(sets, "email = ?")
+		args = append(args, v)
+	}
+	if req.Signature != nil {
+		v := strings.TrimSpace(*req.Signature)
+		if len([]rune(v)) > 100 {
+			util.BadRequest(c, "个性签名最多 100 个字符")
+			return
+		}
+		sets = append(sets, "signature = ?")
+		args = append(args, v)
 	}
 	if req.Role != nil {
 		if *req.Role != "user" && *req.Role != "admin" && *req.Role != "super_admin" {
@@ -253,7 +311,7 @@ func (a *App) AdminUpdateUser(c *gin.Context) {
 		return
 	}
 	u, _ := a.userByUID(uid)
-	util.OK(c, u)
+	util.OK(c, toAdminUser(*u))
 }
 
 func (a *App) AdminDeleteUser(c *gin.Context) {

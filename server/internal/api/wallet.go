@@ -442,7 +442,7 @@ func (a *App) AdminGetWallet(c *gin.Context) {
 		util.ServerError(c, "读取钱包失败")
 		return
 	}
-	util.OK(c, gin.H{"wallet": w, "user": target})
+	util.OK(c, gin.H{"wallet": w, "user": toAdminUser(*target)})
 }
 
 type adjustWalletReq struct {

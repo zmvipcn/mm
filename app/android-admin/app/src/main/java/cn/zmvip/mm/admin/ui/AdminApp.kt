@@ -970,6 +970,10 @@ private fun CreateUserDialog(vm: MainViewModel, onDismiss: () -> Unit) {
 @Composable
 private fun EditUserDialog(vm: MainViewModel, target: AdminUser, onDismiss: () -> Unit) {
     var nickname by remember { mutableStateOf(target.nickname ?: "") }
+    var realName by remember { mutableStateOf(target.realName ?: "") }
+    var phone by remember { mutableStateOf(target.phone ?: "") }
+    var email by remember { mutableStateOf(target.email ?: "") }
+    var signature by remember { mutableStateOf(target.signature ?: "") }
     var role by remember { mutableStateOf(target.role) }
     var group by remember { mutableStateOf(target.userGroup) }
     val canAdjustRole = vm.user?.role == "super_admin" &&
@@ -985,6 +989,33 @@ private fun EditUserDialog(vm: MainViewModel, target: AdminUser, onDismiss: () -
                     onValueChange = { nickname = it },
                     label = { Text("昵称") },
                     singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = realName,
+                    onValueChange = { realName = it },
+                    label = { Text("真实姓名") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = phone,
+                    onValueChange = { phone = it },
+                    label = { Text("手机号") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = email,
+                    onValueChange = { email = it },
+                    label = { Text("邮箱") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = signature,
+                    onValueChange = { signature = it },
+                    label = { Text("个性签名") },
                     modifier = Modifier.fillMaxWidth()
                 )
                 if (canAdjustRole) {
@@ -1006,7 +1037,7 @@ private fun EditUserDialog(vm: MainViewModel, target: AdminUser, onDismiss: () -
             TextButton(
                 enabled = vm.actionUid == 0,
                 onClick = {
-                    vm.editUser(target, nickname, role, group)
+                    vm.editUser(target, nickname, realName, phone, email, signature, role, group)
                     onDismiss()
                 }
             ) { Text("保存") }

@@ -10,7 +10,7 @@ import (
 
 func scanUser(row interface{ Scan(...interface{}) error }) (model.User, error) {
 	var u model.User
-	err := row.Scan(&u.ID, &u.UID, &u.Username, &u.Nickname, &u.Avatar, &u.Bio, &u.Role, &u.UserGroup, &u.Status, &u.CreatedAt, &u.LastSeenAt)
+	err := row.Scan(&u.ID, &u.UID, &u.Username, &u.Nickname, &u.Avatar, &u.Bio, &u.RealName, &u.Phone, &u.Email, &u.Signature, &u.Role, &u.UserGroup, &u.Status, &u.CreatedAt, &u.LastSeenAt)
 	if err != nil {
 		return u, err
 	}
@@ -21,7 +21,7 @@ func scanUser(row interface{ Scan(...interface{}) error }) (model.User, error) {
 }
 
 func (a *App) userByUID(uid int) (*model.User, error) {
-	row := a.DB.QueryRow(`SELECT id, uid, username, nickname, avatar, bio, role, user_group, status, created_at, last_seen_at
+	row := a.DB.QueryRow(`SELECT id, uid, username, nickname, avatar, bio, real_name, phone, email, signature, role, user_group, status, created_at, last_seen_at
 		FROM users WHERE uid = ?`, uid)
 	u, err := scanUser(row)
 	if err != nil {
@@ -31,7 +31,7 @@ func (a *App) userByUID(uid int) (*model.User, error) {
 }
 
 func (a *App) userByUsername(username string) (*model.User, error) {
-	row := a.DB.QueryRow(`SELECT id, uid, username, nickname, avatar, bio, role, user_group, status, created_at, last_seen_at
+	row := a.DB.QueryRow(`SELECT id, uid, username, nickname, avatar, bio, real_name, phone, email, signature, role, user_group, status, created_at, last_seen_at
 		FROM users WHERE username = ?`, username)
 	u, err := scanUser(row)
 	if err != nil {

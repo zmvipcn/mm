@@ -5,6 +5,10 @@ export interface User {
   nickname: string
   avatar: string
   bio: string
+  real_name: string
+  phone: string
+  email: string
+  signature: string
   role: 'super_admin' | 'admin' | 'user'
   user_group: 'test' | 'trial' | 'formal'
   status: number

@@ -563,14 +563,31 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun editUser(target: AdminUser, nickname: String, role: String, group: String) {
+    fun editUser(
+        target: AdminUser,
+        nickname: String,
+        realName: String,
+        phone: String,
+        email: String,
+        signature: String,
+        role: String,
+        group: String
+    ) {
         if (actionUid != 0) return
         viewModelScope.launch {
             actionUid = target.uid
             try {
                 repo.updateUser(
                     target.uid,
-                    UpdateUserBody(nickname = nickname.trim(), role = role, userGroup = group)
+                    UpdateUserBody(
+                        nickname = nickname.trim(),
+                        realName = realName.trim(),
+                        phone = phone.trim(),
+                        email = email.trim(),
+                        signature = signature.trim(),
+                        role = role,
+                        userGroup = group
+                    )
                 )
                 notice = "用户资料已保存"
                 loadUsers(true)

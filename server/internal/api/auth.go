@@ -122,12 +122,12 @@ func (a *App) authenticate(account, password string) (*model.User, int, string) 
 	if account == "" || password == "" {
 		return nil, http.StatusBadRequest, "请输入账号和密码"
 	}
-	row := a.DB.QueryRow(`SELECT id, uid, username, nickname, avatar, bio, role, user_group, status, created_at, last_seen_at, password_hash
+	row := a.DB.QueryRow(`SELECT id, uid, username, nickname, avatar, bio, real_name, phone, email, signature, role, user_group, status, created_at, last_seen_at, password_hash
 		FROM users WHERE username = ?`, account)
 	u, err := scanUserLogin(row)
 	if err == sql.ErrNoRows {
 		if uid, e := strconv.Atoi(account); e == nil && uid >= 1000 {
-			row = a.DB.QueryRow(`SELECT id, uid, username, nickname, avatar, bio, role, user_group, status, created_at, last_seen_at, password_hash
+			row = a.DB.QueryRow(`SELECT id, uid, username, nickname, avatar, bio, real_name, phone, email, signature, role, user_group, status, created_at, last_seen_at, password_hash
 				FROM users WHERE uid = ?`, uid)
 			u, err = scanUserLogin(row)
 		}
@@ -153,7 +153,7 @@ type loginUser struct {
 
 func scanUserLogin(row interface{ Scan(...interface{}) error }) (*loginUser, error) {
 	var u loginUser
-	err := row.Scan(&u.ID, &u.UID, &u.Username, &u.Nickname, &u.Avatar, &u.Bio, &u.Role, &u.UserGroup, &u.Status, &u.CreatedAt, &u.LastSeenAt, &u.PasswordHash)
+	err := row.Scan(&u.ID, &u.UID, &u.Username, &u.Nickname, &u.Avatar, &u.Bio, &u.RealName, &u.Phone, &u.Email, &u.Signature, &u.Role, &u.UserGroup, &u.Status, &u.CreatedAt, &u.LastSeenAt, &u.PasswordHash)
 	if err != nil {
 		return nil, err
 	}

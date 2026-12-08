@@ -137,7 +137,7 @@
           <div class="filters">
             <el-input
               v-model="filters.q"
-              placeholder="搜索用户名 / 昵称 / ID"
+              placeholder="搜索用户名 / 昵称 / 手机 / 邮箱 / ID"
               :prefix-icon="Search"
               clearable
               style="width: 230px"
@@ -308,6 +308,14 @@
       </div>
       <label class="label">昵称</label>
       <el-input v-model="editForm.nickname" maxlength="32" />
+      <label class="label">真实姓名</label>
+      <el-input v-model="editForm.real_name" maxlength="50" placeholder="选填" />
+      <label class="label">手机号</label>
+      <el-input v-model="editForm.phone" maxlength="20" placeholder="选填" />
+      <label class="label">邮箱</label>
+      <el-input v-model="editForm.email" maxlength="100" placeholder="选填" />
+      <label class="label">个性签名</label>
+      <el-input v-model="editForm.signature" maxlength="100" placeholder="选填" />
       <template v-if="canChangeRole(editForm)">
         <label class="label">角色</label>
         <el-select v-model="editForm.role" style="width: 100%">
@@ -480,6 +488,10 @@ const editForm = reactive({
   username: '',
   nickname: '',
   avatar: '',
+  real_name: '',
+  phone: '',
+  email: '',
+  signature: '',
   role: 'user',
   user_group: 'test'
 })
@@ -580,6 +592,10 @@ function openEdit(row: UserType) {
   editForm.username = row.username
   editForm.nickname = row.nickname
   editForm.avatar = row.avatar
+  editForm.real_name = row.real_name || ''
+  editForm.phone = row.phone || ''
+  editForm.email = row.email || ''
+  editForm.signature = row.signature || ''
   editForm.role = row.role
   editForm.user_group = row.user_group
   editVisible.value = true
@@ -590,6 +606,10 @@ async function saveEdit() {
   try {
     const payload: Record<string, any> = {
       nickname: editForm.nickname,
+      real_name: editForm.real_name,
+      phone: editForm.phone,
+      email: editForm.email,
+      signature: editForm.signature,
       user_group: editForm.user_group
     }
     if (canChangeRole(editForm)) payload.role = editForm.role

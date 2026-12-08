@@ -13,6 +13,10 @@ type User struct {
 	Nickname    string       `json:"nickname"`
 	Avatar      string       `json:"avatar"`
 	Bio         string       `json:"bio"`
+	RealName    string       `json:"-"`
+	Phone       string       `json:"-"`
+	Email       string       `json:"-"`
+	Signature   string       `json:"-"`
 	Role        string       `json:"role"`
 	UserGroup   string       `json:"user_group"`
 	Status      int          `json:"status"`
