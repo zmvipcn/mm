@@ -275,6 +275,9 @@ func (a *App) AdminDeleteUser(c *gin.Context) {
 		util.Forbidden(c, "只能删除权限低于自己的用户")
 		return
 	}
+	if !a.checkTradePasswordOrFail(c, c.GetHeader("X-Trade-Password")) {
+		return
+	}
 	tx, err := a.DB.Begin()
 	if err != nil {
 		util.ServerError(c, "删除用户失败")
@@ -356,7 +359,8 @@ func (a *App) AdminDeleteUser(c *gin.Context) {
 }
 
 type resetPasswordReq struct {
-	Password string `json:"password"`
+	Password      string `json:"password"`
+	TradePassword string `json:"trade_password"`
 }
 
 func (a *App) AdminResetPassword(c *gin.Context) {
@@ -373,6 +377,9 @@ func (a *App) AdminResetPassword(c *gin.Context) {
 	var req resetPasswordReq
 	if err := c.ShouldBindJSON(&req); err != nil || len(req.Password) < 6 || len(req.Password) > 64 {
 		util.BadRequest(c, "密码长度需为 6-64 位")
+		return
+	}
+	if !a.checkTradePasswordOrFail(c, req.TradePassword) {
 		return
 	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)

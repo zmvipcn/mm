@@ -141,6 +141,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var walletError by mutableStateOf<String?>(null)
         private set
+    var selfWallet by mutableStateOf<AdminWallet?>(null)
+        private set
+    var tradePasswordBusy by mutableStateOf(false)
+        private set
+    var tradePasswordError by mutableStateOf<String?>(null)
+        private set
     var actionFeedbackId by mutableStateOf(0L)
         private set
     var actionAppId by mutableStateOf(0L)
@@ -265,6 +271,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         appStatusFilter = ""
         appQuery = ""
         settings = null
+        selfWallet = null
+        walletTarget = null
+        walletInfo = null
+        tradePasswordBusy = false
+        tradePasswordError = null
         resetUpdateState()
     }
 
@@ -322,6 +333,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         loadUsers(true)
         loadFeedback(true)
         loadApps()
+        runCatching { repo.walletInfo() }.onSuccess { selfWallet = it }
     }
 
     private suspend fun reloadStats() {
@@ -416,15 +428,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun resetUserPassword(target: AdminUser, password: String) {
+    fun resetUserPassword(
+        target: AdminUser,
+        password: String,
+        tradePassword: String,
+        onDone: (String?) -> Unit
+    ) {
         if (actionUid != 0) return
         viewModelScope.launch {
             actionUid = target.uid
             try {
-                repo.resetPassword(target.uid, password)
+                repo.resetPassword(target.uid, password, tradePassword)
                 notice = "密码已重置"
+                onDone(null)
             } catch (e: Exception) {
-                error = friendly(e)
+                val message = friendly(e)
+                error = message
+                onDone(message)
             } finally {
                 actionUid = 0
             }
@@ -453,14 +473,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         walletError = null
     }
 
-    fun adjustWallet(amount: Long, remark: String, onDone: (String?) -> Unit) {
+    fun adjustWallet(amount: Long, remark: String, tradePassword: String, onDone: (String?) -> Unit) {
         val target = walletTarget ?: return
         if (walletBusy) return
         viewModelScope.launch {
             walletBusy = true
             walletError = null
             try {
-                walletInfo = repo.adjustWallet(target.uid, amount, remark.trim())
+                walletInfo = repo.adjustWallet(target.uid, amount, remark.trim(), tradePassword)
                 notice = "M豆已调整"
                 onDone(null)
             } catch (e: Exception) {
@@ -473,21 +493,54 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun deleteUser(target: AdminUser) {
+    fun deleteUser(target: AdminUser, tradePassword: String, onDone: (String?) -> Unit) {
         if (actionUid != 0) return
         viewModelScope.launch {
             actionUid = target.uid
             try {
-                repo.deleteUser(target.uid)
+                repo.deleteUser(target.uid, tradePassword)
                 notice = "用户已删除"
+                onDone(null)
                 loadUsers(true)
                 reloadStats()
             } catch (e: Exception) {
-                error = friendly(e)
+                val message = friendly(e)
+                error = message
+                onDone(message)
             } finally {
                 actionUid = 0
             }
         }
+    }
+
+    fun saveTradePassword(newPassword: String, oldPassword: String, onDone: (String?) -> Unit) {
+        if (tradePasswordBusy) return
+        viewModelScope.launch {
+            tradePasswordBusy = true
+            tradePasswordError = null
+            try {
+                repo.setTradePassword(newPassword, oldPassword)
+                selfWallet = runCatching { repo.walletInfo() }.getOrNull() ?: selfWallet
+                notice = "交易密码已更新"
+                onDone(null)
+            } catch (e: Exception) {
+                val message = friendly(e)
+                tradePasswordError = message
+                onDone(message)
+            } finally {
+                tradePasswordBusy = false
+            }
+        }
+    }
+
+    fun refreshSelfWallet() {
+        viewModelScope.launch {
+            runCatching { repo.walletInfo() }.onSuccess { selfWallet = it }
+        }
+    }
+
+    fun clearTradePasswordError() {
+        tradePasswordError = null
     }
 
     fun toggleUser(target: AdminUser) {

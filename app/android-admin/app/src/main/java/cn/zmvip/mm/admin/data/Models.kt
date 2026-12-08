@@ -110,6 +110,10 @@ data class AdminWalletResult(
     val user: AdminUser? = null
 )
 
+data class TradePasswordResult(
+    @SerializedName("trade_password_set") val tradePasswordSet: Boolean = false
+)
+
 data class FileEntry(
     val name: String = "",
     val path: String = "",

@@ -217,6 +217,27 @@ func (a *App) VerifyTradePassword(c *gin.Context) {
 	util.OK(c, gin.H{"valid": true})
 }
 
+func (a *App) checkTradePasswordOrFail(c *gin.Context, password string) bool {
+	password = strings.TrimSpace(password)
+	if password == "" {
+		password = strings.TrimSpace(c.GetHeader("X-Trade-Password"))
+	}
+	if password == "" {
+		util.Fail(c, http.StatusBadRequest, "请输入交易密码")
+		return false
+	}
+	if !tradePasswordValid(password) {
+		util.Fail(c, http.StatusBadRequest, "交易密码需为 6 位数字")
+		return false
+	}
+	ok, msg := a.checkTradePassword(currentUID(c), password)
+	if !ok {
+		util.Fail(c, http.StatusBadRequest, msg)
+		return false
+	}
+	return true
+}
+
 func (a *App) checkTradePassword(uid int, password string) (bool, string) {
 	tx, err := a.DB.Begin()
 	if err != nil {
@@ -425,8 +446,9 @@ func (a *App) AdminGetWallet(c *gin.Context) {
 }
 
 type adjustWalletReq struct {
-	Amount int64  `json:"amount"`
-	Remark string `json:"remark"`
+	Amount        int64  `json:"amount"`
+	Remark        string `json:"remark"`
+	TradePassword string `json:"trade_password"`
 }
 
 func (a *App) AdminAdjustWallet(c *gin.Context) {
@@ -464,6 +486,9 @@ func (a *App) AdminAdjustWallet(c *gin.Context) {
 	}
 	if req.Remark == "" {
 		req.Remark = "管理员调整"
+	}
+	if !a.checkTradePasswordOrFail(c, req.TradePassword) {
+		return
 	}
 
 	tx, err := a.DB.Begin()

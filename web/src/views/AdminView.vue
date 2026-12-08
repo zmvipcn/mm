@@ -345,6 +345,15 @@
         <p class="wallet-hint">正数增加，负数扣除；调整后余额不能为负数。</p>
         <label class="label">备注</label>
         <el-input v-model="walletRemark" maxlength="60" placeholder="例如：活动奖励 / 违规扣除" />
+        <label class="label">交易密码</label>
+        <el-input
+          v-model="walletTradePassword"
+          type="password"
+          show-password
+          maxlength="6"
+          placeholder="请输入你的 6 位交易密码"
+        />
+        <p class="wallet-hint">敏感操作需验证交易密码，可在「我的 - M豆钱包」设置或修改。</p>
       </template>
       <template #footer>
         <el-button @click="walletVisible = false">取消</el-button>
@@ -357,6 +366,14 @@
     <el-dialog v-model="resetVisible" title="重置密码" width="420px">
       <p class="reset-tip">正在为 <b>{{ resetTarget?.nickname }}</b>（ID {{ resetTarget?.uid }}）设置新密码</p>
       <el-input v-model="resetPassword" type="password" show-password placeholder="至少 6 位" />
+      <label class="label">交易密码</label>
+      <el-input
+        v-model="resetTradePassword"
+        type="password"
+        show-password
+        maxlength="6"
+        placeholder="请输入你的 6 位交易密码"
+      />
       <template #footer>
         <el-button @click="resetVisible = false">取消</el-button>
         <el-button type="primary" :loading="saving" @click="doReset">确认重置</el-button>
@@ -467,12 +484,14 @@ const editForm = reactive({
 const resetVisible = ref(false)
 const resetTarget = ref<UserType | null>(null)
 const resetPassword = ref('')
+const resetTradePassword = ref('')
 
 const walletVisible = ref(false)
 const walletTarget = ref<UserType | null>(null)
 const walletBalance = ref<number>(0)
 const walletAdjust = ref(0)
 const walletRemark = ref('')
+const walletTradePassword = ref('')
 const walletLoading = ref(false)
 
 function roleTagType(role: string) {
@@ -594,6 +613,7 @@ async function toggleStatus(row: UserType, enabled: boolean) {
 function openReset(row: UserType) {
   resetTarget.value = row
   resetPassword.value = ''
+  resetTradePassword.value = ''
   resetVisible.value = true
 }
 
@@ -603,9 +623,17 @@ async function doReset() {
     ElMessage.warning('密码至少 6 位')
     return
   }
+  if (!/^\d{6}$/.test(resetTradePassword.value)) {
+    ElMessage.warning('请输入 6 位数字交易密码')
+    return
+  }
   saving.value = true
   try {
-    await adminApi.resetPassword(resetTarget.value.uid, resetPassword.value)
+    await adminApi.resetPassword(
+      resetTarget.value.uid,
+      resetPassword.value,
+      resetTradePassword.value
+    )
     ElMessage.success('密码已重置')
     resetVisible.value = false
   } finally {
@@ -619,6 +647,7 @@ async function openWallet(row: UserType) {
   walletLoading.value = true
   walletAdjust.value = 0
   walletRemark.value = ''
+  walletTradePassword.value = ''
   walletBalance.value = 0
   try {
     const res = await adminApi.wallet(row.uid)
@@ -636,12 +665,17 @@ async function doAdjustWallet() {
     ElMessage.warning('调整数量不能为 0')
     return
   }
+  if (!/^\d{6}$/.test(walletTradePassword.value)) {
+    ElMessage.warning('请输入 6 位数字交易密码')
+    return
+  }
   saving.value = true
   try {
     const res = await adminApi.adjustWallet(
       walletTarget.value.uid,
       walletAdjust.value,
-      walletRemark.value.trim()
+      walletRemark.value.trim(),
+      walletTradePassword.value
     )
     walletBalance.value = res.balance
     walletAdjust.value = 0
@@ -653,12 +687,26 @@ async function doAdjustWallet() {
 }
 
 async function removeUser(row: UserType) {
-  await ElMessageBox.confirm(
-    `确定删除用户 ${row.nickname}（ID ${row.uid}）？删除后该 ID 可被新用户复用。`,
-    '删除用户',
-    { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' }
-  )
-  await adminApi.remove(row.uid)
+  let tradePassword = ''
+  try {
+    const { value } = await ElMessageBox.prompt(
+      `确定删除用户 ${row.nickname}（ID ${row.uid}）？删除后该 ID 可被新用户复用。请输入交易密码确认。`,
+      '删除用户',
+      {
+        type: 'warning',
+        confirmButtonText: '删除',
+        cancelButtonText: '取消',
+        inputType: 'password',
+        inputPlaceholder: '6 位交易密码',
+        inputPattern: /^\d{6}$/,
+        inputErrorMessage: '请输入 6 位数字交易密码'
+      }
+    )
+    tradePassword = value
+  } catch {
+    return
+  }
+  await adminApi.remove(row.uid, tradePassword)
   ElMessage.success('用户已删除')
   loadAll()
 }

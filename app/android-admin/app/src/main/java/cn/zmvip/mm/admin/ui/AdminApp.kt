@@ -656,13 +656,7 @@ private fun UsersTab(vm: MainViewModel) {
         ResetPasswordDialog(vm, target) { resetTarget = null }
     }
     deleteTarget?.let { target ->
-        ConfirmDialog(
-            title = "删除用户",
-            message = "确定删除用户 ${target.displayName}（UID ${target.uid}）？删除后不可恢复。",
-            confirmLabel = "删除",
-            onConfirm = { vm.deleteUser(target); deleteTarget = null },
-            onDismiss = { deleteTarget = null }
-        )
+        DeleteUserDialog(vm, target) { deleteTarget = null }
     }
     vm.walletTarget?.let { target ->
         AdminWalletDialog(vm, target)
@@ -778,6 +772,7 @@ private fun AdminWalletDialog(vm: MainViewModel, target: AdminUser) {
     var mode by remember(target.uid) { mutableStateOf("add") }
     var amount by remember(target.uid) { mutableStateOf("") }
     var remark by remember(target.uid) { mutableStateOf("") }
+    var tradePassword by remember(target.uid) { mutableStateOf("") }
     var errorText by remember(target.uid) { mutableStateOf<String?>(null) }
 
     AlertDialog(
@@ -835,6 +830,22 @@ private fun AdminWalletDialog(vm: MainViewModel, target: AdminUser) {
                         .fillMaxWidth()
                         .padding(top = 8.dp)
                 )
+                OutlinedTextField(
+                    value = tradePassword,
+                    onValueChange = { input -> tradePassword = input.filter { it.isDigit() }.take(6) },
+                    label = { Text("交易密码") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp)
+                )
+                Text(
+                    "敏感操作需验证交易密码，可在「我的 - 交易密码」设置或修改。",
+                    fontSize = 10.5.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 6.dp)
+                )
                 val message = errorText ?: vm.walletError
                 if (message != null) {
                     Text(
@@ -855,8 +866,12 @@ private fun AdminWalletDialog(vm: MainViewModel, target: AdminUser) {
                         errorText = "请输入大于 0 的数量"
                         return@TextButton
                     }
+                    if (tradePassword.length != 6) {
+                        errorText = "请输入 6 位数字交易密码"
+                        return@TextButton
+                    }
                     val signed = if (mode == "add") value else -value
-                    vm.adjustWallet(signed, remark) { err ->
+                    vm.adjustWallet(signed, remark, tradePassword) { err ->
                         if (err == null) {
                             Toast.makeText(context, "M豆已调整", Toast.LENGTH_SHORT).show()
                             vm.closeWallet()
@@ -998,6 +1013,8 @@ private fun EditUserDialog(vm: MainViewModel, target: AdminUser, onDismiss: () -
 private fun ResetPasswordDialog(vm: MainViewModel, target: AdminUser, onDismiss: () -> Unit) {
     var password by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf("") }
+    var tradePassword by remember { mutableStateOf("") }
+    var errorText by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1022,6 +1039,24 @@ private fun ResetPasswordDialog(vm: MainViewModel, target: AdminUser, onDismiss:
                         .fillMaxWidth()
                         .padding(top = 8.dp)
                 )
+                OutlinedTextField(
+                    value = tradePassword,
+                    onValueChange = { input -> tradePassword = input.filter { it.isDigit() }.take(6) },
+                    label = { Text("交易密码") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp)
+                )
+                errorText?.let {
+                    Text(
+                        it,
+                        color = MaterialTheme.colorScheme.error,
+                        fontSize = 11.5.sp,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                }
             }
         },
         confirmButton = {
@@ -1032,10 +1067,159 @@ private fun ResetPasswordDialog(vm: MainViewModel, target: AdminUser, onDismiss:
                         Toast.makeText(context, "两次密码需一致且不少于 6 位", Toast.LENGTH_SHORT).show()
                         return@TextButton
                     }
-                    vm.resetUserPassword(target, password)
-                    onDismiss()
+                    if (tradePassword.length != 6) {
+                        errorText = "请输入 6 位数字交易密码"
+                        return@TextButton
+                    }
+                    vm.resetUserPassword(target, password, tradePassword) { err ->
+                        if (err == null) onDismiss() else errorText = err
+                    }
                 }
             ) { Text("重置") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
+    )
+}
+
+@Composable
+private fun DeleteUserDialog(vm: MainViewModel, target: AdminUser, onDismiss: () -> Unit) {
+    var tradePassword by remember { mutableStateOf("") }
+    var errorText by remember { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("删除用户") },
+        text = {
+            Column {
+                Text(
+                    "确定删除用户 ${target.displayName}（UID ${target.uid}）？删除后不可恢复。",
+                    fontSize = 12.5.sp
+                )
+                OutlinedTextField(
+                    value = tradePassword,
+                    onValueChange = { input -> tradePassword = input.filter { it.isDigit() }.take(6) },
+                    label = { Text("交易密码") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 10.dp)
+                )
+                Text(
+                    "请输入你的 6 位交易密码以确认此操作。",
+                    fontSize = 10.5.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 6.dp)
+                )
+                errorText?.let {
+                    Text(
+                        it,
+                        color = MaterialTheme.colorScheme.error,
+                        fontSize = 11.5.sp,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = vm.actionUid == 0,
+                onClick = {
+                    if (tradePassword.length != 6) {
+                        errorText = "请输入 6 位数字交易密码"
+                        return@TextButton
+                    }
+                    vm.deleteUser(target, tradePassword) { err ->
+                        if (err == null) onDismiss() else errorText = err
+                    }
+                }
+            ) { Text("删除", color = Color(0xFFB91C1C)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
+    )
+}
+
+@Composable
+private fun TradePasswordDialog(vm: MainViewModel, onDismiss: () -> Unit) {
+    val hasPassword = vm.selfWallet?.tradePasswordSet == true
+    var oldPassword by remember { mutableStateOf("") }
+    var newPassword by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf("") }
+    var errorText by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) { vm.clearTradePasswordError() }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (hasPassword) "修改交易密码" else "设置交易密码") },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Text(
+                    "交易密码为 6 位数字，用于删除用户、重置密码、调整 M豆等敏感操作。",
+                    fontSize = 11.5.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (hasPassword) {
+                    OutlinedTextField(
+                        value = oldPassword,
+                        onValueChange = { input -> oldPassword = input.filter { it.isDigit() }.take(6) },
+                        label = { Text("原交易密码") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 10.dp)
+                    )
+                }
+                OutlinedTextField(
+                    value = newPassword,
+                    onValueChange = { input -> newPassword = input.filter { it.isDigit() }.take(6) },
+                    label = { Text("新交易密码") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp)
+                )
+                OutlinedTextField(
+                    value = confirm,
+                    onValueChange = { input -> confirm = input.filter { it.isDigit() }.take(6) },
+                    label = { Text("确认新交易密码") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp)
+                )
+                val message = errorText ?: vm.tradePasswordError
+                if (message != null) {
+                    Text(
+                        message,
+                        color = MaterialTheme.colorScheme.error,
+                        fontSize = 11.5.sp,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !vm.tradePasswordBusy,
+                onClick = {
+                    if (newPassword.length != 6) {
+                        errorText = "交易密码需为 6 位数字"
+                        return@TextButton
+                    }
+                    if (newPassword != confirm) {
+                        errorText = "两次输入的交易密码不一致"
+                        return@TextButton
+                    }
+                    if (hasPassword && oldPassword.length != 6) {
+                        errorText = "请输入原交易密码"
+                        return@TextButton
+                    }
+                    vm.saveTradePassword(newPassword, if (hasPassword) oldPassword else "") { err ->
+                        if (err == null) onDismiss() else errorText = err
+                    }
+                }
+            ) { Text(if (vm.tradePasswordBusy) "处理中…" else "确定") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
     )
@@ -1668,6 +1852,8 @@ private fun PushAppDialog(vm: MainViewModel, target: AppRelease, onDismiss: () -
 private fun ProfileTab(vm: MainViewModel) {
     val context = LocalContext.current
     val me = vm.user ?: return
+    var showTradePassword by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { vm.refreshSelfWallet() }
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -1724,6 +1910,18 @@ private fun ProfileTab(vm: MainViewModel) {
         }
         item {
             SectionCard {
+                MenuRow(
+                    icon = Icons.Rounded.Lock,
+                    title = "交易密码",
+                    subtitle = if (vm.selfWallet?.tradePasswordSet == true) "已设置 · 敏感操作验证" else "未设置 · 敏感操作前请先设置",
+                    onClick = { showTradePassword = true }
+                )
+            }
+        }
+        item {
+            SectionCard {
+                ProfileLine("M豆余额", "${vm.selfWallet?.balance ?: 0} M豆")
+                ProfileLine("交易密码", if (vm.selfWallet?.tradePasswordSet == true) "已设置" else "未设置")
                 ProfileLine("管理权限", roleLabel(me.role))
                 ProfileLine("客户端版本", "管理端 v${BuildConfig.VERSION_NAME}")
                 ProfileLine("安装包下载", "文件管理 → 管理端安装包")
@@ -1759,6 +1957,9 @@ private fun ProfileTab(vm: MainViewModel) {
                 textAlign = TextAlign.Center
             )
         }
+    }
+    if (showTradePassword) {
+        TradePasswordDialog(vm) { showTradePassword = false }
     }
 }
 

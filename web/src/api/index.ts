@@ -125,9 +125,16 @@ export const adminApi = {
   create: (payload: Record<string, any>) => http.post<any, User>('/admin/users', payload),
   update: (uid: number, payload: Record<string, any>) =>
     http.put<any, User>(`/admin/users/${uid}`, payload),
-  remove: (uid: number) => http.delete(`/admin/users/${uid}`),
-  resetPassword: (uid: number, password: string) =>
-    http.post(`/admin/users/${uid}/reset-password`, { password }),
+  remove: (uid: number, tradePassword: string) =>
+    http.delete(`/admin/users/${uid}`, {
+      headers: { 'X-Trade-Password': tradePassword }
+    }),
+  resetPassword: (uid: number, password: string, tradePassword: string) =>
+    http.post(
+      `/admin/users/${uid}/reset-password`,
+      { password },
+      { headers: { 'X-Trade-Password': tradePassword } }
+    ),
   stats: () =>
     http.get<any, {
       users: number
@@ -186,6 +193,10 @@ export const adminApi = {
   deleteFeedback: (id: number) => http.delete(`/admin/feedback/${id}`),
   wallet: (uid: number) =>
     http.get<any, { wallet: Wallet; user: User }>(`/admin/wallets/${uid}`),
-  adjustWallet: (uid: number, amount: number, remark: string) =>
-    http.post<any, Wallet>(`/admin/wallets/${uid}/adjust`, { amount, remark })
+  adjustWallet: (uid: number, amount: number, remark: string, tradePassword: string) =>
+    http.post<any, Wallet>(
+      `/admin/wallets/${uid}/adjust`,
+      { amount, remark },
+      { headers: { 'X-Trade-Password': tradePassword } }
+    )
 }

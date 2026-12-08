@@ -57,20 +57,42 @@ class AdminRepository(private val session: AdminSession) {
         AdminApi.put("/admin/users/$uid", body)
     }
 
-    suspend fun resetPassword(uid: Int, password: String) {
-        io { AdminApi.post<Unit>("/admin/users/$uid/reset-password", mapOf("password" to password)) }
+    suspend fun resetPassword(uid: Int, password: String, tradePassword: String) {
+        io {
+            AdminApi.post<Unit>(
+                "/admin/users/$uid/reset-password",
+                mapOf("password" to password),
+                extraHeaders = tradeHeader(tradePassword)
+            )
+        }
     }
 
-    suspend fun deleteUser(uid: Int) {
-        io { AdminApi.delete<Unit>("/admin/users/$uid") }
+    suspend fun deleteUser(uid: Int, tradePassword: String) {
+        io { AdminApi.delete<Unit>("/admin/users/$uid", extraHeaders = tradeHeader(tradePassword)) }
     }
+
+    private fun tradeHeader(tradePassword: String): Map<String, String> =
+        mapOf("X-Trade-Password" to tradePassword)
 
     suspend fun wallet(uid: Int): AdminWalletResult = io {
         AdminApi.get("/admin/wallets/$uid")
     }
 
-    suspend fun adjustWallet(uid: Int, amount: Long, remark: String): AdminWallet = io {
-        AdminApi.post("/admin/wallets/$uid/adjust", mapOf("amount" to amount, "remark" to remark))
+    suspend fun adjustWallet(uid: Int, amount: Long, remark: String, tradePassword: String): AdminWallet = io {
+        AdminApi.post(
+            "/admin/wallets/$uid/adjust",
+            mapOf("amount" to amount, "remark" to remark),
+            extraHeaders = tradeHeader(tradePassword)
+        )
+    }
+
+    suspend fun walletInfo(): AdminWallet = io { AdminApi.get("/wallet") }
+
+    suspend fun setTradePassword(newPassword: String, oldPassword: String): TradePasswordResult = io {
+        AdminApi.put(
+            "/wallet/trade-password",
+            mapOf("new_password" to newPassword, "old_password" to oldPassword)
+        )
     }
 
     suspend fun feedback(page: Int, size: Int, status: String, q: String): PageResult<Feedback> = io {

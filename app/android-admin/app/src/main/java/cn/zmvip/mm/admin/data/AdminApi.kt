@@ -36,20 +36,27 @@ object AdminApi {
     inline fun <reified T> get(
         path: String,
         params: Map<String, String> = emptyMap(),
-        auth: Boolean = true
-    ): T = fromJson(execute("GET", path, null, params, auth))
+        auth: Boolean = true,
+        extraHeaders: Map<String, String> = emptyMap()
+    ): T = fromJson(execute("GET", path, null, params, auth, extraHeaders))
 
     inline fun <reified T> post(
         path: String,
         body: Any? = null,
-        auth: Boolean = true
-    ): T = fromJson(execute("POST", path, body, emptyMap(), auth))
+        auth: Boolean = true,
+        extraHeaders: Map<String, String> = emptyMap()
+    ): T = fromJson(execute("POST", path, body, emptyMap(), auth, extraHeaders))
 
-    inline fun <reified T> put(path: String, body: Any? = null): T =
-        fromJson(execute("PUT", path, body, emptyMap(), true))
+    inline fun <reified T> put(
+        path: String,
+        body: Any? = null,
+        extraHeaders: Map<String, String> = emptyMap()
+    ): T = fromJson(execute("PUT", path, body, emptyMap(), true, extraHeaders))
 
-    inline fun <reified T> delete(path: String): T =
-        fromJson(execute("DELETE", path, null, emptyMap(), true))
+    inline fun <reified T> delete(
+        path: String,
+        extraHeaders: Map<String, String> = emptyMap()
+    ): T = fromJson(execute("DELETE", path, null, emptyMap(), true, extraHeaders))
 
     fun absolute(url: String?): String? {
         if (url.isNullOrBlank()) return null
@@ -199,7 +206,8 @@ object AdminApi {
         path: String,
         body: Any?,
         params: Map<String, String>,
-        auth: Boolean
+        auth: Boolean,
+        extraHeaders: Map<String, String> = emptyMap()
     ): String {
         val urlBuilder = (BASE_URL + path).toHttpUrl().newBuilder()
         params.forEach { (key, value) -> urlBuilder.addQueryParameter(key, value) }
@@ -207,6 +215,7 @@ object AdminApi {
         if (auth && !token.isNullOrBlank()) {
             requestBuilder.header("Authorization", "Bearer ${token}")
         }
+        extraHeaders.forEach { (key, value) -> requestBuilder.header(key, value) }
         val requestBody = body?.let { gson.toJson(it).toRequestBody(jsonMedia) }
         when (method) {
             "GET" -> requestBuilder.get()
