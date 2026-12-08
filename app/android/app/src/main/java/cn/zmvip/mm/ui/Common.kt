@@ -2,6 +2,7 @@ package cn.zmvip.mm.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,6 +54,24 @@ private val avatarPalette = listOf(
 )
 
 fun avatarColor(uid: Int): Color = avatarPalette[Math.floorMod(uid, avatarPalette.size)]
+
+@Composable
+fun CompactIconButton(
+    onClick: () -> Unit,
+    size: Dp = 30.dp,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        content()
+    }
+}
 
 @Composable
 fun UserAvatar(

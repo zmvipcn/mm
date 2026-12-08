@@ -18,8 +18,8 @@ android {
         applicationId = "cn.zmvip.mm.admin"
         minSdk = 24
         targetSdk = 34
-        versionCode = 7
-        versionName = "1.0.6"
+        versionCode = 8
+        versionName = "1.0.7"
         vectorDrawables.useSupportLibrary = true
     }
 

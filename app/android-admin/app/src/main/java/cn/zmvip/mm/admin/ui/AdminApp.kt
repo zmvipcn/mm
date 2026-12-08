@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -85,6 +86,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -302,6 +304,7 @@ private fun MainView(vm: MainViewModel) {
     }
     Scaffold(
         containerColor = SoftBackground,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
             NavigationBar(containerColor = Color.White, tonalElevation = 0.dp) {
                 tabs.forEachIndexed { index, spec ->
@@ -343,6 +346,19 @@ private fun headerTitle(vm: MainViewModel): String = when {
 }
 
 @Composable
+private fun HeaderIconButton(onClick: () -> Unit, content: @Composable () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(30.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        content()
+    }
+}
+
+@Composable
 private fun Header(vm: MainViewModel) {
     val inMore = vm.tab == 5 && vm.morePage.isNotBlank()
     Box(modifier = Modifier.background(HeaderBrush)) {
@@ -350,30 +366,41 @@ private fun Header(vm: MainViewModel) {
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(start = if (inMore) 4.dp else 20.dp, end = 12.dp, top = 14.dp, bottom = 16.dp),
+                .padding(start = if (inMore) 4.dp else 16.dp, end = 4.dp, top = 2.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (inMore) {
-                IconButton(onClick = { vm.backMore() }) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回", tint = Color.White)
+                HeaderIconButton(onClick = { vm.backMore() }) {
+                    Icon(
+                        Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "返回",
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
             }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    headerTitle(vm),
-                    color = Color.White,
-                    fontSize = 23.sp,
-                    fontWeight = FontWeight.Bold
+            Text(
+                headerTitle(vm),
+                color = Color.White,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                subtitle(vm),
+                color = Color.White.copy(alpha = 0.78f),
+                fontSize = 10.5.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            HeaderIconButton(onClick = { vm.refresh() }) {
+                Icon(
+                    Icons.Rounded.Refresh,
+                    contentDescription = "刷新",
+                    tint = Color.White,
+                    modifier = Modifier.size(19.dp)
                 )
-                Text(
-                    subtitle(vm),
-                    color = Color.White.copy(alpha = 0.78f),
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(top = 3.dp)
-                )
-            }
-            IconButton(onClick = { vm.refresh() }) {
-                Icon(Icons.Rounded.Refresh, contentDescription = "刷新", tint = Color.White)
             }
         }
     }

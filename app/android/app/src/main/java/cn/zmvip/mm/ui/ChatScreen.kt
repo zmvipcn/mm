@@ -5,6 +5,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.rememberTransformableState
+import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,6 +31,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.InsertDriveFile
@@ -44,6 +47,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -51,6 +55,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
@@ -59,6 +65,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import cn.zmvip.mm.MainViewModel
 import cn.zmvip.mm.data.ApiClient
 import cn.zmvip.mm.data.Message
@@ -72,6 +80,7 @@ fun ChatScreen(vm: MainViewModel) {
     val listState = rememberLazyListState()
     val focusManager = LocalFocusManager.current
     var text by rememberSaveable(conversation.id) { mutableStateOf("") }
+    var previewImage by remember { mutableStateOf<String?>(null) }
 
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri != null) vm.sendImage(uri)
@@ -104,30 +113,32 @@ fun ChatScreen(vm: MainViewModel) {
             ) {
                 Row(
                     modifier = Modifier
+                        .fillMaxWidth()
                         .statusBarsPadding()
-                        .padding(start = 4.dp, end = 8.dp, top = 6.dp, bottom = 10.dp),
+                        .padding(start = 2.dp, end = 6.dp, top = 1.dp, bottom = 3.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(onClick = { vm.closeConversation() }) {
+                    CompactIconButton(onClick = { vm.closeConversation() }, size = 28.dp) {
                         Icon(
                             Icons.Rounded.ArrowBack,
                             contentDescription = "返回",
-                            tint = Color.White
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                     UserAvatar(
                         name = conversation.title,
                         avatar = conversation.avatarUrl,
                         uid = conversation.peer?.uid ?: conversation.id.toInt(),
-                        size = 38.dp,
+                        size = 24.dp,
                         online = conversation.online
                     )
-                    Spacer(Modifier.width(10.dp))
+                    Spacer(Modifier.width(8.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             conversation.title,
                             color = Color.White,
-                            fontSize = 16.sp,
+                            fontSize = 14.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -141,7 +152,8 @@ fun ChatScreen(vm: MainViewModel) {
                         Text(
                             subtitle,
                             color = Color.White.copy(alpha = 0.8f),
-                            fontSize = 11.5.sp
+                            fontSize = 9.5.sp,
+                            maxLines = 1
                         )
                     }
                 }
@@ -255,7 +267,8 @@ fun ChatScreen(vm: MainViewModel) {
                             MessageRow(
                                 message = msg,
                                 mine = msg.senderUid == me?.uid,
-                                showSender = conversation.isGroup && msg.senderUid != me?.uid
+                                showSender = conversation.isGroup && msg.senderUid != me?.uid,
+                                onImageClick = { previewImage = it }
                             )
                         }
                         if (vm.typingUsers.isNotEmpty()) {
@@ -273,10 +286,19 @@ fun ChatScreen(vm: MainViewModel) {
             }
         }
     }
+
+    previewImage?.let { url ->
+        FullScreenImageDialog(url = url, onDismiss = { previewImage = null })
+    }
 }
 
 @Composable
-private fun MessageRow(message: Message, mine: Boolean, showSender: Boolean) {
+private fun MessageRow(
+    message: Message,
+    mine: Boolean,
+    showSender: Boolean,
+    onImageClick: (String) -> Unit
+) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start,
@@ -332,6 +354,7 @@ private fun MessageRow(message: Message, mine: Boolean, showSender: Boolean) {
                                             bottomEnd = 16.dp
                                         )
                                     )
+                                    .clickable { onImageClick(url) }
                             )
                         } else {
                             Text(
@@ -389,6 +412,53 @@ private fun MessageRow(message: Message, mine: Boolean, showSender: Boolean) {
                 uid = message.senderUid,
                 size = 34.dp
             )
+        }
+    }
+}
+
+@Composable
+private fun FullScreenImageDialog(url: String, onDismiss: () -> Unit) {
+    var scale by remember { mutableFloatStateOf(1f) }
+    var offset by remember { mutableStateOf(Offset.Zero) }
+    val transformState = rememberTransformableState { zoomChange, panChange, _ ->
+        val next = (scale * zoomChange).coerceIn(1f, 5f)
+        scale = next
+        offset = if (next > 1f) offset + panChange else Offset.Zero
+    }
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+    ) {
+        Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+            AsyncImage(
+                model = url,
+                contentDescription = "查看图片",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer(
+                        scaleX = scale,
+                        scaleY = scale,
+                        translationX = offset.x,
+                        translationY = offset.y
+                    )
+                    .transformable(transformState)
+            )
+            CompactIconButton(
+                onClick = onDismiss,
+                size = 36.dp,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .statusBarsPadding()
+                    .padding(8.dp)
+            ) {
+                Icon(
+                    Icons.Rounded.Close,
+                    contentDescription = "关闭",
+                    tint = Color.White,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
         }
     }
 }

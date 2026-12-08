@@ -6,6 +6,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -110,6 +111,7 @@ fun MainScreen(vm: MainViewModel) {
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
             NavigationBar(
                 containerColor = MaterialTheme.colorScheme.surface
@@ -168,8 +170,8 @@ fun MainScreen(vm: MainViewModel) {
                             else -> "保持联系，随时畅聊"
                         },
                         actions = {
-                            IconButton(onClick = { vm.refreshConversations() }) {
-                                Icon(Icons.Rounded.Refresh, contentDescription = "刷新", tint = Color.White)
+                            CompactIconButton(onClick = { vm.refreshConversations() }) {
+                                Icon(Icons.Rounded.Refresh, contentDescription = "刷新", tint = Color.White, modifier = Modifier.size(19.dp))
                             }
                         }
                     )
@@ -186,8 +188,8 @@ fun MainScreen(vm: MainViewModel) {
                             "${vm.friends.size} 位好友 · ${vm.requests.size} 条新申请"
                         },
                         actions = {
-                            IconButton(onClick = { showAddFriend = true }) {
-                                Icon(Icons.Rounded.PersonAdd, contentDescription = "添加好友", tint = Color.White)
+                            CompactIconButton(onClick = { showAddFriend = true }) {
+                                Icon(Icons.Rounded.PersonAdd, contentDescription = "添加好友", tint = Color.White, modifier = Modifier.size(19.dp))
                             }
                         }
                     )
@@ -200,8 +202,8 @@ fun MainScreen(vm: MainViewModel) {
                         title = "我的",
                         subtitle = "账号与个性资料",
                         actions = {
-                            IconButton(onClick = { vm.refreshFriends() }) {
-                                Icon(Icons.Rounded.Refresh, contentDescription = "刷新", tint = Color.White)
+                            CompactIconButton(onClick = { vm.refreshFriends() }) {
+                                Icon(Icons.Rounded.Refresh, contentDescription = "刷新", tint = Color.White, modifier = Modifier.size(19.dp))
                             }
                         }
                     )
@@ -282,28 +284,29 @@ private fun GradientHeader(
             .fillMaxWidth()
             .background(BrandGradient)
     ) {
-        Column(
+        Row(
             modifier = Modifier
+                .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 18.dp)
+                .padding(start = 16.dp, end = 4.dp, top = 2.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = title,
-                        color = Color.White,
-                        fontSize = 23.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(Modifier.height(3.dp))
-                    Text(
-                        text = subtitle,
-                        color = Color.White.copy(alpha = 0.78f),
-                        fontSize = 12.sp
-                    )
-                }
-                actions()
-            }
+            Text(
+                text = title,
+                color = Color.White,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = subtitle,
+                color = Color.White.copy(alpha = 0.78f),
+                fontSize = 10.5.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            actions()
         }
     }
 }

@@ -204,7 +204,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
             }
 
             Text(
-                text = "MM · v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                text = "MM · v${BuildConfig.VERSION_NAME}",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 11.sp,
                 textAlign = TextAlign.Center,
@@ -316,7 +316,7 @@ fun AboutScreen(vm: MainViewModel, onBack: () -> Unit) {
                 onSubmit = { vm.submitFeedback(feedbackType, content, contact) }
             )
             Text(
-                text = "MM · v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                text = "MM · v${BuildConfig.VERSION_NAME}",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 11.sp,
                 textAlign = TextAlign.Center,
@@ -332,15 +332,20 @@ private fun ScreenTopBar(title: String, onBack: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surface)
+            .background(BrandGradient)
             .statusBarsPadding()
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .padding(horizontal = 4.dp, vertical = 1.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        IconButton(onClick = onBack) {
-            Icon(Icons.Rounded.ArrowBack, contentDescription = "返回")
+        CompactIconButton(onClick = onBack, size = 26.dp) {
+            Icon(
+                Icons.Rounded.ArrowBack,
+                contentDescription = "返回",
+                tint = Color.White,
+                modifier = Modifier.size(18.dp)
+            )
         }
-        Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Text(title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
     }
 }
 
