@@ -144,4 +144,32 @@ class MmRepository(private val store: SessionStore) {
             mapOf("type" to type, "content" to content, "contact" to contact)
         )
     }
+
+    suspend fun wallet(): Wallet = io { ApiClient.get("/wallet") }
+
+    suspend fun walletTransactions(page: Int, size: Int): WalletPage = io {
+        ApiClient.get(
+            "/wallet/transactions",
+            mapOf("page" to page.toString(), "size" to size.toString())
+        )
+    }
+
+    suspend fun setTradePassword(newPassword: String, oldPassword: String): Unit = io {
+        ApiClient.put<Unit>(
+            "/wallet/trade-password",
+            mapOf("new_password" to newPassword, "old_password" to oldPassword)
+        )
+    }
+
+    suspend fun transfer(toUid: Int, amount: Long, password: String, remark: String): TransferResult = io {
+        ApiClient.post(
+            "/wallet/transfer",
+            mapOf(
+                "to_uid" to toUid,
+                "amount" to amount,
+                "password" to password,
+                "remark" to remark
+            )
+        )
+    }
 }

@@ -336,6 +336,14 @@ func (a *App) AdminDeleteUser(c *gin.Context) {
 			}
 		}
 	}
+	if _, err := tx.Exec("DELETE FROM wallets WHERE uid = ?", uid); err != nil {
+		util.ServerError(c, "删除用户失败")
+		return
+	}
+	if _, err := tx.Exec("DELETE FROM wallet_transactions WHERE uid = ?", uid); err != nil {
+		util.ServerError(c, "删除用户失败")
+		return
+	}
 	if _, err := tx.Exec("DELETE FROM users WHERE uid = ?", uid); err != nil {
 		util.ServerError(c, "删除用户失败")
 		return

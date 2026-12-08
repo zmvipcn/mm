@@ -23,6 +23,8 @@ import cn.zmvip.mm.data.UpdateDownloadPhase
 import cn.zmvip.mm.data.UpdateDownloadState
 import cn.zmvip.mm.data.UpdateDownloader
 import cn.zmvip.mm.data.User
+import cn.zmvip.mm.data.Wallet
+import cn.zmvip.mm.data.WalletTransaction
 import com.google.gson.JsonParser
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -112,6 +114,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var updateDownload by mutableStateOf(UpdateDownloadState())
         private set
     var cacheSizeBytes by mutableStateOf(0L)
+        private set
+    var wallet by mutableStateOf<Wallet?>(null)
+        private set
+    var walletTransactions by mutableStateOf<List<WalletTransaction>>(emptyList())
+        private set
+    var walletTotal by mutableStateOf(0)
+        private set
+    var walletPage by mutableStateOf(1)
+        private set
+    var walletLoading by mutableStateOf(false)
+        private set
+    var walletMoreLoading by mutableStateOf(false)
+        private set
+    var walletBusy by mutableStateOf(false)
+        private set
+    var walletError by mutableStateOf<String?>(null)
         private set
 
     private var updateJob: Job? = null
@@ -456,6 +474,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         messagesCacheJob?.cancel()
         cacheSizeBytes = 0
         wsConnected = false
+        wallet = null
+        walletTransactions = emptyList()
+        walletTotal = 0
+        walletPage = 1
+        walletLoading = false
+        walletMoreLoading = false
+        walletError = null
     }
 
     private fun refreshAccounts() {
@@ -798,6 +823,85 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 refreshAccounts()
             } catch (e: Exception) {
                 error = friendly(e)
+            }
+        }
+    }
+
+    fun refreshWallet(showLoading: Boolean = false) {
+        viewModelScope.launch {
+            if (showLoading) walletLoading = true
+            try {
+                wallet = repo.wallet()
+                if (walletLoading || walletTransactions.isEmpty()) {
+                    val page = repo.walletTransactions(1, 20)
+                    walletTransactions = page.list
+                    walletTotal = page.total
+                    walletPage = page.page
+                }
+                walletError = null
+            } catch (e: Exception) {
+                walletError = friendly(e)
+            } finally {
+                walletLoading = false
+            }
+        }
+    }
+
+    fun loadMoreWalletTransactions() {
+        if (walletMoreLoading || walletTransactions.size >= walletTotal) return
+        viewModelScope.launch {
+            walletMoreLoading = true
+            try {
+                val page = repo.walletTransactions(walletPage + 1, 20)
+                walletTransactions = walletTransactions + page.list
+                walletTotal = page.total
+                walletPage = page.page
+            } catch (e: Exception) {
+                walletError = friendly(e)
+            } finally {
+                walletMoreLoading = false
+            }
+        }
+    }
+
+    fun clearWalletError() {
+        walletError = null
+    }
+
+    fun transfer(
+        toUid: Int,
+        amount: Long,
+        password: String,
+        remark: String,
+        onResult: (String?) -> Unit
+    ) {
+        if (walletBusy) return
+        viewModelScope.launch {
+            walletBusy = true
+            try {
+                repo.transfer(toUid, amount, password, remark.trim())
+                refreshWallet()
+                onResult(null)
+            } catch (e: Exception) {
+                onResult(friendly(e))
+            } finally {
+                walletBusy = false
+            }
+        }
+    }
+
+    fun saveTradePassword(newPassword: String, oldPassword: String, onResult: (String?) -> Unit) {
+        if (walletBusy) return
+        viewModelScope.launch {
+            walletBusy = true
+            try {
+                repo.setTradePassword(newPassword, oldPassword)
+                wallet = repo.wallet()
+                onResult(null)
+            } catch (e: Exception) {
+                onResult(friendly(e))
+            } finally {
+                walletBusy = false
             }
         }
     }

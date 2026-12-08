@@ -23,8 +23,12 @@ import {
   sendFriendRequest,
   sendMessage,
   setToken,
+  setTradePassword as apiSetTradePassword,
+  transfer as apiTransfer,
   updateProfile,
   upload,
+  wallet as apiWallet,
+  walletTransactions as apiWalletTransactions,
   WS_URL
 } from '../common/ApiClient';
 import {
@@ -46,6 +50,9 @@ import {
   TypingData,
   TypingPayload,
   User,
+  Wallet,
+  WalletPage,
+  WalletTransaction,
   WsEnvelope
 } from '../common/Models';
 
@@ -88,6 +95,25 @@ struct Index {
   @State typing: boolean = false;
   @State wsConnected: boolean = false;
   @State avatarBusy: boolean = false;
+  @State showWallet: boolean = false;
+  @State wallet: Wallet | null = null;
+  @State walletTx: WalletTransaction[] = [];
+  @State walletTotal: number = 0;
+  @State walletPage: number = 1;
+  @State walletLoading: boolean = false;
+  @State walletBusy: boolean = false;
+  @State walletError: string = '';
+  @State showTransfer: boolean = false;
+  @State transferQuery: string = '';
+  @State transferResults: ContactUser[] = [];
+  @State transferUser: ContactUser | null = null;
+  @State transferAmount: string = '100';
+  @State transferRemark: string = '';
+  @State transferPassword: string = '';
+  @State showTradePassword: boolean = false;
+  @State tradeOld: string = '';
+  @State tradeNew: string = '';
+  @State tradeConfirm: string = '';
 
   private socket: webSocket.WebSocket | null = null;
   private heartbeatId: number = -1;
@@ -556,6 +582,159 @@ struct Index {
     }
   }
 
+  private async openWallet(): Promise<void> {
+    this.showWallet = true;
+    this.walletError = '';
+    await this.reloadWallet();
+  }
+
+  private async reloadWallet(): Promise<void> {
+    this.walletLoading = true;
+    this.walletError = '';
+    try {
+      this.wallet = await apiWallet();
+      const page: WalletPage = await apiWalletTransactions(1, 20);
+      this.walletTx = page.list;
+      this.walletTotal = page.total;
+      this.walletPage = page.page;
+    } catch (e) {
+      this.walletError = (e as Error).message;
+    } finally {
+      this.walletLoading = false;
+    }
+  }
+
+  private async loadMoreWallet(): Promise<void> {
+    if (this.walletTx.length >= this.walletTotal) {
+      return;
+    }
+    this.walletLoading = true;
+    try {
+      const page: WalletPage = await apiWalletTransactions(this.walletPage + 1, 20);
+      this.walletTx = this.walletTx.concat(page.list);
+      this.walletTotal = page.total;
+      this.walletPage = page.page;
+    } catch (e) {
+      this.walletError = (e as Error).message;
+    } finally {
+      this.walletLoading = false;
+    }
+  }
+
+  private openTransfer(): void {
+    this.transferQuery = '';
+    this.transferResults = [];
+    this.transferUser = null;
+    this.transferAmount = '100';
+    this.transferRemark = '';
+    this.transferPassword = '';
+    this.walletError = '';
+    this.showTransfer = true;
+  }
+
+  private async searchTransferUsers(keyword: string): Promise<void> {
+    this.transferQuery = keyword;
+    if (keyword.trim().length === 0) {
+      this.transferResults = [];
+      return;
+    }
+    try {
+      const list = await searchUsers(keyword.trim());
+      this.transferResults = list.filter((user: ContactUser) => user.uid !== this.myUid());
+    } catch (e) {
+      this.walletError = (e as Error).message;
+    }
+  }
+
+  private async submitTransfer(): Promise<void> {
+    if (this.walletBusy) {
+      return;
+    }
+    if (this.transferUser === null) {
+      promptAction.showToast({ message: '请选择收款用户' });
+      return;
+    }
+    const amount = Number(this.transferAmount);
+    if (!(amount > 0)) {
+      promptAction.showToast({ message: '请输入转账数量' });
+      return;
+    }
+    if (!new RegExp('^[0-9]{6}$').test(this.transferPassword)) {
+      promptAction.showToast({ message: '交易密码需为 6 位数字' });
+      return;
+    }
+    if (this.wallet === null || !this.wallet.trade_password_set) {
+      promptAction.showToast({ message: '请先设置交易密码' });
+      return;
+    }
+    this.walletBusy = true;
+    try {
+      await apiTransfer(this.transferUser.uid, amount, this.transferPassword, this.transferRemark.trim());
+      this.showTransfer = false;
+      promptAction.showToast({ message: '转账成功' });
+      await this.reloadWallet();
+    } catch (e) {
+      this.walletError = (e as Error).message;
+      promptAction.showToast({ message: this.walletError });
+    } finally {
+      this.walletBusy = false;
+    }
+  }
+
+  private openTradePassword(): void {
+    this.tradeOld = '';
+    this.tradeNew = '';
+    this.tradeConfirm = '';
+    this.walletError = '';
+    this.showTradePassword = true;
+  }
+
+  private async submitTradePassword(): Promise<void> {
+    if (this.walletBusy) {
+      return;
+    }
+    if (!new RegExp('^[0-9]{6}$').test(this.tradeNew)) {
+      promptAction.showToast({ message: '交易密码需为 6 位数字' });
+      return;
+    }
+    if (this.tradeNew !== this.tradeConfirm) {
+      promptAction.showToast({ message: '两次输入的交易密码不一致' });
+      return;
+    }
+    const hasPassword = this.wallet !== null && this.wallet.trade_password_set;
+    if (hasPassword && !new RegExp('^[0-9]{6}$').test(this.tradeOld)) {
+      promptAction.showToast({ message: '请输入原交易密码' });
+      return;
+    }
+    this.walletBusy = true;
+    try {
+      await apiSetTradePassword(this.tradeNew, hasPassword ? this.tradeOld : '');
+      this.showTradePassword = false;
+      promptAction.showToast({ message: hasPassword ? '交易密码已修改' : '交易密码已设置' });
+      this.wallet = await apiWallet();
+    } catch (e) {
+      this.walletError = (e as Error).message;
+      promptAction.showToast({ message: this.walletError });
+    } finally {
+      this.walletBusy = false;
+    }
+  }
+
+  private walletTitle(item: WalletTransaction): string {
+    if (item.type === 'welcome') {
+      return '新用户赠送';
+    }
+    if (item.type === 'admin_adjust') {
+      return '管理员调整';
+    }
+    const name = item.counterparty_name !== undefined && item.counterparty_name.length > 0 ?
+      item.counterparty_name : '';
+    if (item.amount >= 0) {
+      return name.length > 0 ? `${name} 转入` : '转入';
+    }
+    return name.length > 0 ? `转给 ${name}` : '转出';
+  }
+
   private connectWs(): void {
     if (this.token.length === 0 || this.socket !== null) {
       return;
@@ -763,6 +942,8 @@ struct Index {
         this.LoginView()
       } else if (this.active !== null) {
         this.ChatView()
+      } else if (this.showWallet) {
+        this.WalletView()
       } else {
         this.MainView()
       }
@@ -771,6 +952,12 @@ struct Index {
       }
       if (this.showEdit) {
         this.EditOverlay()
+      }
+      if (this.showTransfer) {
+        this.TransferOverlay()
+      }
+      if (this.showTradePassword) {
+        this.TradePasswordOverlay()
       }
     }
     .width('100%')
@@ -1334,6 +1521,16 @@ struct Index {
 
         Column() {
           Row() {
+            Text('M豆钱包').fontSize(14).fontColor('#17171F').layoutWeight(1)
+            Text(this.wallet !== null ? `${this.wallet.balance} M豆` : '余额与转账')
+              .fontSize(11)
+              .fontColor('#B45309')
+          }
+          .width('100%')
+          .padding({ left: 16, right: 16, top: 16, bottom: 16 })
+          .onClick(() => this.openWallet())
+          Divider().color('#EDEDF4')
+          Row() {
             Text('刷新数据').fontSize(14).fontColor('#17171F').layoutWeight(1)
             Text('重新加载会话与好友').fontSize(11).fontColor('#9CA3AF')
           }
@@ -1873,4 +2070,448 @@ struct Index {
     .width('100%')
     .height('100%')
   }
+  @Builder
+  WalletView() {
+    Column() {
+      Row() {
+        Text('‹')
+          .fontSize(34)
+          .fontColor('#FFFFFF')
+          .width(38)
+          .height(42)
+          .textAlign(TextAlign.Center)
+          .onClick(() => {
+            this.showWallet = false;
+          })
+        Text('M豆钱包')
+          .fontSize(18)
+          .fontWeight(FontWeight.Bold)
+          .fontColor('#FFFFFF')
+          .layoutWeight(1)
+        Text(this.walletLoading ? '刷新中…' : '刷新')
+          .fontSize(12)
+          .fontColor('#FFFFFF')
+          .padding({ left: 10, right: 10, top: 8, bottom: 8 })
+          .onClick(() => this.reloadWallet())
+      }
+      .width('100%')
+      .padding({ left: 4, right: 12, top: 10, bottom: 12 })
+      .linearGradient({
+        angle: 135,
+        colors: [['#6366F1', 0.0], ['#A855F7', 1.0]]
+      })
+
+      if (this.walletError.length > 0) {
+        Text(this.walletError)
+          .fontSize(12)
+          .fontColor('#B91C1C')
+          .backgroundColor('#FEE2E2')
+          .borderRadius(10)
+          .padding(10)
+          .margin({ left: 16, right: 16, top: 10 })
+          .width('100%')
+      }
+
+      Scroll() {
+        Column() {
+          Column() {
+            Row() {
+              Text('我的 M豆')
+                .fontSize(13)
+                .fontColor('#D9FFFFFF')
+                .layoutWeight(1)
+              Text(this.wallet !== null && this.wallet.trade_password_set ? '交易密码已设置' : '未设置交易密码')
+                .fontSize(10)
+                .fontColor('#FFFFFF')
+                .backgroundColor('#33FFFFFF')
+                .borderRadius(9)
+                .padding({ left: 9, right: 9, top: 3, bottom: 3 })
+            }
+            .width('100%')
+            Text(`${this.wallet === null ? 0 : this.wallet.balance}`)
+              .fontSize(42)
+              .fontWeight(FontWeight.Bold)
+              .fontColor('#FFFFFF')
+              .margin({ top: 6 })
+            Text('M豆')
+              .fontSize(13)
+              .fontColor('#D9FFFFFF')
+            Row() {
+              Button('转账')
+                .height(36)
+                .fontSize(12)
+                .fontColor('#4F46E5')
+                .backgroundColor('#FFFFFF')
+                .borderRadius(11)
+                .onClick(() => this.openTransfer())
+              Button(this.wallet !== null && this.wallet.trade_password_set ? '修改交易密码' : '设置交易密码')
+                .height(36)
+                .fontSize(12)
+                .fontColor('#FFFFFF')
+                .backgroundColor('#33FFFFFF')
+                .borderRadius(11)
+                .margin({ left: 8 })
+                .onClick(() => this.openTradePassword())
+            }
+            .margin({ top: 16 })
+          }
+          .width('100%')
+          .alignItems(HorizontalAlign.Start)
+          .padding(22)
+          .borderRadius(24)
+          .margin({ left: 16, right: 16, top: 16 })
+          .linearGradient({
+            angle: 135,
+            colors: [['#4F46E5', 0.0], ['#7C3AED', 0.55], ['#C026D3', 1.0]]
+          })
+
+          Row() {
+            Text('账单明细')
+              .fontSize(15)
+              .fontWeight(FontWeight.Bold)
+              .fontColor('#17171F')
+              .layoutWeight(1)
+            Text(`${this.walletTotal} 条`)
+              .fontSize(11)
+              .fontColor('#9CA3AF')
+          }
+          .width('100%')
+          .padding({ left: 20, right: 20, top: 18, bottom: 8 })
+
+          if (this.walletTx.length === 0) {
+            Text(this.walletLoading ? '正在加载账单…' : '暂无账单记录')
+              .fontSize(12)
+              .fontColor('#9CA3AF')
+              .width('100%')
+              .textAlign(TextAlign.Center)
+              .padding({ top: 40, bottom: 40 })
+          } else {
+            ForEach(this.walletTx, (item: WalletTransaction) => {
+              Row() {
+                Text(item.amount >= 0 ? '↓' : '↑')
+                  .fontSize(18)
+                  .fontColor(item.amount >= 0 ? '#059669' : '#DC2626')
+                  .width(42)
+                  .height(42)
+                  .textAlign(TextAlign.Center)
+                  .backgroundColor(item.amount >= 0 ? '#ECFDF5' : '#FEF2F2')
+                  .borderRadius(14)
+                Column() {
+                  Text(this.walletTitle(item))
+                    .fontSize(13)
+                    .fontWeight(FontWeight.Medium)
+                    .fontColor('#17171F')
+                  Text(item.remark.length > 0 ? item.remark : (item.type === 'welcome' ?
+                    '新用户赠送' : (item.type === 'admin_adjust' ? '管理员调整' : 'M豆转账')))
+                    .fontSize(11)
+                    .fontColor('#6B7280')
+                    .maxLines(1)
+                    .textOverflow({ overflow: TextOverflow.Ellipsis })
+                  Text(`${formatMessageTime(item.created_at)} · 余额 ${item.balance_after}`)
+                    .fontSize(10)
+                    .fontColor('#9CA3AF')
+                }
+                .layoutWeight(1)
+                .alignItems(HorizontalAlign.Start)
+                .margin({ left: 10 })
+                Text(`${item.amount >= 0 ? '+' : '-'}${Math.abs(item.amount)}`)
+                  .fontSize(15)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor(item.amount >= 0 ? '#059669' : '#DC2626')
+              }
+              .width('100%')
+              .padding({ left: 16, right: 16, top: 10, bottom: 10 })
+              .backgroundColor('#FFFFFF')
+              .borderRadius(14)
+              .margin({ left: 16, right: 16, top: 6 })
+            }, (item: WalletTransaction) => item.id.toString())
+            if (this.walletTx.length < this.walletTotal) {
+              Text(this.walletLoading ? '加载中…' : '加载更多')
+                .fontSize(12)
+                .fontColor('#4F46E5')
+                .width('100%')
+                .textAlign(TextAlign.Center)
+                .padding({ top: 14, bottom: 14 })
+                .onClick(() => this.loadMoreWallet())
+            }
+          }
+          Text('MM · M豆为站内虚拟积分，不可兑换现金')
+            .fontSize(10)
+            .fontColor('#9CA3AF')
+            .width('100%')
+            .textAlign(TextAlign.Center)
+            .margin({ top: 22, bottom: 26 })
+        }
+        .width('100%')
+      }
+      .layoutWeight(1)
+      .width('100%')
+      .scrollBar(BarState.Off)
+    }
+    .width('100%')
+    .height('100%')
+  }
+
+  @Builder
+  TransferOverlay() {
+    Stack({ alignContent: Alignment.Center }) {
+      Column() {
+      }
+      .width('100%')
+      .height('100%')
+      .backgroundColor('#66000000')
+      .onClick(() => {
+        if (!this.walletBusy) {
+          this.showTransfer = false;
+        }
+      })
+      Column() {
+        Text('M豆转账')
+          .fontSize(18)
+          .fontWeight(FontWeight.Bold)
+          .fontColor('#17171F')
+          .width('100%')
+        if (this.transferUser === null) {
+          TextInput({ placeholder: '搜索用户名 / 昵称 / UID', text: this.transferQuery })
+            .height(46)
+            .fontSize(13)
+            .backgroundColor('#F7F7FB')
+            .borderRadius(12)
+            .padding({ left: 14, right: 14 })
+            .margin({ top: 14 })
+            .onChange((value: string) => this.searchTransferUsers(value))
+          if (this.transferResults.length === 0 && this.transferQuery.trim().length > 0) {
+            Text('未找到用户')
+              .fontSize(11)
+              .fontColor('#9CA3AF')
+              .margin({ top: 8 })
+          }
+          Scroll() {
+            Column() {
+              ForEach(this.transferResults, (user: ContactUser) => {
+                Row() {
+                  this.Avatar(displayName(user), user.avatar, user.uid, 38, false)
+                  Column() {
+                    Text(displayName(user))
+                      .fontSize(13)
+                      .fontWeight(FontWeight.Medium)
+                      .fontColor('#17171F')
+                    Text(`UID ${user.uid} · @${user.username}`)
+                      .fontSize(10)
+                      .fontColor('#9CA3AF')
+                  }
+                  .layoutWeight(1)
+                  .alignItems(HorizontalAlign.Start)
+                  .margin({ left: 10 })
+                  Text('选择')
+                    .fontSize(11)
+                    .fontColor('#4F46E5')
+                }
+                .width('100%')
+                .padding({ top: 8, bottom: 8 })
+                .onClick(() => {
+                  this.transferUser = user;
+                  this.transferResults = [];
+                })
+              }, (user: ContactUser) => `transfer-${user.uid}`)
+            }
+            .width('100%')
+          }
+          .height(220)
+          .margin({ top: 6 })
+          .scrollBar(BarState.Off)
+        } else {
+          Row() {
+            this.Avatar(displayName(this.transferUser), this.transferUser.avatar,
+              this.transferUser.uid, 42, false)
+            Column() {
+              Text(displayName(this.transferUser))
+                .fontSize(14)
+                .fontWeight(FontWeight.Medium)
+                .fontColor('#17171F')
+              Text(`UID ${this.transferUser.uid} · @${this.transferUser.username}`)
+                .fontSize(10)
+                .fontColor('#9CA3AF')
+            }
+            .layoutWeight(1)
+            .alignItems(HorizontalAlign.Start)
+            .margin({ left: 10 })
+            Text('更换')
+              .fontSize(11)
+              .fontColor('#4F46E5')
+              .onClick(() => {
+                this.transferUser = null;
+              })
+          }
+          .width('100%')
+          .margin({ top: 14 })
+          TextInput({ placeholder: '转账数量（M豆）', text: this.transferAmount })
+            .height(46)
+            .fontSize(13)
+            .type(InputType.Number)
+            .backgroundColor('#F7F7FB')
+            .borderRadius(12)
+            .padding({ left: 14, right: 14 })
+            .margin({ top: 10 })
+            .onChange((value: string) => {
+              this.transferAmount = value;
+            })
+          TextInput({ placeholder: '备注（选填）', text: this.transferRemark })
+            .height(46)
+            .fontSize(13)
+            .backgroundColor('#F7F7FB')
+            .borderRadius(12)
+            .padding({ left: 14, right: 14 })
+            .margin({ top: 10 })
+            .onChange((value: string) => {
+              this.transferRemark = value;
+            })
+          TextInput({ placeholder: '交易密码（6 位数字）', text: this.transferPassword })
+            .height(46)
+            .fontSize(13)
+            .type(InputType.Password)
+            .maxLength(6)
+            .backgroundColor('#F7F7FB')
+            .borderRadius(12)
+            .padding({ left: 14, right: 14 })
+            .margin({ top: 10 })
+            .onChange((value: string) => {
+              this.transferPassword = value;
+            })
+          if (this.wallet !== null && !this.wallet.trade_password_set) {
+            Text('还没有设置交易密码，请先设置。')
+              .fontSize(11)
+              .fontColor('#DC2626')
+              .margin({ top: 6 })
+          }
+        }
+        Row() {
+          Button('取消')
+            .layoutWeight(1)
+            .height(44)
+            .fontSize(13)
+            .fontColor('#6B7280')
+            .backgroundColor('#F0F0F7')
+            .borderRadius(12)
+            .onClick(() => {
+              this.showTransfer = false;
+            })
+          Button(this.walletBusy ? '处理中…' : '确认转账')
+            .layoutWeight(1)
+            .height(44)
+            .fontSize(13)
+            .fontColor('#FFFFFF')
+            .backgroundColor('#4F46E5')
+            .borderRadius(12)
+            .margin({ left: 10 })
+            .enabled(!this.walletBusy)
+            .onClick(() => this.submitTransfer())
+        }
+        .width('100%')
+        .margin({ top: 18 })
+      }
+      .width('90%')
+      .padding(22)
+      .backgroundColor('#FFFFFF')
+      .borderRadius(24)
+    }
+    .width('100%')
+    .height('100%')
+  }
+
+  @Builder
+  TradePasswordOverlay() {
+    Stack({ alignContent: Alignment.Center }) {
+      Column() {
+      }
+      .width('100%')
+      .height('100%')
+      .backgroundColor('#66000000')
+      .onClick(() => {
+        if (!this.walletBusy) {
+          this.showTradePassword = false;
+        }
+      })
+      Column() {
+        Text(this.wallet !== null && this.wallet.trade_password_set ? '修改交易密码' : '设置交易密码')
+          .fontSize(18)
+          .fontWeight(FontWeight.Bold)
+          .fontColor('#17171F')
+          .width('100%')
+        Text('交易密码为 6 位数字，用于转账等资金操作。')
+          .fontSize(11)
+          .fontColor('#6B7280')
+          .margin({ top: 8 })
+        if (this.wallet !== null && this.wallet.trade_password_set) {
+          TextInput({ placeholder: '原交易密码', text: this.tradeOld })
+            .height(46)
+            .fontSize(13)
+            .type(InputType.Password)
+            .maxLength(6)
+            .backgroundColor('#F7F7FB')
+            .borderRadius(12)
+            .padding({ left: 14, right: 14 })
+            .margin({ top: 12 })
+            .onChange((value: string) => {
+              this.tradeOld = value;
+            })
+        }
+        TextInput({ placeholder: '新交易密码', text: this.tradeNew })
+          .height(46)
+          .fontSize(13)
+          .type(InputType.Password)
+          .maxLength(6)
+          .backgroundColor('#F7F7FB')
+          .borderRadius(12)
+          .padding({ left: 14, right: 14 })
+          .margin({ top: 10 })
+          .onChange((value: string) => {
+            this.tradeNew = value;
+          })
+        TextInput({ placeholder: '确认新交易密码', text: this.tradeConfirm })
+          .height(46)
+          .fontSize(13)
+          .type(InputType.Password)
+          .maxLength(6)
+          .backgroundColor('#F7F7FB')
+          .borderRadius(12)
+          .padding({ left: 14, right: 14 })
+          .margin({ top: 10 })
+          .onChange((value: string) => {
+            this.tradeConfirm = value;
+          })
+        Row() {
+          Button('取消')
+            .layoutWeight(1)
+            .height(44)
+            .fontSize(13)
+            .fontColor('#6B7280')
+            .backgroundColor('#F0F0F7')
+            .borderRadius(12)
+            .onClick(() => {
+              this.showTradePassword = false;
+            })
+          Button(this.walletBusy ? '处理中…' : '确定')
+            .layoutWeight(1)
+            .height(44)
+            .fontSize(13)
+            .fontColor('#FFFFFF')
+            .backgroundColor('#4F46E5')
+            .borderRadius(12)
+            .margin({ left: 10 })
+            .enabled(!this.walletBusy)
+            .onClick(() => this.submitTradePassword())
+        }
+        .width('100%')
+        .margin({ top: 18 })
+      }
+      .width('90%')
+      .padding(22)
+      .backgroundColor('#FFFFFF')
+      .borderRadius(24)
+    }
+    .width('100%')
+    .height('100%')
+  }
+
 }

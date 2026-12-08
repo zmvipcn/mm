@@ -627,6 +627,7 @@ private fun UsersTab(vm: MainViewModel) {
                     UserCard(
                         vm, item,
                         onEdit = { editTarget = item },
+                        onWallet = { vm.openWallet(item) },
                         onReset = { resetTarget = item },
                         onDelete = { deleteTarget = item }
                     )
@@ -663,6 +664,9 @@ private fun UsersTab(vm: MainViewModel) {
             onDismiss = { deleteTarget = null }
         )
     }
+    vm.walletTarget?.let { target ->
+        AdminWalletDialog(vm, target)
+    }
 }
 
 @Composable
@@ -670,6 +674,7 @@ private fun UserCard(
     vm: MainViewModel,
     item: AdminUser,
     onEdit: () -> Unit,
+    onWallet: () -> Unit,
     onReset: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -744,6 +749,9 @@ private fun UserCard(
                     if (canEdit) {
                         SmallAction("编辑", Color(0xFF4F46E5), Color(0xFFEEF0FF), vm.actionUid != item.uid, onEdit)
                     }
+                    if (canManage) {
+                        SmallAction("M豆", Color(0xFFB45309), Color(0xFFFEF3C7), !vm.walletBusy, onWallet)
+                    }
                     if (canReset) {
                         SmallAction("重置密码", Color(0xFF0EA5E9), Color(0xFFE0F2FE), vm.actionUid != item.uid, onReset)
                     }
@@ -762,6 +770,107 @@ private fun UserCard(
             }
         }
     }
+}
+
+@Composable
+private fun AdminWalletDialog(vm: MainViewModel, target: AdminUser) {
+    val context = LocalContext.current
+    var mode by remember(target.uid) { mutableStateOf("add") }
+    var amount by remember(target.uid) { mutableStateOf("") }
+    var remark by remember(target.uid) { mutableStateOf("") }
+    var errorText by remember(target.uid) { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = { vm.closeWallet() },
+        title = { Text("M豆管理 · ${target.displayName}", fontWeight = FontWeight.SemiBold) },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Surface(shape = RoundedCornerShape(14.dp), color = Color(0xFFFEF3C7)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("当前余额", fontSize = 11.5.sp, color = Color(0xFF92400E))
+                            Text(
+                                "UID ${target.uid} · @${target.username}",
+                                fontSize = 10.5.sp,
+                                color = Color(0xFFB45309).copy(alpha = 0.8f)
+                            )
+                        }
+                        Text(
+                            "${vm.walletInfo?.balance ?: 0} M豆",
+                            fontSize = 19.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color(0xFF92400E)
+                        )
+                    }
+                }
+                if (vm.walletLoading) {
+                    Spacer(Modifier.height(8.dp))
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+                DialogLabel("调整方式")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip("增加", mode == "add") { mode = "add" }
+                    FilterChip("扣除", mode == "deduct") { mode = "deduct" }
+                }
+                OutlinedTextField(
+                    value = amount,
+                    onValueChange = { input -> amount = input.filter { it.isDigit() }.take(10) },
+                    label = { Text("数量（M豆）") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp)
+                )
+                OutlinedTextField(
+                    value = remark,
+                    onValueChange = { remark = it.take(60) },
+                    label = { Text("备注（选填）") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp)
+                )
+                val message = errorText ?: vm.walletError
+                if (message != null) {
+                    Text(
+                        message,
+                        color = MaterialTheme.colorScheme.error,
+                        fontSize = 11.5.sp,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !vm.walletLoading && !vm.walletBusy,
+                onClick = {
+                    val value = amount.toLongOrNull()
+                    if (value == null || value <= 0) {
+                        errorText = "请输入大于 0 的数量"
+                        return@TextButton
+                    }
+                    val signed = if (mode == "add") value else -value
+                    vm.adjustWallet(signed, remark) { err ->
+                        if (err == null) {
+                            Toast.makeText(context, "M豆已调整", Toast.LENGTH_SHORT).show()
+                            vm.closeWallet()
+                        } else {
+                            errorText = err
+                        }
+                    }
+                }
+            ) { Text(if (vm.walletBusy) "处理中…" else "确认调整") }
+        },
+        dismissButton = {
+            TextButton(onClick = { vm.closeWallet() }) { Text("取消") }
+        }
+    )
 }
 
 @Composable

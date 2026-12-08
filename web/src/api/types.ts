@@ -117,6 +117,26 @@ export interface Feedback {
   username?: string
 }
 
+export interface Wallet {
+  uid: number
+  balance: number
+  trade_password_set: boolean
+  trade_password_set_at?: string
+}
+
+export interface WalletTransaction {
+  id: number
+  trade_no: string
+  uid: number
+  type: 'welcome' | 'transfer' | 'admin_adjust'
+  amount: number
+  balance_after: number
+  counterparty_uid: number
+  counterparty_name?: string
+  remark: string
+  created_at: string
+}
+
 export interface SiteConfig {
   site_name: string
   site_description: string

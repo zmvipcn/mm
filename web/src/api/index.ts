@@ -9,7 +9,9 @@ import type {
   FriendRequest,
   Message,
   SiteConfig,
-  User
+  User,
+  Wallet,
+  WalletTransaction
 } from './types'
 
 export const authApi = {
@@ -96,6 +98,24 @@ export const feedbackApi = {
     http.post('/feedback', payload)
 }
 
+export const walletApi = {
+  info: () => http.get<any, Wallet>('/wallet'),
+  transactions: (page = 1, size = 20) =>
+    http.get<any, { list: WalletTransaction[]; total: number; page: number; size: number }>(
+      '/wallet/transactions',
+      { params: { page, size } }
+    ),
+  setTradePassword: (new_password: string, old_password?: string) =>
+    http.put('/wallet/trade-password', { new_password, old_password }),
+  verifyTradePassword: (password: string) =>
+    http.post<any, { valid: boolean }>('/wallet/trade-password/verify', { password }),
+  transfer: (payload: { to_uid: number; amount: number; password: string; remark: string }) =>
+    http.post<any, { trade_no: string; balance: number; to_nickname: string; amount: number }>(
+      '/wallet/transfer',
+      payload
+    )
+}
+
 export const adminApi = {
   users: (params: Record<string, any>) =>
     http.get<any, { list: User[]; total: number; page: number; size: number }>(
@@ -163,5 +183,9 @@ export const adminApi = {
     ),
   updateFeedback: (id: number, payload: Record<string, any>) =>
     http.put(`/admin/feedback/${id}`, payload),
-  deleteFeedback: (id: number) => http.delete(`/admin/feedback/${id}`)
+  deleteFeedback: (id: number) => http.delete(`/admin/feedback/${id}`),
+  wallet: (uid: number) =>
+    http.get<any, { wallet: Wallet; user: User }>(`/admin/wallets/${uid}`),
+  adjustWallet: (uid: number, amount: number, remark: string) =>
+    http.post<any, Wallet>(`/admin/wallets/${uid}/adjust`, { amount, remark })
 }

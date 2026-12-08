@@ -102,6 +102,12 @@ func (a *App) Router() *gin.Engine {
 			auth.POST("/devices", a.RegisterDevice)
 			auth.POST("/feedback", a.SubmitFeedback)
 
+			auth.GET("/wallet", a.WalletInfo)
+			auth.GET("/wallet/transactions", a.WalletTransactions)
+			auth.PUT("/wallet/trade-password", a.SetTradePassword)
+			auth.POST("/wallet/trade-password/verify", a.VerifyTradePassword)
+			auth.POST("/wallet/transfer", a.Transfer)
+
 			admin := auth.Group("/admin")
 			admin.Use(a.AdminRequired())
 			{
@@ -126,6 +132,8 @@ func (a *App) Router() *gin.Engine {
 				admin.GET("/feedback", a.AdminListFeedback)
 				admin.PUT("/feedback/:id", a.AdminUpdateFeedback)
 				admin.DELETE("/feedback/:id", a.AdminDeleteFeedback)
+				admin.GET("/wallets/:uid", a.AdminGetWallet)
+				admin.POST("/wallets/:uid/adjust", a.AdminAdjustWallet)
 			}
 		}
 	}

@@ -74,6 +74,19 @@ type Message struct {
 	CreatedAt      time.Time       `json:"created_at"`
 }
 
+type WalletTransaction struct {
+	ID               int64     `json:"id"`
+	TradeNo          string    `json:"trade_no"`
+	UID              int       `json:"uid"`
+	Type             string    `json:"type"`
+	Amount           int64     `json:"amount"`
+	BalanceAfter     int64     `json:"balance_after"`
+	CounterpartyUID  int       `json:"counterparty_uid"`
+	CounterpartyName string    `json:"counterparty_name,omitempty"`
+	Remark           string    `json:"remark"`
+	CreatedAt        time.Time `json:"created_at"`
+}
+
 type DeviceToken struct {
 	UID      int    `json:"uid"`
 	Platform string `json:"platform"`

@@ -12,6 +12,7 @@ import cn.zmvip.mm.admin.data.AdminRepository
 import cn.zmvip.mm.admin.data.AdminSession
 import cn.zmvip.mm.admin.data.AdminStats
 import cn.zmvip.mm.admin.data.AdminUser
+import cn.zmvip.mm.admin.data.AdminWallet
 import cn.zmvip.mm.admin.data.ApiException
 import cn.zmvip.mm.admin.data.AppRelease
 import cn.zmvip.mm.admin.data.AuthResult
@@ -129,6 +130,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     var actionUid by mutableStateOf(0)
+        private set
+    var walletTarget by mutableStateOf<AdminUser?>(null)
+        private set
+    var walletInfo by mutableStateOf<AdminWallet?>(null)
+        private set
+    var walletLoading by mutableStateOf(false)
+        private set
+    var walletBusy by mutableStateOf(false)
+        private set
+    var walletError by mutableStateOf<String?>(null)
         private set
     var actionFeedbackId by mutableStateOf(0L)
         private set
@@ -416,6 +427,48 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 error = friendly(e)
             } finally {
                 actionUid = 0
+            }
+        }
+    }
+
+    fun openWallet(target: AdminUser) {
+        walletTarget = target
+        walletInfo = null
+        walletError = null
+        walletLoading = true
+        viewModelScope.launch {
+            try {
+                walletInfo = repo.wallet(target.uid).wallet
+            } catch (e: Exception) {
+                walletError = friendly(e)
+            } finally {
+                walletLoading = false
+            }
+        }
+    }
+
+    fun closeWallet() {
+        walletTarget = null
+        walletInfo = null
+        walletError = null
+    }
+
+    fun adjustWallet(amount: Long, remark: String, onDone: (String?) -> Unit) {
+        val target = walletTarget ?: return
+        if (walletBusy) return
+        viewModelScope.launch {
+            walletBusy = true
+            walletError = null
+            try {
+                walletInfo = repo.adjustWallet(target.uid, amount, remark.trim())
+                notice = "M豆已调整"
+                onDone(null)
+            } catch (e: Exception) {
+                val message = friendly(e)
+                walletError = message
+                onDone(message)
+            } finally {
+                walletBusy = false
             }
         }
     }

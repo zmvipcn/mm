@@ -7,6 +7,7 @@ struct MainView: View {
     @State private var showNewChat = false
     @State private var showAddFriend = false
     @State private var showEditProfile = false
+    @State private var showWallet = false
     @State private var showLogout = false
 
     private var unread: Int {
@@ -46,6 +47,10 @@ struct MainView: View {
         }
         .sheet(isPresented: $showEditProfile) {
             EditProfileSheet()
+                .environmentObject(store)
+        }
+        .sheet(isPresented: $showWallet) {
+            WalletView()
                 .environmentObject(store)
         }
         .alert("退出登录", isPresented: $showLogout) {
@@ -116,6 +121,7 @@ struct MainView: View {
         default:
             ProfileTab(
                 onEdit: { showEditProfile = true },
+                onWallet: { showWallet = true },
                 onLogout: { showLogout = true }
             )
         }
@@ -425,6 +431,7 @@ private struct SectionTitle: View {
 private struct ProfileTab: View {
     @EnvironmentObject private var store: MMStore
     let onEdit: () -> Void
+    let onWallet: () -> Void
     let onLogout: () -> Void
 
     var body: some View {
@@ -497,6 +504,14 @@ private struct ProfileTab: View {
 
     private var settingsCard: some View {
         VStack(spacing: 0) {
+            profileItem(
+                icon: "creditcard",
+                title: "M豆钱包",
+                subtitle: store.wallet.map { "余额 \($0.balance) M豆 · 转账与账单" } ?? "余额、转账与交易密码"
+            ) {
+                onWallet()
+            }
+            Divider().padding(.leading, 52)
             profileItem(icon: "arrow.clockwise", title: "刷新数据", subtitle: "重新加载消息与好友") {
                 Task {
                     await store.refreshConversations()

@@ -13,9 +13,12 @@ import {
   RegisterBody,
   SendFriendRequestBody,
   SendMessageBody,
+  TransferResult,
   UpdateProfileBody,
   UploadResult,
-  User
+  User,
+  Wallet,
+  WalletPage
 } from './Models';
 
 export const ORIGIN: string = 'https://mm.zmvip.cn';
@@ -248,4 +251,38 @@ export async function upload(
   } finally {
     client.destroy();
   }
+}
+
+export async function wallet(): Promise<Wallet> {
+  return request<Wallet>(http.RequestMethod.GET, '/wallet');
+}
+
+export async function walletTransactions(page: number, size: number): Promise<WalletPage> {
+  return request<WalletPage>(
+    http.RequestMethod.GET,
+    `/wallet/transactions?page=${page}&size=${size}`
+  );
+}
+
+export async function setTradePassword(newPassword: string, oldPassword: string): Promise<void> {
+  const body: Record<string, string> = {
+    new_password: newPassword,
+    old_password: oldPassword
+  };
+  await request<Object>(http.RequestMethod.PUT, '/wallet/trade-password', body);
+}
+
+export async function transfer(
+  toUid: number,
+  amount: number,
+  password: string,
+  remark: string
+): Promise<TransferResult> {
+  const body: Record<string, string | number> = {
+    to_uid: toUid,
+    amount: amount,
+    password: password,
+    remark: remark
+  };
+  return request<TransferResult>(http.RequestMethod.POST, '/wallet/transfer', body);
 }

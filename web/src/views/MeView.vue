@@ -55,6 +55,12 @@
 
       <section class="menu-card">
         <div class="menu-title">账号</div>
+        <button class="menu-row" @click="router.push('/wallet')">
+          <span class="menu-icon wallet"><el-icon><Coin /></el-icon></span>
+          <span class="menu-label">M豆钱包</span>
+          <span class="menu-extra">{{ wallet ? `${wallet.balance.toLocaleString('zh-CN')} M豆` : '余额与转账' }}</span>
+          <el-icon class="menu-chevron"><ArrowRight /></el-icon>
+        </button>
         <button class="menu-row" @click="router.push('/settings')">
           <span class="menu-icon"><el-icon><Setting /></el-icon></span>
           <span class="menu-label">设置</span>
@@ -133,6 +139,7 @@ import {
   ArrowLeft,
   ArrowRight,
   ChatDotRound,
+  Coin,
   DataAnalysis,
   Download,
   EditPen,
@@ -143,6 +150,8 @@ import {
 } from '@element-plus/icons-vue'
 import { useAuthStore } from '../stores/auth'
 import { useChatStore } from '../stores/chat'
+import { walletApi } from '../api'
+import type { Wallet } from '../api/types'
 import { roleLabel } from '../utils/format'
 import AppAvatar from '../components/AppAvatar.vue'
 import NavRail from '../components/NavRail.vue'
@@ -154,6 +163,7 @@ const chat = useChatStore()
 
 const showProfile = ref(false)
 const profileTab = ref<'profile' | 'password'>('profile')
+const wallet = ref<Wallet | null>(null)
 const roleText = computed(() => roleLabel(auth.user?.role))
 
 function openProfile(tab: 'profile' | 'password') {
@@ -175,6 +185,7 @@ onMounted(async () => {
   try {
     await auth.fetchMe()
     await chat.init()
+    wallet.value = await walletApi.info().catch(() => null)
   } catch {
     router.replace('/login')
   }
@@ -467,6 +478,11 @@ onMounted(async () => {
   background: #eef2ff;
   color: var(--mm-primary);
   font-size: 18px;
+}
+
+.menu-icon.wallet {
+  background: linear-gradient(135deg, #fef3c7, #fde68a);
+  color: #b45309;
 }
 
 .menu-icon.admin {

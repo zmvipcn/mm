@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
@@ -91,6 +92,7 @@ fun MainScreen(vm: MainViewModel) {
     var showEditProfile by rememberSaveable { mutableStateOf(false) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showAbout by rememberSaveable { mutableStateOf(false) }
+    var showWallet by rememberSaveable { mutableStateOf(false) }
     val unread = vm.conversations.sumOf { it.unreadCount }
 
     if (showSettings) {
@@ -99,6 +101,10 @@ fun MainScreen(vm: MainViewModel) {
     }
     if (showAbout) {
         AboutScreen(vm, onBack = { showAbout = false })
+        return
+    }
+    if (showWallet) {
+        WalletScreen(vm, onBack = { showWallet = false })
         return
     }
 
@@ -203,6 +209,7 @@ fun MainScreen(vm: MainViewModel) {
                     ProfileTab(
                         vm = vm,
                         onEdit = { showEditProfile = true },
+                        onWallet = { showWallet = true },
                         onSettings = { showSettings = true },
                         onAbout = { showAbout = true }
                     )
@@ -544,10 +551,12 @@ private fun FriendRow(friend: ContactUser, onClick: () -> Unit) {
 private fun ProfileTab(
     vm: MainViewModel,
     onEdit: () -> Unit,
+    onWallet: () -> Unit,
     onSettings: () -> Unit,
     onAbout: () -> Unit
 ) {
     val me = vm.user ?: return
+    LaunchedEffect(Unit) { if (vm.wallet == null) vm.refreshWallet() }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -617,6 +626,17 @@ private fun ProfileTab(
             color = MaterialTheme.colorScheme.surface
         ) {
             Column {
+                ProfileItem(
+                    Icons.Rounded.AccountBalanceWallet,
+                    "M豆钱包",
+                    vm.wallet?.let { "余额 ${it.balance} M豆 · 转账与账单" } ?: "余额、转账与交易密码"
+                ) {
+                    onWallet()
+                }
+                HorizontalDivider(
+                    modifier = Modifier.padding(start = 52.dp),
+                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                )
                 ProfileItem(Icons.Rounded.Refresh, "刷新会话", "重新加载消息与好友") {
                     vm.refreshConversations()
                     vm.refreshFriends()

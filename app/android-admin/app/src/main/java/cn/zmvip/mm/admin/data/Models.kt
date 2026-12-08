@@ -99,6 +99,17 @@ data class UpdateUserBody(
 
 data class UpdateFeedbackBody(val status: String? = null, val reply: String? = null)
 
+data class AdminWallet(
+    val uid: Int = 0,
+    val balance: Long = 0,
+    @SerializedName("trade_password_set") val tradePasswordSet: Boolean = false
+)
+
+data class AdminWalletResult(
+    val wallet: AdminWallet? = null,
+    val user: AdminUser? = null
+)
+
 data class FileEntry(
     val name: String = "",
     val path: String = "",

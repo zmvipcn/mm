@@ -124,6 +124,42 @@ data class PageResult<T>(
     val size: Int = 20
 )
 
+data class Wallet(
+    val uid: Int = 0,
+    val balance: Long = 0,
+    @SerializedName("trade_password_set") val tradePasswordSet: Boolean = false,
+    @SerializedName("trade_password_set_at") val tradePasswordSetAt: String? = null
+)
+
+data class WalletTransaction(
+    val id: Long = 0,
+    @SerializedName("trade_no") val tradeNo: String = "",
+    val uid: Int = 0,
+    val type: String = "transfer",
+    val amount: Long = 0,
+    @SerializedName("balance_after") val balanceAfter: Long = 0,
+    @SerializedName("counterparty_uid") val counterpartyUid: Int = 0,
+    @SerializedName("counterparty_name") val counterpartyName: String? = null,
+    val remark: String = "",
+    @SerializedName("created_at") val createdAt: String? = null
+)
+
+data class WalletPage(
+    val list: List<WalletTransaction> = emptyList(),
+    val total: Int = 0,
+    val page: Int = 1,
+    val size: Int = 20
+)
+
+data class TransferResult(
+    @SerializedName("trade_no") val tradeNo: String = "",
+    val balance: Long = 0,
+    @SerializedName("to_uid") val toUid: Int = 0,
+    @SerializedName("to_nickname") val toNickname: String? = null,
+    val amount: Long = 0,
+    val remark: String = ""
+)
+
 class ApiException(val code: Int, override val message: String) : Exception(message)
 
 data class AppRelease(

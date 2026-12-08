@@ -88,6 +88,42 @@ export interface UploadResult {
   size: number;
 }
 
+export interface Wallet {
+  uid: number;
+  balance: number;
+  trade_password_set: boolean;
+  trade_password_set_at?: string;
+}
+
+export interface WalletTransaction {
+  id: number;
+  trade_no: string;
+  uid: number;
+  type: string;
+  amount: number;
+  balance_after: number;
+  counterparty_uid: number;
+  counterparty_name?: string;
+  remark: string;
+  created_at: string;
+}
+
+export interface WalletPage {
+  list: WalletTransaction[];
+  total: number;
+  page: number;
+  size: number;
+}
+
+export interface TransferResult {
+  trade_no: string;
+  balance: number;
+  to_uid: number;
+  to_nickname?: string;
+  amount: number;
+  remark: string;
+}
+
 export interface ApiEnvelope<T> {
   code: number;
   message: string;

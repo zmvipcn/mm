@@ -221,11 +221,21 @@
               <span class="time-text">{{ formatFullTime(row.created_at) }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="220" fixed="right">
+          <el-table-column label="操作" width="286" fixed="right">
             <template #default="{ row }">
               <div class="row-actions">
                 <el-button size="small" text type="primary" :icon="Edit" @click="openEdit(row)">
                   编辑
+                </el-button>
+                <el-button
+                  v-if="canManage(row)"
+                  size="small"
+                  text
+                  type="warning"
+                  :icon="Coin"
+                  @click="openWallet(row)"
+                >
+                  M豆
                 </el-button>
                 <el-button size="small" text :icon="Key" @click="openReset(row)">改密</el-button>
                 <el-button
@@ -316,6 +326,34 @@
       </template>
     </el-dialog>
 
+    <el-dialog v-model="walletVisible" title="M豆管理" width="440px">
+      <div class="edit-head">
+        <AppAvatar :src="walletTarget?.avatar" :name="walletTarget?.nickname" :uid="walletTarget?.uid" :size="46" :radius="14" />
+        <div>
+          <b>{{ walletTarget?.nickname }}</b>
+          <span>ID {{ walletTarget?.uid }} · @{{ walletTarget?.username }}</span>
+        </div>
+        <div class="wallet-balance">
+          <small>当前余额</small>
+          <strong>{{ (walletBalance ?? 0).toLocaleString('zh-CN') }}</strong>
+        </div>
+      </div>
+      <p v-if="walletLoading" class="reset-tip">正在读取钱包…</p>
+      <template v-else>
+        <label class="label">调整数量</label>
+        <el-input-number v-model="walletAdjust" :step="100" controls-position="right" style="width: 100%" />
+        <p class="wallet-hint">正数增加，负数扣除；调整后余额不能为负数。</p>
+        <label class="label">备注</label>
+        <el-input v-model="walletRemark" maxlength="60" placeholder="例如：活动奖励 / 违规扣除" />
+      </template>
+      <template #footer>
+        <el-button @click="walletVisible = false">取消</el-button>
+        <el-button type="primary" :loading="saving" :disabled="walletLoading" @click="doAdjustWallet">
+          确认调整
+        </el-button>
+      </template>
+    </el-dialog>
+
     <el-dialog v-model="resetVisible" title="重置密码" width="420px">
       <p class="reset-tip">正在为 <b>{{ resetTarget?.nickname }}</b>（ID {{ resetTarget?.uid }}）设置新密码</p>
       <el-input v-model="resetPassword" type="password" show-password placeholder="至少 6 位" />
@@ -337,6 +375,7 @@ import {
   Cellphone,
   ChatDotRound,
   ChatLineSquare,
+  Coin,
   Connection,
   DataAnalysis,
   Delete,
@@ -428,6 +467,13 @@ const editForm = reactive({
 const resetVisible = ref(false)
 const resetTarget = ref<UserType | null>(null)
 const resetPassword = ref('')
+
+const walletVisible = ref(false)
+const walletTarget = ref<UserType | null>(null)
+const walletBalance = ref<number>(0)
+const walletAdjust = ref(0)
+const walletRemark = ref('')
+const walletLoading = ref(false)
 
 function roleTagType(role: string) {
   if (role === 'super_admin') return 'danger'
@@ -562,6 +608,45 @@ async function doReset() {
     await adminApi.resetPassword(resetTarget.value.uid, resetPassword.value)
     ElMessage.success('密码已重置')
     resetVisible.value = false
+  } finally {
+    saving.value = false
+  }
+}
+
+async function openWallet(row: UserType) {
+  walletTarget.value = row
+  walletVisible.value = true
+  walletLoading.value = true
+  walletAdjust.value = 0
+  walletRemark.value = ''
+  walletBalance.value = 0
+  try {
+    const res = await adminApi.wallet(row.uid)
+    walletBalance.value = res.wallet.balance
+  } catch {
+    walletVisible.value = false
+  } finally {
+    walletLoading.value = false
+  }
+}
+
+async function doAdjustWallet() {
+  if (!walletTarget.value) return
+  if (!walletAdjust.value) {
+    ElMessage.warning('调整数量不能为 0')
+    return
+  }
+  saving.value = true
+  try {
+    const res = await adminApi.adjustWallet(
+      walletTarget.value.uid,
+      walletAdjust.value,
+      walletRemark.value.trim()
+    )
+    walletBalance.value = res.balance
+    walletAdjust.value = 0
+    walletRemark.value = ''
+    ElMessage.success('M豆已调整')
   } finally {
     saving.value = false
   }
@@ -1057,6 +1142,30 @@ onMounted(loadAll)
 
 .edit-head span {
   font-size: 11px;
+  color: #94a3b8;
+}
+
+.edit-head .wallet-balance {
+  margin-left: auto;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.wallet-balance small {
+  font-size: 11px;
+  color: #94a3b8;
+}
+
+.wallet-balance strong {
+  font-size: 20px;
+  font-weight: 800;
+  color: #b45309;
+  font-variant-numeric: tabular-nums;
+}
+
+.wallet-hint {
+  margin: 6px 0 0;
+  font-size: 11.5px;
   color: #94a3b8;
 }
 

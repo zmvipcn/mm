@@ -65,6 +65,14 @@ class AdminRepository(private val session: AdminSession) {
         io { AdminApi.delete<Unit>("/admin/users/$uid") }
     }
 
+    suspend fun wallet(uid: Int): AdminWalletResult = io {
+        AdminApi.get("/admin/wallets/$uid")
+    }
+
+    suspend fun adjustWallet(uid: Int, amount: Long, remark: String): AdminWallet = io {
+        AdminApi.post("/admin/wallets/$uid/adjust", mapOf("amount" to amount, "remark" to remark))
+    }
+
     suspend fun feedback(page: Int, size: Int, status: String, q: String): PageResult<Feedback> = io {
         val params = buildMap {
             put("page", page.toString())

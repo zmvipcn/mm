@@ -19,6 +19,12 @@ final class MMStore: ObservableObject {
     @Published private(set) var searchBusy = false
     @Published private(set) var wsConnected = false
     @Published private(set) var avatarBusy = false
+    @Published private(set) var wallet: Wallet?
+    @Published private(set) var walletTransactions: [WalletTransaction] = []
+    @Published private(set) var walletTotal = 0
+    @Published private(set) var walletPage = 1
+    @Published private(set) var walletLoading = false
+    @Published private(set) var walletBusy = false
 
     private let session = SessionStore()
     private var wsTask: URLSessionWebSocketTask?
@@ -122,6 +128,10 @@ final class MMStore: ObservableObject {
         messages = []
         typingUsers = []
         searchResults = []
+        wallet = nil
+        walletTransactions = []
+        walletTotal = 0
+        walletPage = 1
         error = nil
         booting = false
     }
@@ -290,6 +300,77 @@ final class MMStore: ObservableObject {
             present(error)
             return false
         }
+    }
+
+    func refreshWallet() async {
+        walletLoading = true
+        defer { walletLoading = false }
+        do {
+            let info: Wallet = try await APIClient.get("/wallet")
+            wallet = info
+            let page: WalletPage = try await APIClient.get(
+                "/wallet/transactions",
+                query: [
+                    URLQueryItem(name: "page", value: "1"),
+                    URLQueryItem(name: "size", value: "20")
+                ]
+            )
+            walletTransactions = page.list
+            walletTotal = page.total
+            walletPage = page.page
+        } catch {
+            present(error)
+        }
+    }
+
+    func loadMoreWallet() async {
+        guard walletTransactions.count < walletTotal, !walletLoading else { return }
+        walletLoading = true
+        defer { walletLoading = false }
+        do {
+            let page: WalletPage = try await APIClient.get(
+                "/wallet/transactions",
+                query: [
+                    URLQueryItem(name: "page", value: "\(walletPage + 1)"),
+                    URLQueryItem(name: "size", value: "20")
+                ]
+            )
+            walletTransactions += page.list
+            walletTotal = page.total
+            walletPage = page.page
+        } catch {
+            present(error)
+        }
+    }
+
+    func transfer(toUID: Int, amount: Int64, password: String, remark: String) async throws -> TransferResult {
+        walletBusy = true
+        defer { walletBusy = false }
+        let result: TransferResult = try await APIClient.post(
+            "/wallet/transfer",
+            body: [
+                "to_uid": toUID,
+                "amount": amount,
+                "password": password,
+                "remark": remark.trimmingCharacters(in: .whitespacesAndNewlines)
+            ]
+        )
+        await refreshWallet()
+        return result
+    }
+
+    func setTradePassword(newPassword: String, oldPassword: String) async throws {
+        walletBusy = true
+        defer { walletBusy = false }
+        let _: EmptyResult = try await APIClient.put(
+            "/wallet/trade-password",
+            body: [
+                "new_password": newPassword,
+                "old_password": oldPassword
+            ]
+        )
+        let info: Wallet = try await APIClient.get("/wallet")
+        wallet = info
     }
 
     func sendTyping() {

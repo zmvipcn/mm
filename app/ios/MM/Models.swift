@@ -190,6 +190,82 @@ struct UploadResult: Codable {
     }
 }
 
+struct Wallet: Codable, Equatable {
+    var uid: Int = 0
+    var balance: Int64 = 0
+    var tradePasswordSet: Bool = false
+    var tradePasswordSetAt: String? = nil
+
+    enum CodingKeys: String, CodingKey {
+        case uid, balance
+        case tradePasswordSet = "trade_password_set"
+        case tradePasswordSetAt = "trade_password_set_at"
+    }
+}
+
+struct WalletTransaction: Codable, Identifiable, Equatable {
+    var id: Int64 = 0
+    var tradeNo: String = ""
+    var uid: Int = 0
+    var type: String = "transfer"
+    var amount: Int64 = 0
+    var balanceAfter: Int64 = 0
+    var counterpartyUID: Int = 0
+    var counterpartyName: String? = nil
+    var remark: String = ""
+    var createdAt: String? = nil
+
+    enum CodingKeys: String, CodingKey {
+        case id, uid, type, amount, remark
+        case tradeNo = "trade_no"
+        case balanceAfter = "balance_after"
+        case counterpartyUID = "counterparty_uid"
+        case counterpartyName = "counterparty_name"
+        case createdAt = "created_at"
+    }
+
+    var title: String {
+        if type == "welcome" { return "新用户赠送" }
+        if type == "admin_adjust" { return "管理员调整" }
+        let name = counterpartyName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if amount >= 0 {
+            return name.isEmpty ? "转入" : "\(name) 转入"
+        }
+        return name.isEmpty ? "转出" : "转给 \(name)"
+    }
+
+    var typeText: String {
+        switch type {
+        case "welcome": return "新用户赠送"
+        case "admin_adjust": return "管理员调整"
+        default: return "M豆转账"
+        }
+    }
+}
+
+struct WalletPage: Codable {
+    var list: [WalletTransaction] = []
+    var total: Int = 0
+    var page: Int = 1
+    var size: Int = 20
+}
+
+struct TransferResult: Codable {
+    var tradeNo: String = ""
+    var balance: Int64 = 0
+    var toUID: Int = 0
+    var toNickname: String? = nil
+    var amount: Int64 = 0
+    var remark: String = ""
+
+    enum CodingKeys: String, CodingKey {
+        case balance, amount, remark
+        case tradeNo = "trade_no"
+        case toUID = "to_uid"
+        case toNickname = "to_nickname"
+    }
+}
+
 struct EmptyResult: Codable {}
 
 struct APIError: LocalizedError {
