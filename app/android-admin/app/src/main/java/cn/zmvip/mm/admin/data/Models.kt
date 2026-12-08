@@ -114,6 +114,36 @@ data class TradePasswordResult(
     @SerializedName("trade_password_set") val tradePasswordSet: Boolean = false
 )
 
+data class ApiKeyInfo(
+    val id: Long = 0,
+    val name: String = "",
+    @SerializedName("key_prefix") val keyPrefix: String = "",
+    val scopes: String = "",
+    val status: Int = 1,
+    val remark: String = "",
+    @SerializedName("last_used_at") val lastUsedAt: String? = null,
+    @SerializedName("created_by") val createdBy: Int = 0,
+    @SerializedName("created_at") val createdAt: String? = null,
+    @SerializedName("updated_at") val updatedAt: String? = null
+) {
+    val enabled: Boolean get() = status == 1
+    val scopeList: List<String>
+        get() = scopes.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+}
+
+data class ApiKeyCreateResult(
+    val key: String = "",
+    val item: ApiKeyInfo? = null
+)
+
+fun apiScopeLabel(scope: String): String = when (scope) {
+    "user:read" -> "用户资料"
+    "login" -> "用户登录"
+    "chat" -> "聊天"
+    "wallet" -> "M豆钱包"
+    else -> scope
+}
+
 data class FileEntry(
     val name: String = "",
     val path: String = "",

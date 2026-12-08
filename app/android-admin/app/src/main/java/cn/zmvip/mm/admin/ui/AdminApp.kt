@@ -33,6 +33,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -100,11 +101,13 @@ import cn.zmvip.mm.admin.SharedFile
 import cn.zmvip.mm.admin.data.AdminApi
 import cn.zmvip.mm.admin.data.AdminStats
 import cn.zmvip.mm.admin.data.AdminUser
+import cn.zmvip.mm.admin.data.ApiKeyInfo
 import cn.zmvip.mm.admin.data.AppRelease
 import cn.zmvip.mm.admin.data.Feedback
 import cn.zmvip.mm.admin.data.FileEntry
 import cn.zmvip.mm.admin.data.UpdateDownloadPhase
 import cn.zmvip.mm.admin.data.UpdateDownloadState
+import cn.zmvip.mm.admin.data.apiScopeLabel
 import cn.zmvip.mm.admin.data.formatTime
 import cn.zmvip.mm.admin.data.groupLabel
 import cn.zmvip.mm.admin.data.platformLabel
@@ -285,6 +288,7 @@ private val tabs = listOf(
     TabSpec("用户", "用户管理", Icons.Rounded.People),
     TabSpec("反馈", "用户反馈", Icons.Rounded.Email),
     TabSpec("版本", "客户端版本", Icons.Rounded.Apps),
+    TabSpec("API", "API 密钥", Icons.Rounded.Lock),
     TabSpec("我的", "我的账号", Icons.Rounded.Person)
 )
 
@@ -324,6 +328,7 @@ private fun MainView(vm: MainViewModel) {
                     1 -> UsersTab(vm)
                     2 -> FeedbackTab(vm)
                     3 -> AppsTab(vm)
+                    4 -> ApiKeysTab(vm)
                     else -> if (vm.morePage.isBlank()) ProfileTab(vm) else MoreScreen(vm)
                 }
             }
@@ -332,14 +337,14 @@ private fun MainView(vm: MainViewModel) {
 }
 
 private fun headerTitle(vm: MainViewModel): String = when {
-    vm.tab == 4 && vm.morePage == "files" -> "文件管理"
-    vm.tab == 4 && vm.morePage == "settings" -> "系统设置"
+    vm.tab == 5 && vm.morePage == "files" -> "文件管理"
+    vm.tab == 5 && vm.morePage == "settings" -> "系统设置"
     else -> tabs[vm.tab].title
 }
 
 @Composable
 private fun Header(vm: MainViewModel) {
-    val inMore = vm.tab == 4 && vm.morePage.isNotBlank()
+    val inMore = vm.tab == 5 && vm.morePage.isNotBlank()
     Box(modifier = Modifier.background(HeaderBrush)) {
         Row(
             modifier = Modifier
@@ -375,10 +380,10 @@ private fun Header(vm: MainViewModel) {
 }
 
 private fun subtitle(vm: MainViewModel): String {
-    if (vm.tab == 4 && vm.morePage == "files") {
+    if (vm.tab == 5 && vm.morePage == "files") {
         return "共 ${vm.fileTotal} 个文件 · ${formatSize(vm.fileTotalSize)}"
     }
-    if (vm.tab == 4 && vm.morePage == "settings") {
+    if (vm.tab == 5 && vm.morePage == "settings") {
         return "站点信息与功能开关"
     }
     val stats = vm.stats ?: return "仅限管理员访问"
@@ -387,6 +392,7 @@ private fun subtitle(vm: MainViewModel): String {
         1 -> "用户总数 ${vm.userTotal}"
         2 -> "待处理 ${stats.feedbackPending} 条"
         3 -> "已登记 ${stats.apps} 个版本"
+        4 -> "共 ${vm.apiKeyTotal} 个密钥"
         else -> roleLabel(vm.user?.role ?: "admin")
     }
 }
@@ -1843,6 +1849,458 @@ private fun PushAppDialog(vm: MainViewModel, target: AppRelease, onDismiss: () -
             ) { Text("确认推送") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
+    )
+}
+
+/* ---------------------------------- API Keys -------------------------------- */
+
+@Composable
+private fun ApiKeysTab(vm: MainViewModel) {
+    val context = LocalContext.current
+    var query by remember { mutableStateOf(vm.apiKeyQuery) }
+    var showCreate by remember { mutableStateOf(false) }
+    var editTarget by remember { mutableStateOf<ApiKeyInfo?>(null) }
+    var rotateTarget by remember { mutableStateOf<ApiKeyInfo?>(null) }
+    var deleteTarget by remember { mutableStateOf<ApiKeyInfo?>(null) }
+    var showDocs by remember { mutableStateOf(false) }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, top = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text("搜索名称 / 备注 / 前缀", fontSize = 12.sp) },
+                singleLine = true,
+                modifier = Modifier.weight(1f)
+            )
+            Button(
+                onClick = { vm.searchApiKeys(query) },
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.padding(start = 8.dp)
+            ) { Text("查询", fontSize = 12.sp) }
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Button(
+                onClick = { showCreate = true },
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("新建密钥", fontSize = 12.sp)
+            }
+            OutlinedButton(
+                onClick = { showDocs = true },
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.weight(1f)
+            ) { Text("部署说明", fontSize = 12.sp) }
+        }
+        Text(
+            "API 密钥用于第三方服务端接入，完整密钥仅创建/轮换时显示一次。",
+            fontSize = 10.5.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp)
+        )
+        if (vm.apiKeysLoading && vm.apiKeys.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        } else {
+            LazyColumn(
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                items(vm.apiKeys, key = { it.id }) { item ->
+                    ApiKeyCard(
+                        item = item,
+                        busy = vm.apiKeyBusy,
+                        onEdit = { editTarget = item },
+                        onRotate = { rotateTarget = item },
+                        onDelete = { deleteTarget = item }
+                    )
+                }
+                if (vm.apiKeys.isEmpty() && !vm.apiKeysLoading) {
+                    item {
+                        SectionCard {
+                            Text(
+                                "还没有 API 密钥，点击上方「新建密钥」开始接入。",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+                if (vm.apiKeys.size < vm.apiKeyTotal) {
+                    item {
+                        TextButton(
+                            onClick = { vm.loadMoreApiKeys() },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text(if (vm.apiKeysLoading) "加载中…" else "加载更多", fontSize = 12.sp) }
+                    }
+                }
+                item {
+                    SectionCard {
+                        Text("快速接入", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(6.dp))
+                        Text("1. 新建密钥并选择权限；2. 在第三方服务端保存密钥；3. 调用 /api/open/login 获取用户 token；4. 携带 X-Api-Key 与 Authorization 调用聊天、钱包接口。", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, lineHeight = 17.sp)
+                        Spacer(Modifier.height(8.dp))
+                        TextButton(onClick = { showDocs = true }) { Text("查看完整接入文档", fontSize = 11.sp) }
+                    }
+                }
+            }
+        }
+        vm.apiKeyError?.let {
+            Text(
+                it,
+                color = MaterialTheme.colorScheme.error,
+                fontSize = 11.sp,
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp)
+            )
+        }
+    }
+
+    if (showCreate) {
+        ApiKeyFormDialog(vm, null) { showCreate = false }
+    }
+    editTarget?.let { target ->
+        ApiKeyFormDialog(vm, target) { editTarget = null }
+    }
+    rotateTarget?.let { target ->
+        ApiKeyPasswordDialog(vm, target, mode = "rotate") { rotateTarget = null }
+    }
+    deleteTarget?.let { target ->
+        ApiKeyPasswordDialog(vm, target, mode = "delete") { deleteTarget = null }
+    }
+    if (showDocs) {
+        ApiDocsDialog { showDocs = false }
+    }
+    vm.newApiKey?.let { key ->
+        ApiKeyResultDialog(
+            key = key,
+            onCopy = {
+                copyToClipboard(context, "API 密钥", key)
+                Toast.makeText(context, "已复制", Toast.LENGTH_SHORT).show()
+            },
+            onDismiss = { vm.clearNewApiKey() }
+        )
+    }
+}
+
+@Composable
+private fun ApiKeyCard(
+    item: ApiKeyInfo,
+    busy: Boolean,
+    onEdit: () -> Unit,
+    onRotate: () -> Unit,
+    onDelete: () -> Unit
+) {
+    Surface(shape = RoundedCornerShape(16.dp), color = Color.White) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(item.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    if (item.remark.isNotBlank()) {
+                        Text(item.remark, fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                Tag(
+                    if (item.enabled) "启用" else "停用",
+                    if (item.enabled) Color(0xFF047857) else Color(0xFF64748B),
+                    if (item.enabled) Color(0xFFECFDF5) else Color(0xFFF1F5F9)
+                )
+            }
+            Text(
+                item.keyPrefix + "…",
+                fontSize = 11.sp,
+                color = Color(0xFF475569),
+                modifier = Modifier
+                    .padding(top = 8.dp)
+                    .background(Color(0xFFF1F5F9), RoundedCornerShape(7.dp))
+                    .padding(horizontal = 8.dp, vertical = 3.dp)
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp)
+                    .horizontalScroll(rememberScrollState())
+            ) {
+                item.scopeList.forEach { scope ->
+                    Tag(apiScopeLabel(scope), Color(0xFF4F46E5), Color(0xFFEEF0FF))
+                }
+            }
+            Text(
+                "最近使用：" + (item.lastUsedAt?.let { formatTime(it) } ?: "从未使用"),
+                fontSize = 10.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 8.dp)
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(top = 10.dp)
+            ) {
+                SmallAction("编辑", Color(0xFF4F46E5), Color(0xFFEEF0FF), !busy, onEdit)
+                SmallAction("轮换", Color(0xFFB45309), Color(0xFFFEF3C7), !busy, onRotate)
+                SmallAction("删除", Color(0xFFB91C1C), Color(0xFFFEE2E2), !busy, onDelete)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ApiKeyFormDialog(vm: MainViewModel, target: ApiKeyInfo?, onDismiss: () -> Unit) {
+    var name by remember(target?.id) { mutableStateOf(target?.name ?: "") }
+    var scopes by remember(target?.id) {
+        mutableStateOf(target?.scopeList ?: listOf("user:read", "login", "chat", "wallet"))
+    }
+    var remark by remember(target?.id) { mutableStateOf(target?.remark ?: "") }
+    var enabled by remember(target?.id) { mutableStateOf(target?.enabled ?: true) }
+    var tradePassword by remember { mutableStateOf("") }
+    var errorText by remember { mutableStateOf<String?>(null) }
+    val options = listOf(
+        "user:read" to "用户资料",
+        "login" to "用户登录",
+        "chat" to "聊天",
+        "wallet" to "M豆钱包"
+    )
+    fun toggle(scope: String) {
+        scopes = if (scopes.contains(scope)) scopes - scope else scopes + scope
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (target == null) "新建 API 密钥" else "编辑 API 密钥") },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it.take(32) },
+                    label = { Text("名称") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                DialogLabel("权限")
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(options[0].second, scopes.contains(options[0].first)) { toggle(options[0].first) }
+                    FilterChip(options[1].second, scopes.contains(options[1].first)) { toggle(options[1].first) }
+                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(top = 6.dp)
+                ) {
+                    FilterChip(options[2].second, scopes.contains(options[2].first)) { toggle(options[2].first) }
+                    FilterChip(options[3].second, scopes.contains(options[3].first)) { toggle(options[3].first) }
+                }
+                OutlinedTextField(
+                    value = remark,
+                    onValueChange = { remark = it.take(120) },
+                    label = { Text("备注（选填）") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 10.dp)
+                )
+                if (target != null) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("启用密钥", fontSize = 12.sp, modifier = Modifier.weight(1f))
+                        Switch(checked = enabled, onCheckedChange = { enabled = it })
+                    }
+                }
+                OutlinedTextField(
+                    value = tradePassword,
+                    onValueChange = { input -> tradePassword = input.filter { it.isDigit() }.take(6) },
+                    label = { Text("交易密码") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 10.dp)
+                )
+                Text(
+                    "新建、编辑、轮换、删除密钥均需交易密码。",
+                    fontSize = 10.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 5.dp)
+                )
+                val message = errorText ?: vm.apiKeyError
+                if (message != null) {
+                    Text(
+                        message,
+                        color = MaterialTheme.colorScheme.error,
+                        fontSize = 11.sp,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !vm.apiKeyBusy,
+                onClick = {
+                    if (name.isBlank()) { errorText = "请输入密钥名称"; return@TextButton }
+                    if (scopes.isEmpty()) { errorText = "请至少选择一个权限"; return@TextButton }
+                    if (tradePassword.length != 6) { errorText = "请输入 6 位数字交易密码"; return@TextButton }
+                    if (target == null) {
+                        vm.createApiKey(name.trim(), scopes, remark.trim(), tradePassword) { err ->
+                            if (err == null) onDismiss() else errorText = err
+                        }
+                    } else {
+                        vm.updateApiKey(
+                            target.id, name.trim(), scopes, remark.trim(),
+                            if (enabled) 1 else 0, tradePassword
+                        ) { err -> if (err == null) onDismiss() else errorText = err }
+                    }
+                }
+            ) { Text(if (vm.apiKeyBusy) "处理中…" else "保存") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
+    )
+}
+
+@Composable
+private fun ApiKeyPasswordDialog(
+    vm: MainViewModel,
+    target: ApiKeyInfo,
+    mode: String,
+    onDismiss: () -> Unit
+) {
+    var tradePassword by remember { mutableStateOf("") }
+    var errorText by remember { mutableStateOf<String?>(null) }
+    val rotate = mode == "rotate"
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (rotate) "轮换 API 密钥" else "删除 API 密钥") },
+        text = {
+            Column {
+                Text(
+                    if (rotate) "轮换后旧密钥会立即失效。请输入交易密码确认。" else "删除后使用该密钥的第三方应用会立即失效。请输入交易密码确认。",
+                    fontSize = 12.sp
+                )
+                Text(target.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
+                OutlinedTextField(
+                    value = tradePassword,
+                    onValueChange = { input -> tradePassword = input.filter { it.isDigit() }.take(6) },
+                    label = { Text("交易密码") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 10.dp)
+                )
+                val message = errorText ?: vm.apiKeyError
+                if (message != null) {
+                    Text(
+                        message,
+                        color = MaterialTheme.colorScheme.error,
+                        fontSize = 11.sp,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !vm.apiKeyBusy,
+                onClick = {
+                    if (tradePassword.length != 6) { errorText = "请输入 6 位数字交易密码"; return@TextButton }
+                    val done: (String?) -> Unit = { err -> if (err == null) onDismiss() else errorText = err }
+                    if (rotate) vm.rotateApiKey(target.id, tradePassword, done)
+                    else vm.deleteApiKey(target.id, tradePassword, done)
+                }
+            ) {
+                Text(
+                    if (vm.apiKeyBusy) "处理中…" else if (rotate) "确认轮换" else "删除",
+                    color = if (!rotate) Color(0xFFB91C1C) else Color.Unspecified
+                )
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
+    )
+}
+
+@Composable
+private fun ApiKeyResultDialog(key: String, onCopy: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("API 密钥已生成") },
+        text = {
+            Column {
+                Text("请立即复制保存，关闭后无法再次查看完整密钥。", fontSize = 11.5.sp, color = Color(0xFFB45309))
+                SelectionContainer {
+                    Text(
+                        key,
+                        fontSize = 11.5.sp,
+                        color = Color(0xFF0F172A),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 10.dp)
+                            .background(Color(0xFFF8FAFC), RoundedCornerShape(10.dp))
+                            .padding(12.dp)
+                    )
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onCopy) { Text("复制密钥") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("我已保存") } }
+    )
+}
+
+@Composable
+private fun ApiDocsDialog(onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("部署与接入说明") },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Text("接口地址", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text("https://mm.zmvip.cn/api/open", fontSize = 11.5.sp, color = Color(0xFF4F46E5), modifier = Modifier.padding(top = 3.dp))
+                Text("请求头", fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp))
+                Text("X-Api-Key: mm_xxxxxxxx\nAuthorization: Bearer <登录返回的 token>", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 3.dp))
+                Text("接入步骤", fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp))
+                Text(
+                    "1. 新建密钥并按需勾选权限。\n" +
+                        "2. 把完整密钥保存到第三方服务端环境变量，禁止写入前端或仓库。\n" +
+                        "3. 调用 POST /api/open/login（账号 + 密码 + X-Api-Key）获取用户 token。\n" +
+                        "4. 聊天与钱包接口需同时携带 X-Api-Key 和 Authorization。\n" +
+                        "5. 怀疑泄露时立即轮换密钥，旧密钥会立即失效。",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    lineHeight = 17.sp,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+                Text("接口清单", fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp))
+                Text(
+                    "POST /api/open/login                     登录\n" +
+                        "GET  /api/open/users/:uid                用户资料\n" +
+                        "GET  /api/open/me                        当前用户\n" +
+                        "GET  /api/open/friends                   好友列表\n" +
+                        "GET  /api/open/conversations             会话列表\n" +
+                        "GET  /api/open/conversations/:id/messages\n" +
+                        "POST /api/open/conversations/:id/messages\n" +
+                        "GET  /api/open/wallet                    钱包\n" +
+                        "GET  /api/open/wallet/transactions       账单\n" +
+                        "POST /api/open/wallet/transfer           转账",
+                    fontSize = 10.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    lineHeight = 16.sp,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+                Text("权限范围：用户资料 / 用户登录 / 聊天 / M豆钱包。请遵循最小权限原则。", fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp))
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("知道了") } }
     )
 }
 

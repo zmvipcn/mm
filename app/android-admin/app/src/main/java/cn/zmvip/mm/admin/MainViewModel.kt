@@ -13,6 +13,8 @@ import cn.zmvip.mm.admin.data.AdminSession
 import cn.zmvip.mm.admin.data.AdminStats
 import cn.zmvip.mm.admin.data.AdminUser
 import cn.zmvip.mm.admin.data.AdminWallet
+import cn.zmvip.mm.admin.data.ApiKeyCreateResult
+import cn.zmvip.mm.admin.data.ApiKeyInfo
 import cn.zmvip.mm.admin.data.ApiException
 import cn.zmvip.mm.admin.data.AppRelease
 import cn.zmvip.mm.admin.data.AuthResult
@@ -147,6 +149,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var tradePasswordError by mutableStateOf<String?>(null)
         private set
+    var apiKeys by mutableStateOf<List<ApiKeyInfo>>(emptyList())
+        private set
+    var apiKeyTotal by mutableStateOf(0)
+        private set
+    var apiKeyPage by mutableStateOf(1)
+        private set
+    var apiKeyQuery by mutableStateOf("")
+    var apiKeysLoading by mutableStateOf(false)
+        private set
+    var apiKeyBusy by mutableStateOf(false)
+        private set
+    var apiKeyError by mutableStateOf<String?>(null)
+        private set
+    var newApiKey by mutableStateOf<String?>(null)
+        private set
     var actionFeedbackId by mutableStateOf(0L)
         private set
     var actionAppId by mutableStateOf(0L)
@@ -265,6 +282,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         fileScope = "uploads"
         fileQuery = ""
         fileToOpen = null
+        apiKeys = emptyList()
+        apiKeyTotal = 0
+        apiKeyPage = 1
+        apiKeyQuery = ""
+        newApiKey = null
+        apiKeyError = null
         apps = emptyList()
         appTotal = 0
         appPlatformFilter = ""
@@ -286,9 +309,140 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun selectTab(index: Int) {
         tab = index
-        if (index != 4) morePage = ""
+        if (index != 5) morePage = ""
         error = null
         notice = null
+        if (index == 4) viewModelScope.launch { loadApiKeys(true) }
+    }
+
+    private suspend fun loadApiKeys(reset: Boolean) {
+        if (apiKeysLoading) return
+        apiKeysLoading = true
+        apiKeyError = null
+        try {
+            val target = if (reset) 1 else apiKeyPage + 1
+            val result = repo.apiKeys(target, 20, apiKeyQuery)
+            apiKeys = if (reset) result.list else apiKeys + result.list
+            apiKeyTotal = result.total
+            apiKeyPage = result.page
+        } catch (e: Exception) {
+            apiKeyError = friendly(e)
+        } finally {
+            apiKeysLoading = false
+        }
+    }
+
+    fun searchApiKeys(query: String) {
+        apiKeyQuery = query
+        viewModelScope.launch { loadApiKeys(true) }
+    }
+
+    fun loadMoreApiKeys() {
+        viewModelScope.launch { loadApiKeys(false) }
+    }
+
+    fun createApiKey(
+        name: String,
+        scopes: List<String>,
+        remark: String,
+        tradePassword: String,
+        onDone: (String?) -> Unit
+    ) {
+        if (apiKeyBusy) return
+        viewModelScope.launch {
+            apiKeyBusy = true
+            apiKeyError = null
+            try {
+                val result: ApiKeyCreateResult = repo.createApiKey(name, scopes, remark, tradePassword)
+                newApiKey = result.key
+                notice = "API 密钥已创建"
+                onDone(null)
+                loadApiKeys(true)
+            } catch (e: Exception) {
+                val message = friendly(e)
+                apiKeyError = message
+                onDone(message)
+            } finally {
+                apiKeyBusy = false
+            }
+        }
+    }
+
+    fun updateApiKey(
+        id: Long,
+        name: String,
+        scopes: List<String>,
+        remark: String,
+        status: Int,
+        tradePassword: String,
+        onDone: (String?) -> Unit
+    ) {
+        if (apiKeyBusy) return
+        viewModelScope.launch {
+            apiKeyBusy = true
+            apiKeyError = null
+            try {
+                repo.updateApiKey(id, name, scopes, remark, status, tradePassword)
+                notice = "API 密钥已更新"
+                onDone(null)
+                loadApiKeys(true)
+            } catch (e: Exception) {
+                val message = friendly(e)
+                apiKeyError = message
+                onDone(message)
+            } finally {
+                apiKeyBusy = false
+            }
+        }
+    }
+
+    fun rotateApiKey(id: Long, tradePassword: String, onDone: (String?) -> Unit) {
+        if (apiKeyBusy) return
+        viewModelScope.launch {
+            apiKeyBusy = true
+            apiKeyError = null
+            try {
+                val result = repo.rotateApiKey(id, tradePassword)
+                newApiKey = result.key
+                notice = "API 密钥已轮换"
+                onDone(null)
+                loadApiKeys(true)
+            } catch (e: Exception) {
+                val message = friendly(e)
+                apiKeyError = message
+                onDone(message)
+            } finally {
+                apiKeyBusy = false
+            }
+        }
+    }
+
+    fun deleteApiKey(id: Long, tradePassword: String, onDone: (String?) -> Unit) {
+        if (apiKeyBusy) return
+        viewModelScope.launch {
+            apiKeyBusy = true
+            apiKeyError = null
+            try {
+                repo.deleteApiKey(id, tradePassword)
+                notice = "API 密钥已删除"
+                onDone(null)
+                loadApiKeys(true)
+            } catch (e: Exception) {
+                val message = friendly(e)
+                apiKeyError = message
+                onDone(message)
+            } finally {
+                apiKeyBusy = false
+            }
+        }
+    }
+
+    fun clearNewApiKey() {
+        newApiKey = null
+    }
+
+    fun clearApiKeyError() {
+        apiKeyError = null
     }
 
     fun openMore(page: String) {
@@ -314,7 +468,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 1 -> loadUsers(true)
                 2 -> loadFeedback(true)
                 3 -> loadApps()
-                4 -> when (morePage) {
+                4 -> loadApiKeys(true)
+                5 -> when (morePage) {
                     "files" -> loadFiles()
                     "settings" -> loadSettings()
                     else -> loadAll()

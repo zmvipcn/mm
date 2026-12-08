@@ -269,6 +269,7 @@
       <AdminFiles v-else-if="menu === 'files'" />
       <AdminApps v-else-if="menu === 'apps'" />
       <AdminSettings v-else-if="menu === 'settings'" />
+      <AdminApiKeys v-else-if="menu === 'api'" />
       <AdminHelp v-else-if="menu === 'help'" />
       </main>
     </div>
@@ -416,6 +417,7 @@ import AdminFiles from './admin/AdminFiles.vue'
 import AdminApps from './admin/AdminApps.vue'
 import AdminSettings from './admin/AdminSettings.vue'
 import AdminHelp from './admin/AdminHelp.vue'
+import AdminApiKeys from './admin/AdminApiKeys.vue'
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -432,12 +434,13 @@ function canChangeRole(row: { role: string }) {
   return isSuper.value && roleRank(auth.user?.role) > roleRank(row.role)
 }
 
-const menu = ref<'home' | 'users' | 'files' | 'apps' | 'settings' | 'help'>('home')
+const menu = ref<'home' | 'users' | 'files' | 'apps' | 'api' | 'settings' | 'help'>('home')
 const menus = [
   { key: 'home', label: '首页', icon: HomeFilled },
   { key: 'users', label: '用户管理', icon: User },
   { key: 'files', label: '文件管理', icon: FolderOpened },
   { key: 'apps', label: '客户端管理', icon: Cellphone },
+  { key: 'api', label: 'API 密钥', icon: Key },
   { key: 'settings', label: '系统配置', icon: Setting },
   { key: 'help', label: '帮助', icon: QuestionFilled }
 ] as const

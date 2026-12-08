@@ -87,6 +87,19 @@ type WalletTransaction struct {
 	CreatedAt        time.Time `json:"created_at"`
 }
 
+type APIKey struct {
+	ID         int64     `json:"id"`
+	Name       string    `json:"name"`
+	KeyPrefix  string    `json:"key_prefix"`
+	Scopes     string    `json:"scopes"`
+	Status     int       `json:"status"`
+	Remark     string    `json:"remark"`
+	LastUsedAt string    `json:"last_used_at,omitempty"`
+	CreatedBy  int       `json:"created_by"`
+	CreatedAt  time.Time `json:"created_at"`
+	UpdatedAt  time.Time `json:"updated_at"`
+}
+
 type DeviceToken struct {
 	UID      int    `json:"uid"`
 	Platform string `json:"platform"`

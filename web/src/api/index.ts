@@ -1,5 +1,6 @@
 import http from './http'
 import type {
+  ApiKeyInfo,
   AppRelease,
   AuthResult,
   ContactUser,
@@ -197,6 +198,25 @@ export const adminApi = {
     http.post<any, Wallet>(
       `/admin/wallets/${uid}/adjust`,
       { amount, remark },
+      { headers: { 'X-Trade-Password': tradePassword } }
+    ),
+  apiKeys: (params: Record<string, any>) =>
+    http.get<any, { list: ApiKeyInfo[]; total: number; page: number; size: number }>(
+      '/admin/api-keys',
+      { params }
+    ),
+  createApiKey: (payload: Record<string, any>) =>
+    http.post<any, { key: string; item: ApiKeyInfo }>('/admin/api-keys', payload),
+  updateApiKey: (id: number, payload: Record<string, any>) =>
+    http.put<any, ApiKeyInfo>(`/admin/api-keys/${id}`, payload),
+  deleteApiKey: (id: number, tradePassword: string) =>
+    http.delete(`/admin/api-keys/${id}`, {
+      headers: { 'X-Trade-Password': tradePassword }
+    }),
+  rotateApiKey: (id: number, tradePassword: string) =>
+    http.post<any, { key: string; item: ApiKeyInfo }>(
+      `/admin/api-keys/${id}/rotate`,
+      {},
       { headers: { 'X-Trade-Password': tradePassword } }
     )
 }

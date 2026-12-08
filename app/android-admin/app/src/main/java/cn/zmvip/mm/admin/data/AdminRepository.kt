@@ -88,6 +88,69 @@ class AdminRepository(private val session: AdminSession) {
 
     suspend fun walletInfo(): AdminWallet = io { AdminApi.get("/wallet") }
 
+    suspend fun apiKeys(page: Int, size: Int, q: String): PageResult<ApiKeyInfo> = io {
+        val params = buildMap {
+            put("page", page.toString())
+            put("size", size.toString())
+            if (q.isNotBlank()) put("q", q)
+        }
+        AdminApi.get("/admin/api-keys", params)
+    }
+
+    suspend fun createApiKey(
+        name: String,
+        scopes: List<String>,
+        remark: String,
+        tradePassword: String
+    ): ApiKeyCreateResult = io {
+        AdminApi.post(
+            "/admin/api-keys",
+            mapOf(
+                "name" to name,
+                "scopes" to scopes,
+                "remark" to remark,
+                "trade_password" to tradePassword
+            )
+        )
+    }
+
+    suspend fun updateApiKey(
+        id: Long,
+        name: String,
+        scopes: List<String>,
+        remark: String,
+        status: Int,
+        tradePassword: String
+    ): ApiKeyInfo = io {
+        AdminApi.put(
+            "/admin/api-keys/$id",
+            mapOf(
+                "name" to name,
+                "scopes" to scopes,
+                "remark" to remark,
+                "status" to status,
+                "trade_password" to tradePassword
+            )
+        )
+    }
+
+    suspend fun deleteApiKey(id: Long, tradePassword: String) {
+        io {
+            AdminApi.delete<Unit>(
+                "/admin/api-keys/$id",
+                extraHeaders = mapOf("X-Trade-Password" to tradePassword)
+            )
+        }
+    }
+
+    suspend fun rotateApiKey(id: Long, tradePassword: String): ApiKeyCreateResult = io {
+        AdminApi.post(
+            "/admin/api-keys/$id/rotate",
+            null,
+            extraHeaders = mapOf("X-Trade-Password" to tradePassword)
+        )
+    }
+
     suspend fun setTradePassword(newPassword: String, oldPassword: String): TradePasswordResult = io {
         AdminApi.put(
             "/wallet/trade-password",

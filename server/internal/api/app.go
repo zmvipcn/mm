@@ -44,7 +44,7 @@ func (a *App) Router() *gin.Engine {
 
 	corsCfg := cors.DefaultConfig()
 	corsCfg.AllowOrigins = a.Cfg.CORSOrigins
-	corsCfg.AllowHeaders = []string{"Origin", "Content-Type", "Authorization", "Accept"}
+	corsCfg.AllowHeaders = []string{"Origin", "Content-Type", "Authorization", "Accept", "X-Api-Key", "X-Trade-Password"}
 	corsCfg.AllowMethods = []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"}
 	corsCfg.ExposeHeaders = []string{"Content-Length"}
 	corsCfg.AllowCredentials = true
@@ -68,6 +68,27 @@ func (a *App) Router() *gin.Engine {
 		api.POST("/auth/register", a.Register)
 		api.POST("/auth/login", a.Login)
 		api.GET("/ws", a.ServeWS)
+
+		open := api.Group("/open")
+		open.Use(a.APIKeyAuth())
+		{
+			open.GET("", a.OpenAPIInfo)
+			open.POST("/login", a.APIScope("login"), a.OpenLogin)
+			open.GET("/users/:uid", a.APIScope("user:read"), a.OpenUserInfo)
+			openUser := open.Group("")
+			openUser.Use(a.AuthRequired())
+			{
+				openUser.GET("/me", a.APIScope("user:read"), a.Me)
+				openUser.GET("/friends", a.APIScope("chat"), a.ListFriends)
+				openUser.GET("/conversations", a.APIScope("chat"), a.ListConversations)
+				openUser.POST("/conversations/direct", a.APIScope("chat"), a.CreateDirectConversation)
+				openUser.GET("/conversations/:id/messages", a.APIScope("chat"), a.ListMessages)
+				openUser.POST("/conversations/:id/messages", a.APIScope("chat"), a.SendMessage)
+				openUser.GET("/wallet", a.APIScope("wallet"), a.WalletInfo)
+				openUser.GET("/wallet/transactions", a.APIScope("wallet"), a.WalletTransactions)
+				openUser.POST("/wallet/transfer", a.APIScope("wallet"), a.Transfer)
+			}
+		}
 
 		auth := api.Group("")
 		auth.Use(a.AuthRequired())
@@ -134,6 +155,11 @@ func (a *App) Router() *gin.Engine {
 				admin.DELETE("/feedback/:id", a.AdminDeleteFeedback)
 				admin.GET("/wallets/:uid", a.AdminGetWallet)
 				admin.POST("/wallets/:uid/adjust", a.AdminAdjustWallet)
+				admin.GET("/api-keys", a.AdminListAPIKeys)
+				admin.POST("/api-keys", a.AdminCreateAPIKey)
+				admin.PUT("/api-keys/:id", a.AdminUpdateAPIKey)
+				admin.DELETE("/api-keys/:id", a.AdminDeleteAPIKey)
+				admin.POST("/api-keys/:id/rotate", a.AdminRotateAPIKey)
 			}
 		}
 	}

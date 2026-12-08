@@ -147,3 +147,16 @@ export interface SiteConfig {
   feedback_enabled: boolean
   app_download_note: string
 }
+
+export interface ApiKeyInfo {
+  id: number
+  name: string
+  key_prefix: string
+  scopes: string
+  status: number
+  remark: string
+  last_used_at?: string
+  created_by: number
+  created_at: string
+  updated_at: string
+}

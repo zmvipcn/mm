@@ -109,37 +109,41 @@ func (a *App) Login(c *gin.Context) {
 		util.BadRequest(c, "参数格式不正确")
 		return
 	}
-	req.Account = strings.TrimSpace(req.Account)
-	if req.Account == "" || req.Password == "" {
-		util.BadRequest(c, "请输入账号和密码")
+	user, status, message := a.authenticate(req.Account, req.Password)
+	if user == nil {
+		util.Fail(c, status, message)
 		return
 	}
+	a.issueToken(c, user)
+}
 
+func (a *App) authenticate(account, password string) (*model.User, int, string) {
+	account = strings.TrimSpace(account)
+	if account == "" || password == "" {
+		return nil, http.StatusBadRequest, "请输入账号和密码"
+	}
 	row := a.DB.QueryRow(`SELECT id, uid, username, nickname, avatar, bio, role, user_group, status, created_at, last_seen_at, password_hash
-		FROM users WHERE username = ?`, req.Account)
+		FROM users WHERE username = ?`, account)
 	u, err := scanUserLogin(row)
 	if err == sql.ErrNoRows {
-		if uid, e := strconv.Atoi(req.Account); e == nil && uid >= 1000 {
+		if uid, e := strconv.Atoi(account); e == nil && uid >= 1000 {
 			row = a.DB.QueryRow(`SELECT id, uid, username, nickname, avatar, bio, role, user_group, status, created_at, last_seen_at, password_hash
 				FROM users WHERE uid = ?`, uid)
 			u, err = scanUserLogin(row)
 		}
 	}
 	if err != nil {
-		util.Unauthorized(c, "账号或密码错误")
-		return
+		return nil, http.StatusUnauthorized, "账号或密码错误"
 	}
 	if u.Status != 1 {
-		util.Forbidden(c, "账号已被禁用")
-		return
+		return nil, http.StatusForbidden, "账号已被禁用"
 	}
-	if bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(req.Password)) != nil {
-		util.Unauthorized(c, "账号或密码错误")
-		return
+	if bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(password)) != nil {
+		return nil, http.StatusUnauthorized, "账号或密码错误"
 	}
 	_, _ = a.DB.Exec("UPDATE users SET last_seen_at = NOW() WHERE uid = ?", u.UID)
 	user := u.User
-	a.issueToken(c, &user)
+	return &user, 0, ""
 }
 
 type loginUser struct {
