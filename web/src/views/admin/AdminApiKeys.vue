@@ -114,6 +114,12 @@
         <template #title>密钥只在创建 / 轮换时完整显示一次，请立即保存到服务端环境变量，切勿暴露在前端代码或仓库中。</template>
       </el-alert>
 
+      <div class="docs-link">
+        <span>公开文档</span>
+        <a :href="docsUrl" target="_blank" rel="noopener">{{ docsUrl }}</a>
+        <el-button size="small" :icon="CopyDocument" @click="copyDocsUrl">复制地址</el-button>
+      </div>
+
       <div class="docs-block">
         <h4>1. 基础信息</h4>
         <div class="kv">
@@ -274,6 +280,7 @@ import { adminApi } from '../../api'
 import type { ApiKeyInfo } from '../../api/types'
 import { formatFullTime } from '../../utils/format'
 
+const docsUrl = `${window.location.origin}/api-docs`
 const keys = ref<ApiKeyInfo[]>([])
 const total = ref(0)
 const page = ref(1)
@@ -330,6 +337,15 @@ function splitDomains(value: string) {
 
 function scopeLabel(value: string) {
   return scopeOptions.find((item) => item.value === value)?.label || value
+}
+
+async function copyDocsUrl() {
+  try {
+    await navigator.clipboard.writeText(docsUrl)
+    ElMessage.success('文档地址已复制')
+  } catch {
+    ElMessage.info(docsUrl)
+  }
 }
 
 async function load(target = page.value) {
@@ -555,6 +571,31 @@ onMounted(() => load(1))
 
 .docs-card :deep(.el-alert) {
   margin-bottom: 8px;
+}
+
+.docs-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 14px 0 2px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #eef2ff;
+}
+
+.docs-link span {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #6366f1;
+}
+
+.docs-link a {
+  flex: 1;
+  min-width: 200px;
+  font-size: 12px;
+  color: #4f46e5;
+  word-break: break-all;
 }
 
 .docs-block {

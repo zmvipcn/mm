@@ -51,6 +51,11 @@ const router = createRouter({
       name: 'download',
       component: () => import('../views/DownloadView.vue')
     },
+    {
+      path: '/api-docs',
+      name: 'api-docs',
+      component: () => import('../views/ApiDocsView.vue')
+    },
     { path: '/:pathMatch(.*)*', redirect: '/' }
   ]
 })

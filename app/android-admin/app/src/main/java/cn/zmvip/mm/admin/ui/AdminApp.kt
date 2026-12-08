@@ -306,6 +306,8 @@ private data class TabSpec(
     val icon: androidx.compose.ui.graphics.vector.ImageVector
 )
 
+private const val PUBLIC_API_DOCS = "https://mm.zmvip.cn/api-docs"
+
 private val tabs = listOf(
     TabSpec("概览", "管理概览", Icons.Rounded.Dashboard),
     TabSpec("用户", "用户管理", Icons.Rounded.People),
@@ -2135,6 +2137,28 @@ private fun ApiKeysTab(vm: MainViewModel) {
                     .height(40.dp)
             ) { Text("部署说明", fontSize = 11.5.sp, maxLines = 1, softWrap = false) }
         }
+        Surface(
+            color = Color(0xFFEEF2FF),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 2.dp)
+        ) {
+            Row(
+                modifier = Modifier.padding(start = 10.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("公开部署说明", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF6366F1))
+                    Text(PUBLIC_API_DOCS, fontSize = 10.sp, color = Color(0xFF4F46E5), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                TextButton(onClick = {
+                    copyToClipboard(context, "公开部署说明", PUBLIC_API_DOCS)
+                    Toast.makeText(context, "文档地址已复制", Toast.LENGTH_SHORT).show()
+                }) { Text("复制地址", fontSize = 11.sp) }
+                TextButton(onClick = { openUrl(context, PUBLIC_API_DOCS) }) { Text("打开", fontSize = 11.sp) }
+            }
+        }
         Text(
             "API 密钥用于第三方服务端接入，完整密钥仅创建/轮换时显示一次。",
             fontSize = 10.5.sp,
@@ -2516,12 +2540,30 @@ private fun ApiKeyResultDialog(key: String, onCopy: () -> Unit, onDismiss: () ->
 
 @Composable
 private fun ApiDocsDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("部署与接入说明") },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                Text("接口地址", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Surface(
+                    color = Color(0xFFEEF2FF),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(10.dp)) {
+                        Text("公开文档（无需登录）", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF6366F1))
+                        Text(PUBLIC_API_DOCS, fontSize = 10.5.sp, color = Color(0xFF4F46E5), modifier = Modifier.padding(top = 2.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            TextButton(onClick = {
+                                copyToClipboard(context, "公开部署说明", PUBLIC_API_DOCS)
+                                Toast.makeText(context, "文档地址已复制", Toast.LENGTH_SHORT).show()
+                            }) { Text("复制地址", fontSize = 11.sp) }
+                            TextButton(onClick = { openUrl(context, PUBLIC_API_DOCS) }) { Text("浏览器打开", fontSize = 11.sp) }
+                        }
+                    }
+                }
+                Text("接口地址", fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp))
                 Text("https://mm.zmvip.cn/api/open", fontSize = 11.5.sp, color = Color(0xFF4F46E5), modifier = Modifier.padding(top = 3.dp))
                 Text("请求头", fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp))
                 Text("X-Api-Key: mm_xxxxxxxx\nAuthorization: Bearer <登录返回的 token>", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 3.dp))
