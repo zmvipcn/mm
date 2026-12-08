@@ -137,11 +137,12 @@ func requestOriginHost(c *gin.Context) string {
 }
 
 func apiDomainsAllow(domains, host string) bool {
-	if strings.TrimSpace(domains) == "" {
-		return true
+	domains = strings.TrimSpace(domains)
+	if domains == "" {
+		return false
 	}
 	if host == "" {
-		return true
+		return false
 	}
 	for _, raw := range strings.Split(domains, ",") {
 		d := strings.TrimSpace(raw)
@@ -244,6 +245,10 @@ func (a *App) AdminCreateAPIKey(c *gin.Context) {
 		util.BadRequest(c, "安全域名格式不正确")
 		return
 	}
+	if domains == "" {
+		util.BadRequest(c, "请至少填写一个安全域名")
+		return
+	}
 	if !a.checkTradePasswordOrFail(c, req.TradePassword) {
 		return
 	}
@@ -290,6 +295,10 @@ func (a *App) AdminUpdateAPIKey(c *gin.Context) {
 	domains, ok := normalizeAPIDomains(req.Domains)
 	if !ok {
 		util.BadRequest(c, "安全域名格式不正确")
+		return
+	}
+	if domains == "" {
+		util.BadRequest(c, "请至少填写一个安全域名")
 		return
 	}
 	status := 1
@@ -395,7 +404,18 @@ func (a *App) APIKeyAuth() gin.HandlerFunc {
 			c.Abort()
 			return
 		}
-		if !apiDomainsAllow(domains, requestOriginHost(c)) {
+		host := requestOriginHost(c)
+		if strings.TrimSpace(domains) == "" {
+			util.Forbidden(c, "该密钥未配置安全域名，禁止调用")
+			c.Abort()
+			return
+		}
+		if host == "" {
+			util.Forbidden(c, "请求缺少 Origin/Referer，必须来自已授权的安全域名")
+			c.Abort()
+			return
+		}
+		if !apiDomainsAllow(domains, host) {
 			util.Forbidden(c, "请求域名未获得 API 密钥授权")
 			c.Abort()
 			return

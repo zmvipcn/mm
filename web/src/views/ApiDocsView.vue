@@ -18,7 +18,7 @@
       <section class="hero">
         <span class="hero-tag">Open API v1</span>
         <h2>把 MM 的账号、联系方式、聊天、M豆与反馈能力接入你的网站</h2>
-        <p>所有接口使用 HTTPS，API 密钥只保存在第三方服务端，用户登录后返回的令牌用于代表用户操作。</p>
+        <p>所有接口使用 HTTPS，且只允许从 API 密钥配置的安全域名调用；API 密钥只保存在第三方服务端，用户登录后返回的令牌用于代表用户操作。</p>
         <div class="url-box">
           <code>{{ pageUrl }}</code>
           <el-button type="primary" plain :icon="CopyDocument" @click="copyUrl">复制地址</el-button>
@@ -109,7 +109,7 @@ curl -X POST https://mm.zmvip.cn/api/open/feedback \
         <ul class="list">
           <li>API 密钥只放在第三方服务端，禁止写进前端 JS、APP 包或公开仓库。</li>
           <li>按最小权限选择 scope，只读用户资料就不要勾选聊天、钱包和反馈。</li>
-          <li>为密钥填写安全域名后，浏览器携带的 Origin / Referer 必须命中授权域名或其子域名；未携带这两个请求头的服务端调用不受域名限制。</li>
+          <li>所有接口调用必须携带 Origin 或 Referer，且主机名命中密钥配置的安全域名或其子域名；未携带或未命中一律拒绝，服务端调用也需显式设置 Origin。</li>
           <li>怀疑泄露时立即在管理后台轮换密钥，旧密钥会立即失效。</li>
           <li>所有请求必须走 HTTPS，建议第三方服务端按用户维度做登录态与频率限制。</li>
           <li>手机号、邮箱属于敏感信息，请仅在获得用户授权后查询和存储。</li>

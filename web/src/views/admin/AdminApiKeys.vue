@@ -50,7 +50,7 @@
                 {{ domain }}
               </el-tag>
             </div>
-            <span v-else class="time-text">不限制</span>
+            <span v-else class="time-text">未配置，禁止调用</span>
           </template>
         </el-table-column>
         <el-table-column label="状态" width="90">
@@ -135,7 +135,7 @@
           <code>Authorization: Bearer &lt;登录返回的 token&gt;</code>
         </div>
         <p class="docs-tip">
-          「查询用户资料」「提交反馈」只需 API 密钥；聊天、钱包、联系方式接口必须同时携带 API 密钥和用户令牌。密钥权限需与接口匹配。
+          所有接口请求必须来自密钥配置的安全域名（Origin/Referer 主机名）。「查询用户资料」「提交反馈」只需 API 密钥；聊天、钱包、联系方式接口必须同时携带 API 密钥和用户令牌。
         </p>
       </div>
 
@@ -205,7 +205,7 @@ curl -X POST https://mm.zmvip.cn/api/open/feedback \
           <li>API 密钥只放在第三方服务端，禁止写进前端 JS、APP 包或公开仓库。</li>
           <li>按最小权限选择 scope；只读用户信息就不要勾选聊天和钱包。</li>
           <li>怀疑泄露时立即「轮换」密钥，旧密钥会立即失效。</li>
-          <li>为密钥填写安全域名后，浏览器携带的 Origin / Referer 必须命中授权域名或其子域名；未携带这两个请求头的服务端调用不受域名限制。</li>
+          <li>所有 API 调用必须携带 Origin 或 Referer，且主机名命中密钥配置的安全域名或其子域名；未携带或未命中一律拒绝，服务端调用也需显式设置 Origin。</li>
           <li>所有请求必须走 HTTPS；建议第三方服务端按用户维度做登录态与频率限制。</li>
           <li>新建、编辑、轮换、删除密钥均需管理员 6 位交易密码。</li>
         </ul>
@@ -226,9 +226,9 @@ curl -X POST https://mm.zmvip.cn/api/open/feedback \
       <el-input
         v-model="form.domains"
         maxlength="1000"
-        placeholder="多个域名用逗号分隔，如 m.zmvip.cn, api.abc.com"
+        placeholder="必填，多个域名用逗号分隔，如 m.zmvip.cn, api.abc.com"
       />
-      <p class="field-tip">授权主域名后其子域名自动放行；留空表示不限制来源域名。</p>
+      <p class="field-tip">必填：只有来自这些域名的请求才能调用，授权主域名后其子域名自动放行。</p>
       <label class="label">备注</label>
       <el-input v-model="form.remark" maxlength="120" placeholder="用途说明（选填）" />
       <template v-if="editId">
@@ -389,6 +389,10 @@ async function submitForm() {
   }
   if (!form.scopes.length) {
     ElMessage.warning('请至少选择一个权限')
+    return
+  }
+  if (!splitDomains(form.domains).length) {
+    ElMessage.warning('请至少填写一个安全域名')
     return
   }
   if (!/^\d{6}$/.test(form.tradePassword)) {

@@ -2292,7 +2292,7 @@ private fun ApiKeyCard(
                 }
             }
             Text(
-                if (item.domainList.isEmpty()) "安全域名：不限制" else "安全域名：" + item.domainList.joinToString("、"),
+                if (item.domainList.isEmpty()) "安全域名：未配置，禁止调用" else "安全域名：" + item.domainList.joinToString("、"),
                 fontSize = 10.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 6.dp)
@@ -2366,13 +2366,13 @@ private fun ApiKeyFormDialog(vm: MainViewModel, target: ApiKeyInfo?, onDismiss: 
                 OutlinedTextField(
                     value = domains,
                     onValueChange = { domains = it.take(1000) },
-                    label = { Text("安全域名（选填）") },
+                    label = { Text("安全域名（必填）") },
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 10.dp)
                 )
                 Text(
-                    "多个域名用逗号分隔，授权主域名后子域名自动放行；留空不限制。",
+                    "必填：所有接口调用必须携带 Origin/Referer 且命中这些域名，未填写无法创建密钥。",
                     fontSize = 10.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 5.dp)
@@ -2430,9 +2430,10 @@ private fun ApiKeyFormDialog(vm: MainViewModel, target: ApiKeyInfo?, onDismiss: 
                 onClick = {
                     if (name.isBlank()) { errorText = "请输入密钥名称"; return@TextButton }
                     if (scopes.isEmpty()) { errorText = "请至少选择一个权限"; return@TextButton }
-                    if (tradePassword.length != 6) { errorText = "请输入 6 位数字交易密码"; return@TextButton }
                     val domainList = domains.split(",", "\n")
                         .map { it.trim() }.filter { it.isNotEmpty() }
+                    if (domainList.isEmpty()) { errorText = "请至少填写一个安全域名"; return@TextButton }
+                    if (tradePassword.length != 6) { errorText = "请输入 6 位数字交易密码"; return@TextButton }
                     if (target == null) {
                         vm.createApiKey(name.trim(), scopes, domainList, remark.trim(), tradePassword) { err ->
                             if (err == null) onDismiss() else errorText = err
@@ -2573,7 +2574,7 @@ private fun ApiDocsDialog(onDismiss: () -> Unit) {
                         "2. 把完整密钥保存到第三方服务端环境变量，禁止写入前端或仓库。\n" +
                         "3. 调用 POST /api/open/login（账号 + 密码 + X-Api-Key）获取用户 token。\n" +
                         "4. 聊天、钱包、反馈与联系方式接口需同时携带 X-Api-Key 和 Authorization。\n" +
-                        "5. 可为密钥填写安全域名，授权主域名后子域名自动放行；浏览器请求的 Origin / Referer 必须命中，未携带这两个请求头的服务端调用不受限制。\n" +
+                        "5. 所有接口调用必须携带 Origin / Referer，且主机名命中密钥配置的安全域名或其子域名；未携带或未命中一律拒绝，服务端调用也需显式设置 Origin。\n" +
                         "6. 怀疑泄露时立即轮换密钥，旧密钥会立即失效。",
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
