@@ -181,7 +181,49 @@ data class SiteSettings(
     @SerializedName("register_enabled") val registerEnabled: String = "1",
     @SerializedName("maintenance_mode") val maintenanceMode: String = "0",
     @SerializedName("feedback_enabled") val feedbackEnabled: String = "1",
-    @SerializedName("app_download_note") val appDownloadNote: String = ""
+    @SerializedName("app_download_note") val appDownloadNote: String = "",
+    @SerializedName("smtp_enabled") val smtpEnabled: String = "0",
+    @SerializedName("smtp_host") val smtpHost: String = "",
+    @SerializedName("smtp_port") val smtpPort: String = "465",
+    @SerializedName("smtp_username") val smtpUsername: String = "",
+    @SerializedName("smtp_password_set") val smtpPasswordSet: String = "0",
+    @SerializedName("smtp_secure") val smtpSecure: String = "ssl",
+    @SerializedName("smtp_from") val smtpFrom: String = "",
+    @SerializedName("smtp_from_name") val smtpFromName: String = "MM",
+    @SerializedName("sms_enabled") val smsEnabled: String = "0",
+    @SerializedName("sms_provider") val smsProvider: String = "aliyun",
+    @SerializedName("aliyun_access_key_id") val aliyunAccessKeyId: String = "",
+    @SerializedName("aliyun_access_key_secret_set") val aliyunAccessKeySecretSet: String = "0",
+    @SerializedName("aliyun_sign_name") val aliyunSignName: String = "",
+    @SerializedName("aliyun_template_code") val aliyunTemplateCode: String = "",
+    @SerializedName("tencent_secret_id") val tencentSecretId: String = "",
+    @SerializedName("tencent_secret_key_set") val tencentSecretKeySet: String = "0",
+    @SerializedName("tencent_sdk_app_id") val tencentSdkAppId: String = "",
+    @SerializedName("tencent_sign_name") val tencentSignName: String = "",
+    @SerializedName("tencent_template_id") val tencentTemplateId: String = ""
+)
+
+data class SystemInfo(
+    @SerializedName("app_env") val appEnv: String = "",
+    val port: String = "",
+    @SerializedName("public_base_url") val publicBaseUrl: String = "",
+    @SerializedName("go_version") val goVersion: String = "",
+    val os: String = "",
+    val arch: String = "",
+    val cpu: Int = 0,
+    val goroutines: Int = 0,
+    @SerializedName("uptime_seconds") val uptimeSeconds: Long = 0,
+    @SerializedName("server_time") val serverTime: String = "",
+    @SerializedName("db_ok") val dbOk: Boolean = false,
+    @SerializedName("redis_ok") val redisOk: Boolean = false,
+    val users: Int = 0,
+    val conversations: Int = 0,
+    val messages: Int = 0,
+    @SerializedName("api_keys") val apiKeys: Int = 0,
+    @SerializedName("app_releases") val appReleases: Int = 0,
+    @SerializedName("upload_dir") val uploadDir: String = "",
+    @SerializedName("download_dir") val downloadDir: String = "",
+    @SerializedName("private_dir") val privateDir: String = ""
 )
 
 class ApiException(val code: Int, override val message: String) : Exception(message)

@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -49,6 +50,7 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.Pause
@@ -56,6 +58,7 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.People
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Sms
 import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SystemUpdate
@@ -64,15 +67,19 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -83,6 +90,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -116,6 +124,7 @@ import cn.zmvip.mm.admin.data.platformLabel
 import cn.zmvip.mm.admin.data.roleLabel
 import cn.zmvip.mm.admin.data.roleRank
 import cn.zmvip.mm.admin.data.statusLabel
+import kotlinx.coroutines.launch
 import java.io.File
 
 private val HeaderBrush = Brush.linearGradient(listOf(Color(0xFF4F46E5), Color(0xFF9333EA)))
@@ -289,61 +298,167 @@ private val tabs = listOf(
     TabSpec("概览", "管理概览", Icons.Rounded.Dashboard),
     TabSpec("用户", "用户管理", Icons.Rounded.People),
     TabSpec("反馈", "用户反馈", Icons.Rounded.Email),
-    TabSpec("版本", "客户端版本", Icons.Rounded.Apps),
-    TabSpec("API", "API 密钥", Icons.Rounded.Lock),
-    TabSpec("我的", "我的账号", Icons.Rounded.Person)
+    TabSpec("文件", "文件", Icons.Rounded.Folder),
+    TabSpec("更多", "更多", Icons.Rounded.Apps)
+)
+
+private val moreSections = listOf(
+    Triple("api", "API", Icons.Rounded.Lock),
+    Triple("system", "系统配置", Icons.Rounded.Settings),
+    Triple("info", "系统信息", Icons.Rounded.Info),
+    Triple("email", "邮箱配置", Icons.Rounded.Email),
+    Triple("sms", "短信配置", Icons.Rounded.Sms)
 )
 
 @Composable
 private fun MainView(vm: MainViewModel) {
     val context = LocalContext.current
+    val drawerState = rememberDrawerState(DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
     LaunchedEffect(vm.fileToOpen) {
         val shared = vm.fileToOpen ?: return@LaunchedEffect
         openSharedFile(context, shared)
         vm.consumeFileToOpen()
     }
-    Scaffold(
-        containerColor = SoftBackground,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        bottomBar = {
-            NavigationBar(containerColor = Color.White, tonalElevation = 0.dp) {
-                tabs.forEachIndexed { index, spec ->
-                    NavigationBarItem(
-                        selected = vm.tab == index,
-                        onClick = { vm.selectTab(index) },
-                        icon = { Icon(spec.icon, contentDescription = spec.label) },
-                        label = { Text(spec.label, fontSize = 10.sp) }
-                    )
-                }
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        gesturesEnabled = vm.tab == 0,
+        drawerContent = {
+            ModalDrawerSheet(
+                modifier = Modifier.fillMaxWidth(0.75f),
+                drawerContainerColor = SoftBackground
+            ) {
+                ProfileTab(vm)
             }
         }
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-        ) {
-            Header(vm)
-            Banner(vm)
-            Box(modifier = Modifier.weight(1f)) {
-                when (vm.tab) {
-                    0 -> OverviewTab(vm)
-                    1 -> UsersTab(vm)
-                    2 -> FeedbackTab(vm)
-                    3 -> AppsTab(vm)
-                    4 -> ApiKeysTab(vm)
-                    else -> if (vm.morePage.isBlank()) ProfileTab(vm) else MoreScreen(vm)
+    ) {
+        Scaffold(
+            containerColor = SoftBackground,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            bottomBar = {
+                NavigationBar(containerColor = Color.White, tonalElevation = 0.dp) {
+                    tabs.forEachIndexed { index, spec ->
+                        NavigationBarItem(
+                            selected = vm.tab == index,
+                            onClick = { vm.selectTab(index) },
+                            icon = { Icon(spec.icon, contentDescription = spec.label) },
+                            label = { Text(spec.label, fontSize = 10.sp) }
+                        )
+                    }
+                }
+            }
+        ) { padding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+            ) {
+                Header(vm, onOpenProfile = { scope.launch { drawerState.open() } })
+                Banner(vm)
+                Box(modifier = Modifier.weight(1f)) {
+                    when (vm.tab) {
+                        0 -> OverviewTab(vm)
+                        1 -> UsersTab(vm)
+                        2 -> FeedbackTab(vm)
+                        3 -> FileTab(vm)
+                        4 -> MoreTab(vm)
+                    }
                 }
             }
         }
     }
 }
 
-private fun headerTitle(vm: MainViewModel): String = when {
-    vm.tab == 5 && vm.morePage == "files" -> "文件管理"
-    vm.tab == 5 && vm.morePage == "settings" -> "系统设置"
+@Composable
+private fun FileTab(vm: MainViewModel) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FilterChip("客户端版本", vm.filePage == "apps", { vm.selectFilePage("apps") })
+            FilterChip("文件管理", vm.filePage == "files", { vm.selectFilePage("files") })
+        }
+        Box(modifier = Modifier.weight(1f)) {
+            if (vm.filePage == "apps") AppsTab(vm) else FilesScreen(vm)
+        }
+    }
+}
+
+@Composable
+private fun MoreTab(vm: MainViewModel) {
+    Row(modifier = Modifier.fillMaxSize()) {
+        Surface(color = Color.White, modifier = Modifier
+            .width(96.dp)
+            .fillMaxHeight()) {
+            Column(modifier = Modifier.padding(vertical = 8.dp)) {
+                moreSections.forEach { (key, label, icon) ->
+                    MoreRailItem(
+                        label = label,
+                        icon = icon,
+                        selected = vm.moreSection == key,
+                        onClick = { vm.selectMoreSection(key) }
+                    )
+                }
+            }
+        }
+        Box(modifier = Modifier
+            .weight(1f)
+            .fillMaxHeight()) {
+            when (vm.moreSection) {
+                "system" -> SettingsScreen(vm)
+                "info" -> SystemInfoScreen(vm)
+                "email" -> EmailSettingsScreen(vm)
+                "sms" -> SmsSettingsScreen(vm)
+                else -> ApiKeysTab(vm)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MoreRailItem(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .background(if (selected) Color(0xFFEEF0FF) else Color.Transparent)
+            .padding(horizontal = 10.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = if (selected) Color(0xFF4F46E5) else Color(0xFF94A3B8),
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            label,
+            fontSize = 11.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            color = if (selected) Color(0xFF4F46E5) else Color(0xFF64748B),
+            maxLines = 1
+        )
+    }
+}
+
+private fun headerTitle(vm: MainViewModel): String = when (vm.tab) {
+    3 -> if (vm.filePage == "files") "文件管理" else "客户端版本"
+    4 -> "更多"
     else -> tabs[vm.tab].title
 }
+
+private fun moreSectionTitle(section: String): String =
+    moreSections.firstOrNull { it.first == section }?.second ?: "更多"
 
 @Composable
 private fun HeaderIconButton(onClick: () -> Unit, content: @Composable () -> Unit) {
@@ -359,41 +474,81 @@ private fun HeaderIconButton(onClick: () -> Unit, content: @Composable () -> Uni
 }
 
 @Composable
-private fun Header(vm: MainViewModel) {
-    val inMore = vm.tab == 5 && vm.morePage.isNotBlank()
+private fun Header(vm: MainViewModel, onOpenProfile: () -> Unit) {
+    val me = vm.user
     Box(modifier = Modifier.background(HeaderBrush)) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(start = if (inMore) 4.dp else 16.dp, end = 4.dp, top = 2.dp, bottom = 4.dp),
+                .padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (inMore) {
-                HeaderIconButton(onClick = { vm.backMore() }) {
-                    Icon(
-                        Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "返回",
-                        tint = Color.White,
-                        modifier = Modifier.size(20.dp)
-                    )
+            if (vm.tab == 0 && me != null) {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .clickable(onClick = onOpenProfile)
+                        .padding(end = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .background(Color.White.copy(alpha = 0.22f), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            me.displayName.take(1),
+                            color = Color.White,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Spacer(Modifier.width(7.dp))
+                    Column {
+                        Text(
+                            me.displayName,
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            "UID ${me.uid} · ${roleLabel(me.role)}",
+                            color = Color.White.copy(alpha = 0.8f),
+                            fontSize = 9.sp,
+                            maxLines = 1
+                        )
+                    }
                 }
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    subtitle(vm),
+                    color = Color.White.copy(alpha = 0.78f),
+                    fontSize = 9.5.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+            } else {
+                Text(
+                    headerTitle(vm),
+                    color = Color.White,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    subtitle(vm),
+                    color = Color.White.copy(alpha = 0.78f),
+                    fontSize = 10.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
             }
-            Text(
-                headerTitle(vm),
-                color = Color.White,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                subtitle(vm),
-                color = Color.White.copy(alpha = 0.78f),
-                fontSize = 10.5.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
             HeaderIconButton(onClick = { vm.refresh() }) {
                 Icon(
                     Icons.Rounded.Refresh,
@@ -407,19 +562,23 @@ private fun Header(vm: MainViewModel) {
 }
 
 private fun subtitle(vm: MainViewModel): String {
-    if (vm.tab == 5 && vm.morePage == "files") {
-        return "共 ${vm.fileTotal} 个文件 · ${formatSize(vm.fileTotalSize)}"
-    }
-    if (vm.tab == 5 && vm.morePage == "settings") {
-        return "站点信息与功能开关"
-    }
-    val stats = vm.stats ?: return "仅限管理员访问"
+    val stats = vm.stats
     return when (vm.tab) {
-        0 -> "共 ${stats.users} 位用户 · ${stats.online} 人在线"
+        0 -> if (stats != null) "管理概览 · ${stats.users} 位用户 · ${stats.online} 人在线" else "管理概览"
         1 -> "用户总数 ${vm.userTotal}"
-        2 -> "待处理 ${stats.feedbackPending} 条"
-        3 -> "已登记 ${stats.apps} 个版本"
-        4 -> "共 ${vm.apiKeyTotal} 个密钥"
+        2 -> "待处理 ${stats?.feedbackPending ?: 0} 条"
+        3 -> if (vm.filePage == "files") {
+            "共 ${vm.fileTotal} 个文件 · ${formatSize(vm.fileTotalSize)}"
+        } else {
+            "已登记 ${stats?.apps ?: 0} 个版本"
+        }
+        4 -> when (vm.moreSection) {
+            "api" -> "API 密钥 · 共 ${vm.apiKeyTotal} 个"
+            "system" -> "站点信息与功能开关"
+            "info" -> "运行状态与数据统计"
+            "email" -> "SMTP 发件服务"
+            else -> "阿里云 / 腾讯云短信"
+        }
         else -> roleLabel(vm.user?.role ?: "admin")
     }
 }
@@ -2436,23 +2595,6 @@ private fun ProfileTab(vm: MainViewModel) {
         item {
             SectionCard {
                 MenuRow(
-                    icon = Icons.Rounded.Folder,
-                    title = "文件管理",
-                    subtitle = "聊天文件 / 安装包 / 管理端安装包",
-                    onClick = { vm.openMore("files") }
-                )
-                HorizontalDivider(color = LineColor, modifier = Modifier.padding(vertical = 4.dp))
-                MenuRow(
-                    icon = Icons.Rounded.Settings,
-                    title = "系统设置",
-                    subtitle = "站点信息与功能开关",
-                    onClick = { vm.openMore("settings") }
-                )
-            }
-        }
-        item {
-            SectionCard {
-                MenuRow(
                     icon = Icons.Rounded.Lock,
                     title = "交易密码",
                     subtitle = if (vm.selfWallet?.tradePasswordSet == true) "已设置 · 敏感操作验证" else "未设置 · 敏感操作前请先设置",
@@ -2466,7 +2608,7 @@ private fun ProfileTab(vm: MainViewModel) {
                 ProfileLine("交易密码", if (vm.selfWallet?.tradePasswordSet == true) "已设置" else "未设置")
                 ProfileLine("管理权限", roleLabel(me.role))
                 ProfileLine("客户端版本", "管理端 v${BuildConfig.VERSION_NAME}")
-                ProfileLine("安装包下载", "文件管理 → 管理端安装包")
+                ProfileLine("安装包下载", "文件 → 文件管理 → 管理端安装包")
                 ProfileLine("登录限制", "仅管理员可登录")
             }
         }
@@ -2541,15 +2683,6 @@ private fun ProfileLine(label: String, value: String) {
 }
 
 /* -------------------------------- More pages -------------------------------- */
-
-@Composable
-private fun MoreScreen(vm: MainViewModel) {
-    when (vm.morePage) {
-        "files" -> FilesScreen(vm)
-        "settings" -> SettingsScreen(vm)
-        else -> Box(Modifier.fillMaxSize())
-    }
-}
 
 @Composable
 private fun FilesScreen(vm: MainViewModel) {
@@ -2817,6 +2950,296 @@ private fun SettingsScreen(vm: MainViewModel) {
             ) {
                 Text(if (vm.settingsSaving) "保存中…" else "保存配置", fontSize = 14.sp)
             }
+        }
+        item { Spacer(Modifier.height(12.dp)) }
+    }
+}
+
+
+@Composable
+private fun SystemInfoScreen(vm: MainViewModel) {
+    val info = vm.systemInfo
+    if (vm.systemInfoLoading && info == null) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        return
+    }
+    LazyColumn(
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxSize()
+    ) {
+        item {
+            SectionCard {
+                Text("服务状态", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF475569))
+                Row(modifier = Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Tag(
+                        if (info?.dbOk == true) "数据库正常" else "数据库异常",
+                        if (info?.dbOk == true) Color(0xFF047857) else Color(0xFFB91C1C),
+                        if (info?.dbOk == true) Color(0xFFECFDF5) else Color(0xFFFEF2F2)
+                    )
+                    Tag(
+                        if (info?.redisOk == true) "Redis 正常" else "Redis 异常",
+                        if (info?.redisOk == true) Color(0xFF047857) else Color(0xFFB91C1C),
+                        if (info?.redisOk == true) Color(0xFFECFDF5) else Color(0xFFFEF2F2)
+                    )
+                }
+            }
+        }
+        if (info != null) {
+            item {
+                SectionCard {
+                    Text("运行环境", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF475569))
+                    ProfileLine("环境", info.appEnv)
+                    ProfileLine("服务端口", info.port)
+                    ProfileLine("站点地址", info.publicBaseUrl)
+                    ProfileLine("Go 版本", info.goVersion)
+                    ProfileLine("系统架构", "${info.os} / ${info.arch}")
+                    ProfileLine("CPU 核心", "${info.cpu} 核")
+                    ProfileLine("协程数量", "${info.goroutines}")
+                    ProfileLine("已运行", formatUptime(info.uptimeSeconds))
+                    ProfileLine("服务器时间", info.serverTime)
+                }
+            }
+            item {
+                SectionCard {
+                    Text("数据统计", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF475569))
+                    ProfileLine("用户总数", "${info.users}")
+                    ProfileLine("会话总数", "${info.conversations}")
+                    ProfileLine("消息总数", "${info.messages}")
+                    ProfileLine("API 密钥", "${info.apiKeys}")
+                    ProfileLine("客户端版本", "${info.appReleases}")
+                }
+            }
+            item {
+                SectionCard {
+                    Text("存储目录", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF475569))
+                    ProfileLine("上传目录", info.uploadDir)
+                    ProfileLine("下载目录", info.downloadDir)
+                    ProfileLine("私有目录", info.privateDir)
+                }
+            }
+        }
+        item {
+            Button(
+                onClick = { vm.selectMoreSection("info") },
+                enabled = !vm.systemInfoLoading,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(46.dp),
+                shape = RoundedCornerShape(14.dp)
+            ) { Text(if (vm.systemInfoLoading) "读取中…" else "刷新系统信息", fontSize = 13.sp) }
+        }
+        item { Spacer(Modifier.height(12.dp)) }
+    }
+}
+
+private fun formatUptime(seconds: Long): String {
+    val days = seconds / 86400
+    val hours = (seconds % 86400) / 3600
+    val minutes = (seconds % 3600) / 60
+    return buildString {
+        if (days > 0) append("${days} 天 ")
+        if (hours > 0 || days > 0) append("${hours} 小时 ")
+        append("${minutes} 分钟")
+    }
+}
+
+@Composable
+private fun EmailSettingsScreen(vm: MainViewModel) {
+    val context = LocalContext.current
+    val s = vm.settings
+    var enabled by remember(s) { mutableStateOf(s?.smtpEnabled == "1") }
+    var host by remember(s) { mutableStateOf(s?.smtpHost ?: "") }
+    var port by remember(s) { mutableStateOf(s?.smtpPort ?: "465") }
+    var username by remember(s) { mutableStateOf(s?.smtpUsername ?: "") }
+    var password by remember(s) { mutableStateOf("") }
+    var secure by remember(s) { mutableStateOf(s?.smtpSecure ?: "ssl") }
+    var from by remember(s) { mutableStateOf(s?.smtpFrom ?: "") }
+    var fromName by remember(s) { mutableStateOf(s?.smtpFromName ?: "MM") }
+
+    if (vm.settingsLoading && s == null) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        return
+    }
+
+    LazyColumn(
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxSize()
+    ) {
+        item {
+            SectionCard {
+                SwitchRow("启用邮箱服务", "用于发送验证码、通知等邮件", enabled) { enabled = it }
+                SettingsField("SMTP 服务器", host, 128) { host = it }
+                SettingsField("SMTP 端口", port, 5) { port = it.filter { ch -> ch.isDigit() } }
+                DialogLabel("加密方式")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip("SSL", secure == "ssl", { secure = "ssl" })
+                    FilterChip("STARTTLS", secure == "starttls", { secure = "starttls" })
+                    FilterChip("不加密", secure == "none", { secure = "none" })
+                }
+                SettingsField("发件账号", username, 128) { username = it }
+                DialogLabel("SMTP 密码 / 授权码")
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it.take(200) },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    placeholder = {
+                        Text(if (s?.smtpPasswordSet == "1") "已设置，留空不修改" else "请输入密码或授权码", fontSize = 12.sp)
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                SettingsField("发件邮箱", from, 128) { from = it }
+                SettingsField("发件人名称", fromName, 64) { fromName = it }
+            }
+        }
+        item {
+            Button(
+                onClick = {
+                    if (enabled) {
+                        if (host.isBlank() || username.isBlank() || from.isBlank()) {
+                            Toast.makeText(context, "启用邮箱服务需填写服务器、账号和发件邮箱", Toast.LENGTH_SHORT).show()
+                            return@Button
+                        }
+                        if (port.toIntOrNull() == null) {
+                            Toast.makeText(context, "SMTP 端口不正确", Toast.LENGTH_SHORT).show()
+                            return@Button
+                        }
+                    }
+                    val values = mutableMapOf(
+                        "smtp_enabled" to if (enabled) "1" else "0",
+                        "smtp_host" to host.trim(),
+                        "smtp_port" to port.trim(),
+                        "smtp_username" to username.trim(),
+                        "smtp_secure" to secure,
+                        "smtp_from" to from.trim(),
+                        "smtp_from_name" to fromName.trim()
+                    )
+                    if (password.isNotBlank()) values["smtp_password"] = password
+                    vm.saveSettings(values)
+                },
+                enabled = !vm.settingsSaving,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp),
+                shape = RoundedCornerShape(14.dp)
+            ) { Text(if (vm.settingsSaving) "保存中…" else "保存邮箱配置", fontSize = 14.sp) }
+        }
+        item { Spacer(Modifier.height(12.dp)) }
+    }
+}
+
+@Composable
+private fun SmsSettingsScreen(vm: MainViewModel) {
+    val context = LocalContext.current
+    val s = vm.settings
+    var enabled by remember(s) { mutableStateOf(s?.smsEnabled == "1") }
+    var provider by remember(s) { mutableStateOf(s?.smsProvider ?: "aliyun") }
+    var aliyunId by remember(s) { mutableStateOf(s?.aliyunAccessKeyId ?: "") }
+    var aliyunSecret by remember(s) { mutableStateOf("") }
+    var aliyunSign by remember(s) { mutableStateOf(s?.aliyunSignName ?: "") }
+    var aliyunTemplate by remember(s) { mutableStateOf(s?.aliyunTemplateCode ?: "") }
+    var tencentId by remember(s) { mutableStateOf(s?.tencentSecretId ?: "") }
+    var tencentKey by remember(s) { mutableStateOf("") }
+    var tencentAppId by remember(s) { mutableStateOf(s?.tencentSdkAppId ?: "") }
+    var tencentSign by remember(s) { mutableStateOf(s?.tencentSignName ?: "") }
+    var tencentTemplate by remember(s) { mutableStateOf(s?.tencentTemplateId ?: "") }
+
+    if (vm.settingsLoading && s == null) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        return
+    }
+
+    LazyColumn(
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxSize()
+    ) {
+        item {
+            SectionCard {
+                SwitchRow("启用短信服务", "用于发送验证码等短信通知", enabled) { enabled = it }
+                DialogLabel("短信服务商")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip("阿里云短信", provider == "aliyun", { provider = "aliyun" })
+                    FilterChip("腾讯云短信", provider == "tencent", { provider = "tencent" })
+                }
+            }
+        }
+        item {
+            SectionCard {
+                Text("阿里云短信", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF475569))
+                SettingsField("AccessKey ID", aliyunId, 128) { aliyunId = it }
+                DialogLabel("AccessKey Secret")
+                OutlinedTextField(
+                    value = aliyunSecret,
+                    onValueChange = { aliyunSecret = it.take(200) },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    placeholder = {
+                        Text(if (s?.aliyunAccessKeySecretSet == "1") "已设置，留空不修改" else "请输入 AccessKey Secret", fontSize = 12.sp)
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                SettingsField("短信签名", aliyunSign, 64) { aliyunSign = it }
+                SettingsField("模板 CODE", aliyunTemplate, 64) { aliyunTemplate = it }
+            }
+        }
+        item {
+            SectionCard {
+                Text("腾讯云短信", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF475569))
+                SettingsField("SecretId", tencentId, 128) { tencentId = it }
+                DialogLabel("SecretKey")
+                OutlinedTextField(
+                    value = tencentKey,
+                    onValueChange = { tencentKey = it.take(200) },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    placeholder = {
+                        Text(if (s?.tencentSecretKeySet == "1") "已设置，留空不修改" else "请输入 SecretKey", fontSize = 12.sp)
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                SettingsField("SDK AppID", tencentAppId, 64) { tencentAppId = it }
+                SettingsField("短信签名", tencentSign, 64) { tencentSign = it }
+                SettingsField("模板 ID", tencentTemplate, 64) { tencentTemplate = it }
+            }
+        }
+        item {
+            Button(
+                onClick = {
+                    if (enabled) {
+                        val missing = if (provider == "aliyun") {
+                            aliyunId.isBlank() || aliyunSign.isBlank() || aliyunTemplate.isBlank()
+                        } else {
+                            tencentId.isBlank() || tencentAppId.isBlank() || tencentSign.isBlank() || tencentTemplate.isBlank()
+                        }
+                        if (missing) {
+                            Toast.makeText(context, "请填写当前服务商必填配置", Toast.LENGTH_SHORT).show()
+                            return@Button
+                        }
+                    }
+                    val values = mutableMapOf(
+                        "sms_enabled" to if (enabled) "1" else "0",
+                        "sms_provider" to provider,
+                        "aliyun_access_key_id" to aliyunId.trim(),
+                        "aliyun_sign_name" to aliyunSign.trim(),
+                        "aliyun_template_code" to aliyunTemplate.trim(),
+                        "tencent_secret_id" to tencentId.trim(),
+                        "tencent_sdk_app_id" to tencentAppId.trim(),
+                        "tencent_sign_name" to tencentSign.trim(),
+                        "tencent_template_id" to tencentTemplate.trim()
+                    )
+                    if (aliyunSecret.isNotBlank()) values["aliyun_access_key_secret"] = aliyunSecret
+                    if (tencentKey.isNotBlank()) values["tencent_secret_key"] = tencentKey
+                    vm.saveSettings(values)
+                },
+                enabled = !vm.settingsSaving,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp),
+                shape = RoundedCornerShape(14.dp)
+            ) { Text(if (vm.settingsSaving) "保存中…" else "保存短信配置", fontSize = 14.sp) }
         }
         item { Spacer(Modifier.height(12.dp)) }
     }

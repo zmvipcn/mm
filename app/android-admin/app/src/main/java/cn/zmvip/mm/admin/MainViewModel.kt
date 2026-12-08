@@ -22,6 +22,7 @@ import cn.zmvip.mm.admin.data.CreateUserBody
 import cn.zmvip.mm.admin.data.Feedback
 import cn.zmvip.mm.admin.data.FileEntry
 import cn.zmvip.mm.admin.data.SiteSettings
+import cn.zmvip.mm.admin.data.SystemInfo
 import cn.zmvip.mm.admin.data.UpdateDownloadPhase
 import cn.zmvip.mm.admin.data.UpdateDownloadState
 import cn.zmvip.mm.admin.data.UpdateDownloader
@@ -50,7 +51,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var tab by mutableStateOf(0)
         private set
-    var morePage by mutableStateOf("")
+    var filePage by mutableStateOf("apps")
+        private set
+    var moreSection by mutableStateOf("api")
         private set
 
     var account by mutableStateOf("")
@@ -129,6 +132,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var settingsLoading by mutableStateOf(false)
         private set
     var settingsSaving by mutableStateOf(false)
+        private set
+    var systemInfo by mutableStateOf<SystemInfo?>(null)
+        private set
+    var systemInfoLoading by mutableStateOf(false)
         private set
 
     var actionUid by mutableStateOf(0)
@@ -264,7 +271,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         session.clear()
         user = null
         tab = 0
-        morePage = ""
+        filePage = "apps"
+        moreSection = "api"
         stats = null
         users = emptyList()
         userTotal = 0
@@ -294,6 +302,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         appStatusFilter = ""
         appQuery = ""
         settings = null
+        systemInfo = null
         selfWallet = null
         walletTarget = null
         walletInfo = null
@@ -309,10 +318,34 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun selectTab(index: Int) {
         tab = index
-        if (index != 5) morePage = ""
         error = null
         notice = null
-        if (index == 4) viewModelScope.launch { loadApiKeys(true) }
+        when (index) {
+            3 -> if (filePage == "apps") viewModelScope.launch { loadApps() } else viewModelScope.launch { loadFiles() }
+            4 -> loadMoreSection(moreSection)
+        }
+    }
+
+    fun selectFilePage(page: String) {
+        filePage = page
+        error = null
+        notice = null
+        if (page == "apps") viewModelScope.launch { loadApps() } else viewModelScope.launch { loadFiles() }
+    }
+
+    fun selectMoreSection(section: String) {
+        moreSection = section
+        loadMoreSection(section)
+    }
+
+    private fun loadMoreSection(section: String) {
+        error = null
+        notice = null
+        when (section) {
+            "api" -> viewModelScope.launch { loadApiKeys(true) }
+            "system", "email", "sms" -> viewModelScope.launch { loadSettings() }
+            "info" -> viewModelScope.launch { loadSystemInfo() }
+        }
     }
 
     private suspend fun loadApiKeys(reset: Boolean) {
@@ -447,34 +480,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         apiKeyError = null
     }
 
-    fun openMore(page: String) {
-        morePage = page
-        error = null
-        notice = null
-        when (page) {
-            "files" -> viewModelScope.launch { loadFiles() }
-            "settings" -> viewModelScope.launch { loadSettings() }
-        }
-    }
-
-    fun backMore() {
-        morePage = ""
-        error = null
-        notice = null
-    }
-
     fun refresh() {
         viewModelScope.launch {
             error = null
             when (tab) {
                 1 -> loadUsers(true)
                 2 -> loadFeedback(true)
-                3 -> loadApps()
-                4 -> loadApiKeys(true)
-                5 -> when (morePage) {
-                    "files" -> loadFiles()
-                    "settings" -> loadSettings()
-                    else -> loadAll()
+                3 -> if (filePage == "apps") loadApps() else loadFiles()
+                4 -> when (moreSection) {
+                    "api" -> loadApiKeys(true)
+                    "system", "email", "sms" -> loadSettings()
+                    "info" -> loadSystemInfo()
                 }
                 else -> loadAll()
             }
@@ -1066,6 +1082,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             } finally {
                 actionAppId = 0L
             }
+        }
+    }
+
+    private suspend fun loadSystemInfo() {
+        if (systemInfoLoading) return
+        systemInfoLoading = true
+        try {
+            systemInfo = repo.systemInfo()
+        } catch (e: Exception) {
+            error = friendly(e)
+        } finally {
+            systemInfoLoading = false
         }
     }
 

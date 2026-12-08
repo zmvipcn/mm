@@ -169,6 +169,7 @@ func (a *App) Router() *gin.Engine {
 				admin.POST("/apps/:id/push", a.AdminPushApp)
 				admin.POST("/apps/:id/offline", a.AdminOfflineApp)
 				admin.DELETE("/apps/:id", a.AdminDeleteApp)
+				admin.GET("/system-info", a.AdminSystemInfo)
 				admin.GET("/settings", a.AdminGetSettings)
 				admin.PUT("/settings", a.AdminUpdateSettings)
 				admin.GET("/feedback", a.AdminListFeedback)

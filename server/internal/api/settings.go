@@ -1,6 +1,7 @@
 package api
 
 import (
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -8,14 +9,39 @@ import (
 )
 
 var settingDefaults = map[string]string{
-	"site_name":         "MM",
-	"site_description":  "跨平台即时通讯",
-	"announcement":      "",
-	"support_email":     "",
-	"register_enabled":  "1",
-	"maintenance_mode":  "0",
-	"feedback_enabled":  "1",
-	"app_download_note": "Android 下载后如提示风险，请在系统设置中允许安装未知来源应用。",
+	"site_name":                "MM",
+	"site_description":         "跨平台即时通讯",
+	"announcement":             "",
+	"support_email":            "",
+	"register_enabled":         "1",
+	"maintenance_mode":         "0",
+	"feedback_enabled":         "1",
+	"app_download_note":        "Android 下载后如提示风险，请在系统设置中允许安装未知来源应用。",
+	"smtp_enabled":             "0",
+	"smtp_host":                "",
+	"smtp_port":                "465",
+	"smtp_username":            "",
+	"smtp_password":            "",
+	"smtp_secure":              "ssl",
+	"smtp_from":                "",
+	"smtp_from_name":           "MM",
+	"sms_enabled":              "0",
+	"sms_provider":             "aliyun",
+	"aliyun_access_key_id":     "",
+	"aliyun_access_key_secret": "",
+	"aliyun_sign_name":         "",
+	"aliyun_template_code":     "",
+	"tencent_secret_id":        "",
+	"tencent_secret_key":       "",
+	"tencent_sdk_app_id":       "",
+	"tencent_sign_name":        "",
+	"tencent_template_id":      "",
+}
+
+var settingSecrets = map[string]bool{
+	"smtp_password":            true,
+	"aliyun_access_key_secret": true,
+	"tencent_secret_key":       true,
 }
 
 var settingEditable = []string{
@@ -27,6 +53,25 @@ var settingEditable = []string{
 	"maintenance_mode",
 	"feedback_enabled",
 	"app_download_note",
+	"smtp_enabled",
+	"smtp_host",
+	"smtp_port",
+	"smtp_username",
+	"smtp_password",
+	"smtp_secure",
+	"smtp_from",
+	"smtp_from_name",
+	"sms_enabled",
+	"sms_provider",
+	"aliyun_access_key_id",
+	"aliyun_access_key_secret",
+	"aliyun_sign_name",
+	"aliyun_template_code",
+	"tencent_secret_id",
+	"tencent_secret_key",
+	"tencent_sdk_app_id",
+	"tencent_sign_name",
+	"tencent_template_id",
 }
 
 func (a *App) settingValue(key string) string {
@@ -69,8 +114,21 @@ func (a *App) SiteConfig(c *gin.Context) {
 	})
 }
 
+func (a *App) adminSettingsMap() map[string]string {
+	out := a.settingsMap()
+	for key := range settingSecrets {
+		if strings.TrimSpace(out[key]) != "" {
+			out[key+"_set"] = "1"
+		} else {
+			out[key+"_set"] = "0"
+		}
+		out[key] = ""
+	}
+	return out
+}
+
 func (a *App) AdminGetSettings(c *gin.Context) {
-	util.OK(c, a.settingsMap())
+	util.OK(c, a.adminSettingsMap())
 }
 
 func (a *App) AdminUpdateSettings(c *gin.Context) {
@@ -93,14 +151,39 @@ func (a *App) AdminUpdateSettings(c *gin.Context) {
 		if !allowed[k] {
 			continue
 		}
-		v = strings.TrimSpace(v)
-		if len([]rune(v)) > 2000 {
-			util.BadRequest(c, "配置内容过长")
-			return
+		if settingSecrets[k] {
+			if v == "" {
+				continue
+			}
+			if len([]rune(v)) > 500 {
+				util.BadRequest(c, "密钥配置过长")
+				return
+			}
+		} else {
+			v = strings.TrimSpace(v)
+			if len([]rune(v)) > 2000 {
+				util.BadRequest(c, "配置内容过长")
+				return
+			}
 		}
-		if k == "register_enabled" || k == "maintenance_mode" || k == "feedback_enabled" {
+		if k == "register_enabled" || k == "maintenance_mode" || k == "feedback_enabled" ||
+			k == "smtp_enabled" || k == "sms_enabled" {
 			if v != "0" && v != "1" {
 				util.BadRequest(c, "开关配置只能为 0 或 1")
+				return
+			}
+		}
+		if k == "smtp_secure" && v != "ssl" && v != "starttls" && v != "none" {
+			util.BadRequest(c, "邮箱加密方式不正确")
+			return
+		}
+		if k == "sms_provider" && v != "aliyun" && v != "tencent" {
+			util.BadRequest(c, "短信服务商不正确")
+			return
+		}
+		if k == "smtp_port" && v != "" {
+			if n, err := strconv.Atoi(v); err != nil || n < 1 || n > 65535 {
+				util.BadRequest(c, "邮箱端口不正确")
 				return
 			}
 		}
@@ -113,5 +196,5 @@ func (a *App) AdminUpdateSettings(c *gin.Context) {
 		util.ServerError(c, "保存配置失败")
 		return
 	}
-	util.OK(c, a.settingsMap())
+	util.OK(c, a.adminSettingsMap())
 }

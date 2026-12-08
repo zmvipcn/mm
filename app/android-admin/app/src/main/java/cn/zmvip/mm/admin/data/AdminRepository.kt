@@ -268,6 +268,8 @@ class AdminRepository(private val session: AdminSession) {
 
     suspend fun settings(): SiteSettings = io { AdminApi.get("/admin/settings") }
 
+    suspend fun systemInfo(): SystemInfo = io { AdminApi.get("/admin/system-info") }
+
     suspend fun saveSettings(values: Map<String, String>): SiteSettings = io {
         AdminApi.put("/admin/settings", values)
     }
