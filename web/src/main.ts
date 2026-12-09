@@ -11,3 +11,4 @@ app.use(createPinia())
 app.use(router)
 app.use(ElementPlus)
 app.mount('#app')
+;(window as unknown as { __mm_mounted?: boolean }).__mm_mounted = true

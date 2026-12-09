@@ -7,7 +7,38 @@
     <title>MM · 即时通讯</title>
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app"><div id="boot-fallback">正在加载…</div></div>
+    <script>
+      (function () {
+        function show(title, message) {
+          var box = document.getElementById('boot-fallback')
+          if (!box) {
+            box = document.createElement('div')
+            box.id = 'boot-fallback'
+            document.body.appendChild(box)
+          }
+          box.style.display = 'block'
+          box.textContent = title + '\n\n' + String(message).slice(0, 3000)
+          box.setAttribute('data-error', '1')
+        }
+        var style = document.createElement('style')
+        style.textContent = '#boot-fallback{position:fixed;left:0;right:0;top:0;z-index:99999;min-height:100vh;padding:18px;background:#fff;color:#0f172a;font:12px/1.6 monospace;white-space:pre-wrap;word-break:break-all;box-sizing:border-box}#boot-fallback[data-error]{min-height:0;max-height:70vh;overflow:auto;background:#fff7f7;color:#b91c1c;border-bottom:1px solid #fecaca}'
+        document.head.appendChild(style)
+        window.__mm_show_boot_error = show
+        window.addEventListener('error', function (e) {
+          show('JS 运行错误', (e.message || '') + '\n' + (e.filename || '') + ':' + (e.lineno || ''))
+        })
+        window.addEventListener('unhandledrejection', function (e) {
+          var r = e.reason
+          show('JS Promise 错误', (r && (r.stack || r.message)) || String(r))
+        })
+        setTimeout(function () {
+          if (!window.__mm_mounted) {
+            show('应用未完成启动', '#app 未挂载。可能是 JS/CSS 资源加载失败，请截图本页。')
+          }
+        }, 6000)
+      })()
+    </script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
