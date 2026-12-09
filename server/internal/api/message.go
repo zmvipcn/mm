@@ -76,7 +76,7 @@ func (a *App) SendMessage(c *gin.Context) {
 		req.Type = "text"
 	}
 	switch req.Type {
-	case "text", "image", "file":
+	case "text", "image", "file", "video", "sticker", "audio":
 	default:
 		util.BadRequest(c, "不支持的消息类型")
 		return

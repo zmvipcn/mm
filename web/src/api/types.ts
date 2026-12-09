@@ -45,7 +45,7 @@ export interface Message {
   sender_uid: number
   sender_name?: string
   sender_avatar?: string
-  type: 'text' | 'image' | 'file' | 'system'
+  type: 'text' | 'image' | 'video' | 'file' | 'sticker' | 'audio' | 'system'
   content: string
   extra?: Record<string, any>
   created_at: string

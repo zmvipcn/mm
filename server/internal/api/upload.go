@@ -15,9 +15,12 @@ import (
 
 var allowedUploadExt = map[string]bool{
 	".jpg": true, ".jpeg": true, ".png": true, ".gif": true, ".webp": true,
+	".bmp": true, ".heic": true, ".heif": true, ".avif": true,
 	".pdf": true, ".zip": true, ".rar": true, ".7z": true,
-	".txt": true, ".doc": true, ".docx": true, ".xls": true, ".xlsx": true,
-	".ppt": true, ".pptx": true, ".mp3": true, ".mp4": true, ".mov": true,
+	".txt": true, ".md": true, ".csv": true, ".doc": true, ".docx": true, ".xls": true, ".xlsx": true,
+	".ppt": true, ".pptx": true,
+	".mp3": true, ".wav": true, ".aac": true, ".m4a": true, ".ogg": true, ".amr": true,
+	".mp4": true, ".mov": true, ".m4v": true, ".webm": true, ".mkv": true, ".avi": true, ".3gp": true,
 }
 
 func (a *App) Upload(c *gin.Context) {
@@ -26,8 +29,8 @@ func (a *App) Upload(c *gin.Context) {
 		util.BadRequest(c, "请选择要上传的文件")
 		return
 	}
-	if file.Size <= 0 || file.Size > 20<<20 {
-		util.BadRequest(c, "文件大小不能超过 20MB")
+	if file.Size <= 0 || file.Size > 200<<20 {
+		util.BadRequest(c, "文件大小不能超过 200MB")
 		return
 	}
 	ext := strings.ToLower(filepath.Ext(file.Filename))

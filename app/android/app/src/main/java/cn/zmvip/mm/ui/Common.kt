@@ -227,6 +227,9 @@ fun messagePreview(message: Message?): String {
     if (message == null) return "还没有消息"
     return when (message.type) {
         "image" -> "[图片]"
+        "video" -> "[视频]"
+        "audio" -> "[语音]"
+        "sticker" -> message.content
         "file" -> "[文件]"
         "system" -> message.content
         else -> message.content

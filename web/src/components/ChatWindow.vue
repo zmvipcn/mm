@@ -73,7 +73,13 @@
             >
               {{ item.msg.sender_name || '用户 ' + item.msg.sender_uid }}
             </div>
-            <div :class="['bubble', item.msg.sender_uid === me?.uid ? 'bubble-mine' : 'bubble-other']">
+            <div
+              :class="[
+                'bubble',
+                item.msg.sender_uid === me?.uid ? 'bubble-mine' : 'bubble-other',
+                item.msg.type === 'sticker' ? 'bubble-sticker' : ''
+              ]"
+            >
               <template v-if="item.msg.type === 'image'">
                 <el-image
                   class="msg-image"
@@ -82,6 +88,18 @@
                   fit="cover"
                   preview-teleported
                 />
+              </template>
+              <template v-else-if="item.msg.type === 'video'">
+                <video
+                  class="msg-video"
+                  :src="item.msg.content"
+                  controls
+                  playsinline
+                  preload="metadata"
+                />
+              </template>
+              <template v-else-if="item.msg.type === 'sticker'">
+                <span class="msg-sticker">{{ item.msg.content }}</span>
               </template>
               <template v-else-if="item.msg.type === 'file'">
                 <a class="file-card" :href="item.msg.content" target="_blank">
@@ -113,21 +131,47 @@
 
     <footer class="composer">
       <div class="composer-tools">
-        <el-tooltip content="发送图片" placement="top">
-          <button class="tool-btn" @click="pickImage"><el-icon><Picture /></el-icon></button>
+        <el-tooltip content="相册（图片/视频）" placement="top">
+          <button class="tool-btn" :disabled="uploading" @click="pickMedia"><el-icon><Picture /></el-icon></button>
+        </el-tooltip>
+        <el-tooltip content="拍照" placement="top">
+          <button class="tool-btn" :disabled="uploading" @click="pickCamera"><el-icon><Camera /></el-icon></button>
         </el-tooltip>
         <el-tooltip content="发送文件" placement="top">
-          <button class="tool-btn" @click="pickFile"><el-icon><FolderOpened /></el-icon></button>
+          <button class="tool-btn" :disabled="uploading" @click="pickFile"><el-icon><FolderOpened /></el-icon></button>
         </el-tooltip>
-        <el-popover placement="top-start" :width="292" trigger="click">
+        <el-popover placement="top-start" :width="320" trigger="click">
           <template #reference>
             <button class="tool-btn"><el-icon><Sunny /></el-icon></button>
           </template>
-          <div class="emoji-grid">
-            <button v-for="e in emojis" :key="e" @click="appendEmoji(e)">{{ e }}</button>
+          <div class="sticker-panel">
+            <div class="sticker-tabs">
+              <button
+                v-for="tab in stickerTabs"
+                :key="tab.key"
+                :class="['sticker-tab', activeStickerTab === tab.key ? 'active' : '']"
+                @click="activeStickerTab = tab.key"
+              >
+                {{ tab.name }}
+              </button>
+            </div>
+            <div v-if="activeStickerTab === 'emoji'" class="emoji-grid">
+              <button v-for="e in emojis" :key="e" @click="appendEmoji(e)">{{ e }}</button>
+            </div>
+            <div v-else class="sticker-grid">
+              <button
+                v-for="s in currentStickers"
+                :key="s"
+                class="sticker-item"
+                @click="sendSticker(s)"
+              >
+                {{ s }}
+              </button>
+            </div>
           </div>
         </el-popover>
-        <span class="tool-hint">Enter 发送 · Shift+Enter 换行</span>
+        <span v-if="uploading" class="tool-hint upload-hint">正在上传…</span>
+        <span v-else class="tool-hint">Enter 发送 · Shift+Enter 换行</span>
       </div>
       <div class="composer-box">
         <el-input
@@ -144,7 +188,22 @@
           发送
         </el-button>
       </div>
-      <input ref="imageInput" type="file" accept="image/*" hidden @change="onImagePicked" />
+      <input
+        ref="mediaInput"
+        type="file"
+        accept="image/*,video/*"
+        multiple
+        hidden
+        @change="onMediaPicked"
+      />
+      <input
+        ref="cameraInput"
+        type="file"
+        accept="image/*"
+        capture="environment"
+        hidden
+        @change="onCameraPicked"
+      />
       <input ref="fileInput" type="file" hidden @change="onFilePicked" />
     </footer>
 
@@ -222,6 +281,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   ArrowLeft,
+  Camera,
   ChatDotRound,
   Document,
   Download,
@@ -247,14 +307,30 @@ const { activeConversation: conversation, messages, typing, hasMore, loadingMess
 const me = computed(() => auth.user)
 
 const scrollRef = ref<HTMLElement>()
-const imageInput = ref<HTMLInputElement>()
+const mediaInput = ref<HTMLInputElement>()
+const cameraInput = ref<HTMLInputElement>()
 const fileInput = ref<HTMLInputElement>()
 const draft = ref('')
 const showInfo = ref(false)
 const inviteSelected = ref<number[]>([])
 const inviting = ref(false)
+const uploading = ref(false)
 
 const emojis = ['😀', '😄', '😁', '😆', '😅', '😂', '🙂', '😉', '😊', '😍', '🥰', '😘', '😜', '🤔', '🤗', '😎', '😢', '😭', '😡', '🥳', '👍', '👏', '🙏', '💪', '🎉', '❤️', '🔥', '🌟', '💯', '☕']
+
+const stickerTabs = [
+  { key: 'emoji', name: '表情' },
+  { key: 'cute', name: '可爱' },
+  { key: 'fun', name: '搞怪' },
+  { key: 'cheer', name: '庆祝' }
+]
+const stickerPacks: Record<string, string[]> = {
+  cute: ['🐰', '🐱', '🐶', '🐼', '🦊', '🐻', '🐨', '🐯', '🦁', '🐸', '🐧', '🐳', '🌸', '🌈', '🍓', '🧸'],
+  fun: ['🤪', '😜', '🤡', '👻', '💩', '🙈', '🙉', '🙊', '🤣', '😹', '🫠', '🤯', '🥴', '😵‍💫', '🫣', '🤭'],
+  cheer: ['🎉', '🎊', '🥳', '🎂', '🍾', '🏆', '💯', '🔥', '✨', '🌟', '💖', '🎁', '👏', '🙌', '💪', '🚀']
+}
+const activeStickerTab = ref('emoji')
+const currentStickers = computed(() => stickerPacks[activeStickerTab.value] || [])
 
 const peerOnline = computed(() => {
   const peer = conversation.value?.peer
@@ -355,34 +431,65 @@ function appendEmoji(e: string) {
   draft.value += e
 }
 
-function pickImage() {
-  imageInput.value?.click()
+function pickMedia() {
+  mediaInput.value?.click()
+}
+
+function pickCamera() {
+  cameraInput.value?.click()
 }
 
 function pickFile() {
   fileInput.value?.click()
 }
 
-async function uploadAndSend(file: File, type: 'image' | 'file') {
+async function sendSticker(sticker: string) {
+  if (!sticker) return
+  await chat.sendMessage('sticker', sticker)
+  scrollToBottom()
+}
+
+async function uploadAndSend(file: File, type: 'image' | 'video' | 'file') {
+  const res = await uploadApi.upload(file)
+  await chat.sendMessage(type, res.url, { name: res.name, size: res.size, mime: file.type })
+}
+
+async function uploadBatch(files: File[], forcedType?: 'file') {
+  if (!files.length || uploading.value) return
+  uploading.value = true
+  let failed = 0
   try {
-    const res = await uploadApi.upload(file)
-    await chat.sendMessage(type, res.url, { name: res.name, size: res.size })
+    for (const file of files) {
+      const type = forcedType || (file.type.startsWith('video/') ? 'video' : 'image')
+      try {
+        await uploadAndSend(file, type)
+      } catch {
+        failed += 1
+      }
+    }
+    if (failed) ElMessage.error(`${failed} 个文件发送失败`)
     scrollToBottom()
-  } catch {
-    ElMessage.error('上传失败')
+  } finally {
+    uploading.value = false
   }
 }
 
-async function onImagePicked(e: Event) {
-  const file = (e.target as HTMLInputElement).files?.[0]
-  if (file) await uploadAndSend(file, 'image')
-  ;(e.target as HTMLInputElement).value = ''
+async function onMediaPicked(e: Event) {
+  const input = e.target as HTMLInputElement
+  await uploadBatch(Array.from(input.files || []))
+  input.value = ''
+}
+
+async function onCameraPicked(e: Event) {
+  const input = e.target as HTMLInputElement
+  await uploadBatch(Array.from(input.files || []))
+  input.value = ''
 }
 
 async function onFilePicked(e: Event) {
-  const file = (e.target as HTMLInputElement).files?.[0]
-  if (file) await uploadAndSend(file, 'file')
-  ;(e.target as HTMLInputElement).value = ''
+  const input = e.target as HTMLInputElement
+  await uploadBatch(Array.from(input.files || []), 'file')
+  input.value = ''
 }
 
 function fileSize(size?: number) {
@@ -637,6 +744,28 @@ async function leaveGroup() {
   display: block;
 }
 
+.msg-video {
+  max-width: 280px;
+  max-height: 300px;
+  border-radius: 10px;
+  display: block;
+  background: #000;
+}
+
+.bubble-sticker {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  padding: 0;
+}
+
+.msg-sticker {
+  display: inline-block;
+  font-size: 64px;
+  line-height: 1.1;
+  filter: drop-shadow(0 6px 14px rgba(15, 23, 42, 0.16));
+}
+
 .file-card {
   display: flex;
   align-items: center;
@@ -758,6 +887,15 @@ async function leaveGroup() {
   color: var(--mm-primary);
 }
 
+.tool-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.upload-hint {
+  color: var(--mm-primary);
+}
+
 .tool-hint {
   margin-left: auto;
   font-size: 11px;
@@ -814,6 +952,55 @@ async function leaveGroup() {
 
 .emoji-grid button:hover {
   background: #f1f5ff;
+}
+
+.sticker-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sticker-tabs {
+  display: flex;
+  gap: 6px;
+}
+
+.sticker-tab {
+  border: none;
+  background: #f3f5fb;
+  color: #64748b;
+  font-size: 12px;
+  padding: 5px 12px;
+  border-radius: 20px;
+  cursor: pointer;
+}
+
+.sticker-tab.active {
+  background: var(--mm-primary-soft);
+  color: var(--mm-primary);
+  font-weight: 600;
+}
+
+.sticker-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 4px;
+}
+
+.sticker-item {
+  border: none;
+  background: transparent;
+  font-size: 30px;
+  line-height: 1;
+  padding: 8px 4px;
+  border-radius: 12px;
+  cursor: pointer;
+  transition: transform 0.12s ease, background 0.12s ease;
+}
+
+.sticker-item:hover {
+  background: #f1f5ff;
+  transform: scale(1.12);
 }
 
 .chat-empty {

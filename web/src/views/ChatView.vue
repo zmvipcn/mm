@@ -242,6 +242,9 @@ function previewOf(conv: Conversation) {
   const msg = conv.last_message
   if (!msg) return '点击开始聊天'
   if (msg.type === 'image') return '[图片]'
+  if (msg.type === 'video') return '[视频]'
+  if (msg.type === 'sticker') return msg.content
+  if (msg.type === 'audio') return '[语音]'
   if (msg.type === 'file') return '[文件] ' + (msg.extra?.name || '')
   const prefix = msg.sender_uid === auth.user?.uid ? '我: ' : ''
   return prefix + msg.content

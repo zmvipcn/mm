@@ -671,24 +671,54 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun sendImage(uri: Uri) {
+        sendMedia(listOf(uri))
+    }
+
+    fun sendSticker(sticker: String) {
+        val conversation = active ?: return
+        if (sticker.isBlank()) return
+        viewModelScope.launch {
+            try {
+                val msg = repo.sendMessage(conversation.id, "sticker", sticker)
+                receiveMessage(msg, fromMe = true)
+            } catch (e: Exception) {
+                error = friendly(e)
+            }
+        }
+    }
+
+    fun sendMedia(uris: List<Uri>) {
+        val conversation = active ?: return
+        val picked = uris.take(9)
+        if (picked.isEmpty() || sending) return
+        viewModelScope.launch {
+            sending = true
+            var failed = 0
+            try {
+                for (uri in picked) {
+                    try {
+                        val msg = uploadAndSend(conversation.id, uri, null)
+                        receiveMessage(msg, fromMe = true)
+                    } catch (e: Exception) {
+                        failed += 1
+                    }
+                }
+                if (failed > 0) {
+                    error = if (failed == picked.size) "发送失败，请重试" else "${failed} 个文件发送失败"
+                }
+            } finally {
+                sending = false
+            }
+        }
+    }
+
+    fun sendFile(uri: Uri) {
         val conversation = active ?: return
         if (sending) return
         viewModelScope.launch {
             sending = true
             try {
-                val resolver = getApplication<Application>().contentResolver
-                val mime = resolver.getType(uri) ?: "image/jpeg"
-                val name = queryDisplayName(uri) ?: "image_${System.currentTimeMillis()}.jpg"
-                val bytes = withContext(Dispatchers.IO) {
-                    resolver.openInputStream(uri)?.use { it.readBytes() }
-                } ?: throw ApiException(-1, "无法读取图片")
-                val uploaded = repo.upload(bytes, name, mime)
-                val msg = repo.sendMessage(
-                    conversation.id,
-                    "image",
-                    uploaded.url,
-                    mapOf("name" to uploaded.name, "size" to uploaded.size)
-                )
+                val msg = uploadAndSend(conversation.id, uri, "file")
                 receiveMessage(msg, fromMe = true)
             } catch (e: Exception) {
                 error = friendly(e)
@@ -696,6 +726,38 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 sending = false
             }
         }
+    }
+
+    private suspend fun uploadAndSend(
+        conversationId: Long,
+        uri: Uri,
+        forcedType: String?
+    ): Message {
+        val resolver = getApplication<Application>().contentResolver
+        val fallbackName = queryDisplayName(uri) ?: "file_${System.currentTimeMillis()}"
+        val mime = resolver.getType(uri)
+            ?: when {
+                fallbackName.endsWith(".mp4", true) || fallbackName.endsWith(".mov", true) -> "video/mp4"
+                fallbackName.endsWith(".png", true) -> "image/png"
+                fallbackName.endsWith(".heic", true) || fallbackName.endsWith(".heif", true) -> "image/heic"
+                else -> "image/jpeg"
+            }
+        val type = forcedType ?: when {
+            mime.startsWith("video/") -> "video"
+            mime.startsWith("image/") -> "image"
+            else -> "file"
+        }
+        val bytes = withContext(Dispatchers.IO) {
+            resolver.openInputStream(uri)?.use { it.readBytes() }
+        } ?: throw ApiException(-1, "无法读取文件")
+        if (bytes.size > 200 * 1024 * 1024) throw ApiException(-1, "文件大小不能超过 200MB")
+        val uploaded = repo.upload(bytes, fallbackName, mime)
+        return repo.sendMessage(
+            conversationId,
+            type,
+            uploaded.url,
+            mapOf("name" to uploaded.name, "size" to uploaded.size, "mime" to mime)
+        )
     }
 
     fun uploadAvatar(uri: Uri) {

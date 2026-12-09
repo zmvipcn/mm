@@ -9,6 +9,7 @@ import android.os.Build
 import android.provider.OpenableColumns
 import android.provider.Settings
 import android.view.View
+import android.webkit.ValueCallback
 import android.webkit.WebView
 import android.webkit.WebChromeClient
 import android.webkit.WebViewClient
@@ -3505,7 +3506,14 @@ private fun InAppBrowserScreen(
     var progress by remember { mutableStateOf(0) }
     var canGoBack by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
+    var fileCallback by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
     val autoLoginJs = remember(token, user) { buildWebAutoLoginJs(token, user) }
+    val fileChooser = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetMultipleContents()
+    ) { uris ->
+        fileCallback?.onReceiveValue(if (uris.isNullOrEmpty()) null else uris.toTypedArray())
+        fileCallback = null
+    }
 
     BackHandler {
         val view = webView
@@ -3754,6 +3762,21 @@ private fun InAppBrowserScreen(
 
                                 override fun onReceivedTitle(view: WebView?, t: String?) {
                                     if (!t.isNullOrBlank()) title = t
+                                }
+
+                                override fun onShowFileChooser(
+                                    view: WebView?,
+                                    callback: ValueCallback<Array<Uri>>?,
+                                    params: FileChooserParams?
+                                ): Boolean {
+                                    fileCallback?.onReceiveValue(null)
+                                    fileCallback = callback
+                                    val accept = params?.acceptTypes
+                                        ?.firstOrNull { it.contains("/") }
+                                        ?.substringBefore(",")
+                                        ?: "*/*"
+                                    fileChooser.launch(accept)
+                                    return true
                                 }
                             }
                             loadUrl(url)
