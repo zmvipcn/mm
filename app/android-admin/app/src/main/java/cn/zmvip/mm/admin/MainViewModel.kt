@@ -2,6 +2,8 @@ package cn.zmvip.mm.admin
 
 import android.app.Application
 import android.net.Uri
+import android.webkit.CookieManager
+import android.webkit.WebStorage
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -297,6 +299,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         AdminApi.token = null
         session.clear()
         browserUrl = null
+        try {
+            WebStorage.getInstance().deleteAllData()
+            CookieManager.getInstance().removeAllCookies(null)
+            CookieManager.getInstance().flush()
+        } catch (_: Exception) {
+        }
         user = null
         tab = 0
         filePage = "apps"

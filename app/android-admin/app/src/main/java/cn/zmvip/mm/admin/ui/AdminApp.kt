@@ -397,7 +397,12 @@ private fun MainView(vm: MainViewModel) {
         }
     }
     vm.browserUrl?.let { url ->
-        InAppBrowserDialog(url, onDismiss = { vm.closeBrowser() })
+        InAppBrowserDialog(
+            url = url,
+            token = AdminApi.token,
+            user = vm.user,
+            onDismiss = { vm.closeBrowser() }
+        )
     }
 }
 
@@ -2160,7 +2165,7 @@ private fun AppCard(
             }
             Text(
                 "build ${item.build} · 分组 ${groupLabel(item.targetGroup).ifEmpty { item.targetGroup }} · " +
-                    "网站 ${siteLabel(vm, item.targetSite)} · 下载 ${item.downloads} 次",
+                    "${if (item.targetSite == 0L) "仅本站" else "网站 " + siteLabel(vm, item.targetSite)} · 下载 ${item.downloads} 次",
                 fontSize = 10.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 6.dp)
@@ -2273,16 +2278,22 @@ private fun UploadAppDialog(vm: MainViewModel, onDismiss: () -> Unit) {
                         FilterChip(label, group == value, { group = value })
                     }
                 }
-                DialogLabel("推送网站（APP 推送接口）")
+                DialogLabel("推送去向（单选）")
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    FilterChip("全部网站 / 本站", siteId == 0L, { siteId = 0L })
+                    FilterChip("仅本站（APP 内更新）", siteId == 0L, { siteId = 0L })
                     vm.sites.forEach { site ->
                         FilterChip(site.name, siteId == site.id, { siteId = site.id })
                     }
                 }
+                Text(
+                    "单选：仅本站，或某一个合作网站；不会同时推送到所有网站。",
+                    fontSize = 10.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 5.dp)
+                )
                 DialogLabel("更新说明")
                 OutlinedTextField(
                     value = changelog,
@@ -2378,16 +2389,22 @@ private fun EditAppDialog(vm: MainViewModel, target: AppRelease, onDismiss: () -
                         FilterChip(label, group == value, { group = value })
                     }
                 }
-                DialogLabel("推送网站（APP 推送接口）")
+                DialogLabel("推送去向（单选）")
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    FilterChip("全部网站 / 本站", siteId == 0L, { siteId = 0L })
+                    FilterChip("仅本站（APP 内更新）", siteId == 0L, { siteId = 0L })
                     vm.sites.forEach { site ->
                         FilterChip(site.name, siteId == site.id, { siteId = site.id })
                     }
                 }
+                Text(
+                    "单选：仅本站，或某一个合作网站；不会同时推送到所有网站。",
+                    fontSize = 10.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 5.dp)
+                )
                 DialogLabel("状态")
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -2443,16 +2460,22 @@ private fun PushAppDialog(vm: MainViewModel, target: AppRelease, onDismiss: () -
                         FilterChip(label, group == value, { group = value })
                     }
                 }
-                DialogLabel("推送网站")
+                DialogLabel("推送去向（单选）")
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    FilterChip("全部网站 / 本站", siteId == 0L, { siteId = 0L })
+                    FilterChip("仅本站（APP 内更新）", siteId == 0L, { siteId = 0L })
                     vm.sites.forEach { site ->
                         FilterChip(site.name, siteId == site.id, { siteId = site.id })
                     }
                 }
+                Text(
+                    "单选：仅本站，或某一个合作网站；不会同时推送到所有网站。",
+                    fontSize = 10.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 5.dp)
+                )
             }
         },
         confirmButton = {
@@ -2743,17 +2766,14 @@ private fun ApiKeyFormDialog(vm: MainViewModel, target: ApiKeyInfo?, onDismiss: 
                     modifier = Modifier.fillMaxWidth()
                 )
                 DialogLabel("权限")
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(options[0].second, scopes.contains(options[0].first)) { toggle(options[0].first) }
-                    FilterChip(options[1].second, scopes.contains(options[1].first)) { toggle(options[1].first) }
-                }
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.padding(top = 6.dp)
-                ) {
-                    FilterChip(options[2].second, scopes.contains(options[2].first)) { toggle(options[2].first) }
-                    FilterChip(options[3].second, scopes.contains(options[3].first)) { toggle(options[3].first) }
-                    FilterChip(options[4].second, scopes.contains(options[4].first)) { toggle(options[4].first) }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    options.chunked(4).forEach { rowOptions ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            rowOptions.forEach { option ->
+                                FilterChip(option.second, scopes.contains(option.first)) { toggle(option.first) }
+                            }
+                        }
+                    }
                 }
                 OutlinedTextField(
                     value = domains,
@@ -3416,13 +3436,48 @@ private fun FilesScreen(vm: MainViewModel) {
     }
 }
 
+private fun isMmHost(url: String?): Boolean {
+    if (url.isNullOrBlank()) return false
+    return try {
+        Uri.parse(url).host == "mm.zmvip.cn"
+    } catch (_: Exception) {
+        false
+    }
+}
+
+private fun buildWebAutoLoginJs(token: String?, user: AdminUser?): String? {
+    if (token.isNullOrBlank() || user == null) return null
+    val webUser = user.copy(
+        nickname = user.nickname ?: user.username,
+        avatar = user.avatar ?: "",
+        bio = user.bio ?: "",
+        realName = user.realName ?: "",
+        phone = user.phone ?: "",
+        email = user.email ?: "",
+        signature = user.signature ?: "",
+        createdAt = user.createdAt ?: "",
+        lastSeenAt = user.lastSeenAt ?: ""
+    )
+    val tokenJson = AdminApi.gson.toJson(token)
+    val userJson = AdminApi.gson.toJson(webUser)
+    return """(function(){try{var u=$userJson;localStorage.setItem('mm_token',$tokenJson);localStorage.setItem('mm_user',JSON.stringify(u));var a=[];try{a=JSON.parse(localStorage.getItem('mm_accounts')||'[]')}catch(e){};if(!Array.isArray(a))a=[];a=a.filter(function(x){return x&&x.uid!==${user.uid}});a.push({uid:u.uid,username:u.username,nickname:u.nickname||u.username,avatar:u.avatar||'',role:u.role,user_group:u.user_group,token:$tokenJson,user:u,saved_at:Date.now()});localStorage.setItem('mm_accounts',JSON.stringify(a));}catch(e){}})();"""
+}
+
 @Composable
-private fun InAppBrowserDialog(url: String, onDismiss: () -> Unit) {
+private fun InAppBrowserDialog(
+    url: String,
+    token: String?,
+    user: AdminUser?,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
     var webView by remember { mutableStateOf<WebView?>(null) }
     var title by remember { mutableStateOf("") }
     var currentUrl by remember { mutableStateOf(url) }
     var progress by remember { mutableStateOf(0) }
     var canGoBack by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    val autoLoginJs = remember(token, user) { buildWebAutoLoginJs(token, user) }
 
     BackHandler {
         val view = webView
@@ -3490,11 +3545,14 @@ private fun InAppBrowserDialog(url: String, onDismiss: () -> Unit) {
                                 color = Color(0xFF94A3B8)
                             )
                         }
-                        IconButton(onClick = { webView?.reload() }) {
+                        IconButton(onClick = {
+                            failed = false
+                            webView?.reload()
+                        }) {
                             Icon(Icons.Rounded.Refresh, contentDescription = "刷新", tint = Color(0xFF334155))
                         }
                     }
-                    if (progress in 1..99) {
+                    if (progress in 1..99 && !failed) {
                         LinearProgressIndicator(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -3504,57 +3562,138 @@ private fun InAppBrowserDialog(url: String, onDismiss: () -> Unit) {
                         )
                     }
                 }
-                AndroidView(
-                    factory = { context ->
-                        WebView(context).apply {
-                            settings.javaScriptEnabled = true
-                            settings.domStorageEnabled = true
-                            settings.mediaPlaybackRequiresUserGesture = false
-                            settings.loadWithOverviewMode = true
-                            settings.useWideViewPort = true
-                            setBackgroundColor(android.graphics.Color.WHITE)
-                            webViewClient = object : WebViewClient() {
-                                override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
-                                    if (!url.isNullOrBlank()) currentUrl = url
-                                    canGoBack = view?.canGoBack() == true
+                if (failed) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.padding(28.dp)
+                        ) {
+                            Text("页面加载失败", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
+                            Text(
+                                "当前系统 WebView 可能版本过低，或网络暂时不可用。可重试，或改用系统浏览器打开。",
+                                fontSize = 12.sp,
+                                color = Color(0xFF64748B),
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(top = 8.dp)
+                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.padding(top = 18.dp)
+                            ) {
+                                Button(
+                                    onClick = { failed = false },
+                                    shape = RoundedCornerShape(12.dp)
+                                ) { Text("重新加载") }
+                                OutlinedButton(
+                                    onClick = { openUrl(context, url) },
+                                    shape = RoundedCornerShape(12.dp)
+                                ) { Text("系统浏览器") }
+                            }
+                        }
+                    }
+                } else {
+                    AndroidView(
+                        factory = { viewContext ->
+                            WebView(viewContext).apply {
+                                settings.javaScriptEnabled = true
+                                settings.domStorageEnabled = true
+                                settings.databaseEnabled = true
+                                settings.mediaPlaybackRequiresUserGesture = false
+                                settings.loadWithOverviewMode = true
+                                settings.useWideViewPort = true
+                                settings.cacheMode = android.webkit.WebSettings.LOAD_DEFAULT
+                                settings.userAgentString = settings.userAgentString.replace("; wv)", ")")
+                                setBackgroundColor(android.graphics.Color.WHITE)
+                                var injected = false
+                                var retried = false
+                                var verifyPending = true
+                                fun applyAutoLogin(view: WebView?) {
+                                    if (view == null || autoLoginJs == null) return
+                                    view.evaluateJavascript(autoLoginJs, null)
                                 }
-
-                                override fun onPageFinished(view: WebView?, url: String?) {
-                                    if (!url.isNullOrBlank()) currentUrl = url
-                                    canGoBack = view?.canGoBack() == true
-                                    progress = 100
+                                fun verifyRendered(view: WebView) {
+                                    if (!verifyPending) return
+                                    view.postDelayed({
+                                        view.evaluateJavascript(
+                                            "(function(){try{var el=document.getElementById('app');return el?el.children.length:0}catch(e){return -1}})()"
+                                        ) { raw ->
+                                            val count = (raw ?: "").trim('"').toIntOrNull() ?: 0
+                                            if (count > 0) {
+                                                verifyPending = false
+                                                failed = false
+                                            } else if (!retried) {
+                                                retried = true
+                                                view.reload()
+                                            } else {
+                                                verifyPending = false
+                                                failed = true
+                                            }
+                                        }
+                                    }, 1800)
                                 }
+                                webViewClient = object : WebViewClient() {
+                                    override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                                        if (!url.isNullOrBlank()) currentUrl = url
+                                        canGoBack = view?.canGoBack() == true
+                                        if (view != null && isMmHost(url)) applyAutoLogin(view)
+                                    }
 
-                                override fun shouldOverrideUrlLoading(
-                                    view: WebView,
-                                    request: android.webkit.WebResourceRequest
-                                ): Boolean {
-                                    val target = request.url.toString()
-                                    return if (target.startsWith("http://") || target.startsWith("https://")) {
-                                        false
-                                    } else {
+                                    override fun onPageFinished(view: WebView?, url: String?) {
+                                        if (!url.isNullOrBlank()) currentUrl = url
+                                        canGoBack = view?.canGoBack() == true
+                                        progress = 100
+                                        if (view == null || !isMmHost(url)) return
+                                        if (autoLoginJs != null) {
+                                            view.evaluateJavascript(autoLoginJs) {
+                                                if (!injected) {
+                                                    injected = true
+                                                    view.reload()
+                                                    return@evaluateJavascript
+                                                }
+                                                verifyRendered(view)
+                                            }
+                                        } else {
+                                            verifyRendered(view)
+                                        }
+                                    }
+
+                                    override fun shouldOverrideUrlLoading(
+                                        view: WebView,
+                                        request: android.webkit.WebResourceRequest
+                                    ): Boolean {
+                                        val target = request.url.toString()
+                                        if (!target.startsWith("http://") && !target.startsWith("https://")) {
+                                            openUrl(view.context, target)
+                                            return true
+                                        }
+                                        if (isMmHost(target)) return false
                                         openUrl(view.context, target)
-                                        true
+                                        return true
                                     }
                                 }
-                            }
-                            webChromeClient = object : WebChromeClient() {
-                                override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                                    progress = newProgress
-                                }
+                                webChromeClient = object : WebChromeClient() {
+                                    override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                                        progress = newProgress
+                                    }
 
-                                override fun onReceivedTitle(view: WebView?, t: String?) {
-                                    if (!t.isNullOrBlank()) title = t
+                                    override fun onReceivedTitle(view: WebView?, t: String?) {
+                                        if (!t.isNullOrBlank()) title = t
+                                    }
                                 }
+                                loadUrl(url)
+                                webView = this
                             }
-                            loadUrl(url)
-                            webView = this
-                        }
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                )
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                    )
+                }
             }
         }
     }

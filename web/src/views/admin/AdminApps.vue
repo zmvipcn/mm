@@ -61,10 +61,10 @@
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="推送网站" width="135">
+      <el-table-column label="推送去向（单选）" width="135">
         <template #default="{ row }">
           <el-tag v-if="row.target_site" effect="plain" round>{{ siteName(row.target_site) }}</el-tag>
-          <span v-else class="muted">全部网站</span>
+          <span v-else class="muted">本站</span>
         </template>
       </el-table-column>
       <el-table-column label="状态" width="105">
@@ -160,9 +160,9 @@
       </div>
     </div>
 
-    <label class="label">推送网站（APP 推送接口）</label>
+    <label class="label">推送去向（单选）</label>
     <el-select v-model="uploadForm.target_site" style="width: 100%">
-      <el-option label="全部网站 / 本站" :value="0" />
+      <el-option label="仅本站（APP 内更新）" :value="0" />
       <el-option v-for="s in appSites" :key="s.id" :label="s.name + ' · ' + s.domains" :value="s.id" />
     </el-select>
 
@@ -243,9 +243,9 @@
         </el-select>
       </div>
       <div>
-        <label class="label">推送网站</label>
+        <label class="label">推送去向（单选）</label>
         <el-select v-model="editForm.target_site" style="width: 100%">
-          <el-option label="全部网站 / 本站" :value="0" />
+          <el-option label="仅本站（APP 内更新）" :value="0" />
           <el-option v-for="s in appSites" :key="s.id" :label="s.name + ' · ' + s.domains" :value="s.id" />
         </el-select>
       </div>
@@ -275,7 +275,7 @@
 
   <el-dialog v-model="pushVisible" title="推送客户端版本" width="min(440px, 94vw)">
     <p class="dialog-tip">
-      正在推送 <b>{{ pushRow?.file_name }}</b>（v{{ pushRow?.version }}）。选择「测试用户」可立即推送给测试分组。
+      正在推送 <b>{{ pushRow?.file_name }}</b>（v{{ pushRow?.version }}）。推送去向为单选：仅本站，或某一个合作网站，不会同时推送到所有网站。
     </p>
     <label class="label">目标分组</label>
     <el-select v-model="pushTarget" style="width: 100%">
@@ -284,9 +284,9 @@
       <el-option label="正式用户" value="formal" />
       <el-option label="全部用户" value="all" />
     </el-select>
-    <label class="label">推送网站</label>
+    <label class="label">推送去向（单选）</label>
     <el-select v-model="pushSite" style="width: 100%">
-      <el-option label="全部网站 / 本站" :value="0" />
+      <el-option label="仅本站（APP 内更新）" :value="0" />
       <el-option v-for="s in appSites" :key="s.id" :label="s.name + ' · ' + s.domains" :value="s.id" />
     </el-select>
     <template #footer>

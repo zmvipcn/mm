@@ -424,7 +424,7 @@ func (a *App) AppLatest(c *gin.Context) {
 	group := c.DefaultQuery("group", "formal")
 	rows, err := a.DB.Query(`SELECT id, platform, version, build, file_name, file_url, file_size, changelog,
 		force_update, target_group, target_site, status, downloads, created_by, created_at, updated_at, published_at
-		FROM app_releases WHERE platform = ? AND status = 'published'
+		FROM app_releases WHERE platform = ? AND status = 'published' AND target_site = 0
 		ORDER BY build DESC, id DESC`, platform)
 	if err != nil {
 		util.ServerError(c, "读取客户端版本失败")
@@ -479,7 +479,7 @@ func (a *App) OpenAppLatest(c *gin.Context) {
 	}
 	rows, err := a.DB.Query(`SELECT id, platform, version, build, file_name, file_url, file_size, changelog,
 		force_update, target_group, target_site, status, downloads, created_by, created_at, updated_at, published_at
-		FROM app_releases WHERE platform = ? AND status = 'published' AND (target_site = 0 OR target_site = ?)
+		FROM app_releases WHERE platform = ? AND status = 'published' AND target_site = ?
 		ORDER BY build DESC, id DESC`, platform, siteID)
 	if err != nil {
 		util.ServerError(c, "读取客户端版本失败")
@@ -492,13 +492,8 @@ func (a *App) OpenAppLatest(c *gin.Context) {
 		if err != nil {
 			continue
 		}
-		if r.TargetSite == 0 {
-			if group == "all" && r.TargetGroup != "all" {
-				continue
-			}
-			if group != "all" && r.TargetGroup != "all" && r.TargetGroup != group {
-				continue
-			}
+		if r.TargetGroup != "all" && r.TargetGroup != group {
+			continue
 		}
 		latest = &r
 		break
