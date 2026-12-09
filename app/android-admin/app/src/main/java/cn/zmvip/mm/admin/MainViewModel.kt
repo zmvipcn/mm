@@ -68,6 +68,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var notice by mutableStateOf<String?>(null)
         private set
+    var browserUrl by mutableStateOf<String?>(null)
+        private set
 
     var stats by mutableStateOf<AdminStats?>(null)
         private set
@@ -294,6 +296,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun clearLocalSession() {
         AdminApi.token = null
         session.clear()
+        browserUrl = null
         user = null
         tab = 0
         filePage = "apps"
@@ -345,6 +348,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun clearMessages() {
         error = null
         notice = null
+    }
+
+    fun openBrowser(url: String) {
+        if (url.isNotBlank()) browserUrl = url
+    }
+
+    fun closeBrowser() {
+        browserUrl = null
     }
 
     fun selectTab(index: Int) {

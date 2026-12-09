@@ -9,8 +9,10 @@ import android.os.Build
 import android.provider.OpenableColumns
 import android.provider.Settings
 import android.webkit.WebView
+import android.webkit.WebChromeClient
 import android.webkit.WebViewClient
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -33,6 +35,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentSize
@@ -95,6 +98,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -315,6 +319,7 @@ private data class TabSpec(
 
 private const val PUBLIC_API_DOCS = "https://mm.zmvip.cn/api-docs"
 private const val WEB_ADMIN_URL = "https://mm.zmvip.cn/admin"
+private const val PUBLIC_SITE_URL = "https://mm.zmvip.cn"
 
 private val tabs = listOf(
     TabSpec("概览", "管理概览", Icons.Rounded.Dashboard),
@@ -348,8 +353,9 @@ private fun MainView(vm: MainViewModel) {
         gesturesEnabled = vm.tab == 0,
         drawerContent = {
             ModalDrawerSheet(
-                modifier = Modifier.fillMaxWidth(0.75f),
-                drawerContainerColor = SoftBackground
+                modifier = Modifier.fillMaxWidth(0.88f),
+                drawerContainerColor = SoftBackground,
+                windowInsets = WindowInsets(0, 0, 0, 0)
             ) {
                 ProfileTab(vm)
             }
@@ -389,6 +395,9 @@ private fun MainView(vm: MainViewModel) {
                 }
             }
         }
+    }
+    vm.browserUrl?.let { url ->
+        InAppBrowserDialog(url, onDismiss = { vm.closeBrowser() })
     }
 }
 
@@ -2537,7 +2546,7 @@ private fun ApiKeysTab(vm: MainViewModel) {
                     copyToClipboard(context, "公开部署说明", PUBLIC_API_DOCS)
                     Toast.makeText(context, "文档地址已复制", Toast.LENGTH_SHORT).show()
                 }) { Text("复制地址", fontSize = 11.sp) }
-                TextButton(onClick = { openUrl(context, PUBLIC_API_DOCS) }) { Text("打开", fontSize = 11.sp) }
+                TextButton(onClick = { vm.openBrowser(PUBLIC_API_DOCS) }) { Text("打开", fontSize = 11.sp) }
             }
         }
         Text(
@@ -2615,7 +2624,7 @@ private fun ApiKeysTab(vm: MainViewModel) {
         ApiKeyPasswordDialog(vm, target, mode = "delete") { deleteTarget = null }
     }
     if (showDocs) {
-        ApiDocsDialog { showDocs = false }
+        ApiDocsDialog(vm) { showDocs = false }
     }
     vm.newApiKey?.let { key ->
         ApiKeyResultDialog(
@@ -2923,7 +2932,7 @@ private fun ApiKeyResultDialog(key: String, onCopy: () -> Unit, onDismiss: () ->
 }
 
 @Composable
-private fun ApiDocsDialog(onDismiss: () -> Unit) {
+private fun ApiDocsDialog(vm: MainViewModel, onDismiss: () -> Unit) {
     val context = LocalContext.current
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -2943,7 +2952,7 @@ private fun ApiDocsDialog(onDismiss: () -> Unit) {
                                 copyToClipboard(context, "公开部署说明", PUBLIC_API_DOCS)
                                 Toast.makeText(context, "文档地址已复制", Toast.LENGTH_SHORT).show()
                             }) { Text("复制地址", fontSize = 11.sp) }
-                            TextButton(onClick = { openUrl(context, PUBLIC_API_DOCS) }) { Text("浏览器打开", fontSize = 11.sp) }
+                            TextButton(onClick = { vm.openBrowser(PUBLIC_API_DOCS) }) { Text("应用内打开", fontSize = 11.sp) }
                         }
                     }
                 }
@@ -3003,21 +3012,32 @@ private fun ProfileTab(vm: MainViewModel) {
     var showTradePassword by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { vm.refreshSelfWallet() }
 
-    LazyColumn(
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-        modifier = Modifier.fillMaxSize()
-    ) {
-        item { ProfileHero(vm, me) }
-
+    Column(modifier = Modifier
+        .fillMaxSize()
+        .background(SoftBackground)) {
+        ProfileHero(vm, me)
+        LazyColumn(
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            modifier = Modifier
+                .weight(1f)
+                .navigationBarsPadding()
+        ) {
         item { SectionTitle("快捷操作") }
         item {
             SectionCard {
                 MenuRow(
                     icon = Icons.Rounded.Language,
+                    title = "访问官网",
+                    subtitle = "在应用内浏览器打开 MM 官网",
+                    onClick = { vm.openBrowser(PUBLIC_SITE_URL) }
+                )
+                HorizontalDivider(color = LineColor, modifier = Modifier.padding(vertical = 4.dp))
+                MenuRow(
+                    icon = Icons.Rounded.Dashboard,
                     title = "访问管理后台",
-                    subtitle = "在浏览器中打开 Web 管理控制台",
-                    onClick = { openUrl(context, WEB_ADMIN_URL) }
+                    subtitle = "在应用内浏览器打开 Web 管理控制台",
+                    onClick = { vm.openBrowser(WEB_ADMIN_URL) }
                 )
                 HorizontalDivider(color = LineColor, modifier = Modifier.padding(vertical = 4.dp))
                 MenuRow(
@@ -3077,6 +3097,7 @@ private fun ProfileTab(vm: MainViewModel) {
                 textAlign = TextAlign.Center
             )
         }
+        }
     }
     if (showTradePassword) {
         TradePasswordDialog(vm) { showTradePassword = false }
@@ -3088,35 +3109,41 @@ private fun ProfileHero(vm: MainViewModel, me: AdminUser) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
+            .clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
             .background(Brush.linearGradient(listOf(Color(0xFF4F46E5), Color(0xFF7C3AED), Color(0xFFA855F7))))
+            .statusBarsPadding()
     ) {
-        Column(modifier = Modifier.padding(20.dp)) {
+        Column(
+            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 22.dp)
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                AdminAvatar(me.displayName, me.avatar, me.uid, 68.dp, 28)
+                AdminAvatar(me.displayName, me.avatar, me.uid, 64.dp, 28)
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .padding(start = 16.dp)
+                        .padding(start = 14.dp)
                 ) {
                     Text(
                         me.displayName,
                         color = Color.White,
-                        fontSize = 21.sp,
+                        fontSize = 20.sp,
+                        lineHeight = 24.sp,
                         fontWeight = FontWeight.Bold,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         "@${me.username} · UID ${me.uid}",
                         color = Color.White.copy(alpha = 0.78f),
                         fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(top = 3.dp)
                     )
                     Surface(
                         shape = RoundedCornerShape(999.dp),
                         color = Color.White.copy(alpha = 0.18f),
-                        modifier = Modifier.padding(top = 8.dp)
+                        modifier = Modifier.padding(top = 7.dp)
                     ) {
                         Text(
                             roleLabel(me.role),
@@ -3129,8 +3156,8 @@ private fun ProfileHero(vm: MainViewModel, me: AdminUser) {
                 }
             }
             Row(
-                modifier = Modifier.padding(top = 18.dp),
-                horizontalArrangement = Arrangement.spacedBy(9.dp)
+                modifier = Modifier.padding(top = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 ProfileHeroStat("M豆", "${vm.selfWallet?.balance ?: 0}", Modifier.weight(1f))
                 ProfileHeroStat("权限", roleLabel(me.role), Modifier.weight(1f))
@@ -3146,12 +3173,12 @@ private fun ProfileHeroStat(label: String, value: String, modifier: Modifier = M
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
             .background(Color.White.copy(alpha = 0.14f))
-            .padding(horizontal = 10.dp, vertical = 9.dp)
+            .padding(horizontal = 8.dp, vertical = 9.dp)
     ) {
         Text(
             value,
             color = Color.White,
-            fontSize = 14.sp,
+            fontSize = 13.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -3386,6 +3413,150 @@ private fun FilesScreen(vm: MainViewModel) {
     }
     viewer?.let { item ->
         FileViewerDialog(item) { viewer = null }
+    }
+}
+
+@Composable
+private fun InAppBrowserDialog(url: String, onDismiss: () -> Unit) {
+    var webView by remember { mutableStateOf<WebView?>(null) }
+    var title by remember { mutableStateOf("") }
+    var currentUrl by remember { mutableStateOf(url) }
+    var progress by remember { mutableStateOf(0) }
+    var canGoBack by remember { mutableStateOf(false) }
+
+    BackHandler {
+        val view = webView
+        if (view != null && view.canGoBack()) view.goBack() else onDismiss()
+    }
+
+    DisposableEffect(Unit) {
+        onDispose { webView?.destroy() }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+    ) {
+        Surface(modifier = Modifier.fillMaxSize(), color = Color.White) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .navigationBarsPadding()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .background(Color(0xFFF8FAFC))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 6.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(onClick = {
+                            val view = webView
+                            if (canGoBack && view != null) view.goBack() else onDismiss()
+                        }) {
+                            if (canGoBack) {
+                                Icon(
+                                    Icons.AutoMirrored.Rounded.ArrowBack,
+                                    contentDescription = "返回",
+                                    tint = Color(0xFF334155)
+                                )
+                            } else {
+                                Text("关闭", fontSize = 12.sp, color = Color(0xFF334155))
+                            }
+                        }
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(horizontal = 4.dp)
+                        ) {
+                            Text(
+                                title.ifBlank { "内置浏览器" },
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                color = Color(0xFF0F172A)
+                            )
+                            Text(
+                                currentUrl,
+                                fontSize = 9.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                color = Color(0xFF94A3B8)
+                            )
+                        }
+                        IconButton(onClick = { webView?.reload() }) {
+                            Icon(Icons.Rounded.Refresh, contentDescription = "刷新", tint = Color(0xFF334155))
+                        }
+                    }
+                    if (progress in 1..99) {
+                        LinearProgressIndicator(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(2.dp),
+                            color = Color(0xFF4F46E5),
+                            trackColor = Color(0xFFE2E8F0)
+                        )
+                    }
+                }
+                AndroidView(
+                    factory = { context ->
+                        WebView(context).apply {
+                            settings.javaScriptEnabled = true
+                            settings.domStorageEnabled = true
+                            settings.mediaPlaybackRequiresUserGesture = false
+                            settings.loadWithOverviewMode = true
+                            settings.useWideViewPort = true
+                            setBackgroundColor(android.graphics.Color.WHITE)
+                            webViewClient = object : WebViewClient() {
+                                override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                                    if (!url.isNullOrBlank()) currentUrl = url
+                                    canGoBack = view?.canGoBack() == true
+                                }
+
+                                override fun onPageFinished(view: WebView?, url: String?) {
+                                    if (!url.isNullOrBlank()) currentUrl = url
+                                    canGoBack = view?.canGoBack() == true
+                                    progress = 100
+                                }
+
+                                override fun shouldOverrideUrlLoading(
+                                    view: WebView,
+                                    request: android.webkit.WebResourceRequest
+                                ): Boolean {
+                                    val target = request.url.toString()
+                                    return if (target.startsWith("http://") || target.startsWith("https://")) {
+                                        false
+                                    } else {
+                                        openUrl(view.context, target)
+                                        true
+                                    }
+                                }
+                            }
+                            webChromeClient = object : WebChromeClient() {
+                                override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                                    progress = newProgress
+                                }
+
+                                override fun onReceivedTitle(view: WebView?, t: String?) {
+                                    if (!t.isNullOrBlank()) title = t
+                                }
+                            }
+                            loadUrl(url)
+                            webView = this
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                )
+            }
+        }
     }
 }
 
