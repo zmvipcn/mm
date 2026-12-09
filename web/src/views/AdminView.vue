@@ -41,7 +41,7 @@
         >
           <el-icon><component :is="item.icon" /></el-icon>
           <span>{{ item.label }}</span>
-          <i v-if="item.key === 'help' && stats.feedback_pending" class="side-badge">
+          <i v-if="item.key === 'messages' && stats.feedback_pending" class="side-badge">
             {{ stats.feedback_pending }}
           </i>
         </button>
@@ -105,7 +105,7 @@
       </section>
 
       <section class="quick-grid">
-        <button class="quick-card" @click="menu = 'apps'">
+        <button class="quick-card" @click="filesTab = 'apps'; menu = 'files'">
           <span class="quick-icon apps"><el-icon><Cellphone /></el-icon></span>
           <div>
             <b>客户端管理</b>
@@ -113,7 +113,7 @@
           </div>
           <el-icon class="quick-arrow"><ArrowRight /></el-icon>
         </button>
-        <button class="quick-card" @click="menu = 'help'">
+        <button class="quick-card" @click="messagesTab = 'feedback'; menu = 'messages'">
           <span class="quick-icon feedback"><el-icon><ChatLineSquare /></el-icon></span>
           <div>
             <b>用户反馈</b>
@@ -266,11 +266,11 @@
         </div>
       </section>
 
-      <AdminFiles v-else-if="menu === 'files'" />
-      <AdminApps v-else-if="menu === 'apps'" />
+      <AdminMessages v-else-if="menu === 'messages'" :tab="messagesTab" />
+      <AdminFilesHub v-else-if="menu === 'files'" :tab="filesTab" />
+      <AdminSiteAuth v-else-if="menu === 'sites'" />
       <AdminSettings v-else-if="menu === 'settings'" />
       <AdminApiKeys v-else-if="menu === 'api'" />
-      <AdminHelp v-else-if="menu === 'help'" />
       </main>
     </div>
 
@@ -409,8 +409,8 @@ import {
   FolderOpened,
   HomeFilled,
   Key,
+  Link,
   Plus,
-  QuestionFilled,
   Refresh,
   Search,
   Setting,
@@ -421,11 +421,11 @@ import type { User as UserType } from '../api/types'
 import { useAuthStore } from '../stores/auth'
 import { formatFullTime, groupLabel, roleLabel } from '../utils/format'
 import AppAvatar from '../components/AppAvatar.vue'
-import AdminFiles from './admin/AdminFiles.vue'
-import AdminApps from './admin/AdminApps.vue'
 import AdminSettings from './admin/AdminSettings.vue'
-import AdminHelp from './admin/AdminHelp.vue'
 import AdminApiKeys from './admin/AdminApiKeys.vue'
+import AdminMessages from './admin/AdminMessages.vue'
+import AdminFilesHub from './admin/AdminFilesHub.vue'
+import AdminSiteAuth from './admin/AdminSiteAuth.vue'
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -442,15 +442,17 @@ function canChangeRole(row: { role: string }) {
   return isSuper.value && roleRank(auth.user?.role) > roleRank(row.role)
 }
 
-const menu = ref<'home' | 'users' | 'files' | 'apps' | 'api' | 'settings' | 'help'>('home')
+const menu = ref<'home' | 'users' | 'messages' | 'files' | 'sites' | 'api' | 'settings'>('home')
+const messagesTab = ref('notices')
+const filesTab = ref('apps')
 const menus = [
   { key: 'home', label: '首页', icon: HomeFilled },
   { key: 'users', label: '用户管理', icon: User },
-  { key: 'files', label: '文件管理', icon: FolderOpened },
-  { key: 'apps', label: '客户端管理', icon: Cellphone },
+  { key: 'messages', label: '消息', icon: ChatDotRound },
+  { key: 'files', label: '文件', icon: FolderOpened },
+  { key: 'sites', label: '网站授权', icon: Link },
   { key: 'api', label: 'API 密钥', icon: Key },
-  { key: 'settings', label: '系统配置', icon: Setting },
-  { key: 'help', label: '帮助', icon: QuestionFilled }
+  { key: 'settings', label: '系统配置', icon: Setting }
 ] as const
 
 const users = ref<UserType[]>([])

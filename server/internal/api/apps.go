@@ -33,6 +33,7 @@ type AppRelease struct {
 	Changelog    string       `json:"changelog"`
 	ForceUpdate  bool         `json:"force_update"`
 	TargetGroup  string       `json:"target_group"`
+	TargetSite   int64        `json:"target_site"`
 	Status       string       `json:"status"`
 	Downloads    int          `json:"downloads"`
 	CreatedBy    int          `json:"created_by"`
@@ -45,7 +46,7 @@ type AppRelease struct {
 func scanAppRelease(row interface{ Scan(...interface{}) error }) (AppRelease, error) {
 	var r AppRelease
 	err := row.Scan(&r.ID, &r.Platform, &r.Version, &r.Build, &r.FileName, &r.FileURL,
-		&r.FileSize, &r.Changelog, &r.ForceUpdate, &r.TargetGroup, &r.Status,
+		&r.FileSize, &r.Changelog, &r.ForceUpdate, &r.TargetGroup, &r.TargetSite, &r.Status,
 		&r.Downloads, &r.CreatedBy, &r.CreatedAt, &r.UpdatedAt, &r.PublishedAt)
 	if err != nil {
 		return r, err
@@ -109,7 +110,7 @@ func (a *App) AdminListApps(c *gin.Context) {
 	}
 	listArgs := append(append([]interface{}{}, args...), size, (page-1)*size)
 	rows, err := a.DB.Query(`SELECT id, platform, version, build, file_name, file_url, file_size, changelog,
-		force_update, target_group, status, downloads, created_by, created_at, updated_at, published_at
+		force_update, target_group, target_site, status, downloads, created_by, created_at, updated_at, published_at
 		FROM app_releases WHERE `+clause+` ORDER BY id DESC LIMIT ? OFFSET ?`, listArgs...)
 	if err != nil {
 		util.ServerError(c, "读取客户端版本失败")
@@ -149,6 +150,18 @@ func (a *App) AdminCreateApp(c *gin.Context) {
 		util.BadRequest(c, "推送分组不正确")
 		return
 	}
+	targetSite := int64(atoiDefault(c.PostForm("target_site"), 0))
+	if targetSite < 0 {
+		util.BadRequest(c, "推送网站不正确")
+		return
+	}
+	if targetSite > 0 {
+		var n int
+		if err := a.DB.QueryRow("SELECT COUNT(*) FROM api_keys WHERE id = ?", targetSite).Scan(&n); err != nil || n == 0 {
+			util.BadRequest(c, "推送网站不存在")
+			return
+		}
+	}
 	header, err := c.FormFile("file")
 	if err != nil {
 		util.BadRequest(c, "请选择安装包文件")
@@ -176,9 +189,9 @@ func (a *App) AdminCreateApp(c *gin.Context) {
 	}
 	url := "/downloads/apps/" + platform + "/" + name
 	res, err := a.DB.Exec(`INSERT INTO app_releases
-		(platform, version, build, file_name, file_url, file_size, changelog, force_update, target_group, status, created_by)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?)`,
-		platform, version, build, header.Filename, url, header.Size, changelog, force, target, currentUID(c))
+		(platform, version, build, file_name, file_url, file_size, changelog, force_update, target_group, target_site, status, created_by)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?)`,
+		platform, version, build, header.Filename, url, header.Size, changelog, force, target, targetSite, currentUID(c))
 	if err != nil {
 		_ = os.Remove(dst)
 		util.ServerError(c, "保存客户端版本失败")
@@ -186,7 +199,7 @@ func (a *App) AdminCreateApp(c *gin.Context) {
 	}
 	id, _ := res.LastInsertId()
 	row := a.DB.QueryRow(`SELECT id, platform, version, build, file_name, file_url, file_size, changelog,
-		force_update, target_group, status, downloads, created_by, created_at, updated_at, published_at
+		force_update, target_group, target_site, status, downloads, created_by, created_at, updated_at, published_at
 		FROM app_releases WHERE id = ?`, id)
 	r, err := scanAppRelease(row)
 	if err != nil {
@@ -217,6 +230,7 @@ type adminUpdateAppReq struct {
 	Changelog   *string `json:"changelog"`
 	ForceUpdate *bool   `json:"force_update"`
 	TargetGroup *string `json:"target_group"`
+	TargetSite  *int64  `json:"target_site"`
 	Status      *string `json:"status"`
 }
 
@@ -262,6 +276,21 @@ func (a *App) AdminUpdateApp(c *gin.Context) {
 		sets = append(sets, "target_group = ?")
 		args = append(args, *req.TargetGroup)
 	}
+	if req.TargetSite != nil {
+		if *req.TargetSite < 0 {
+			util.BadRequest(c, "推送网站不正确")
+			return
+		}
+		if *req.TargetSite > 0 {
+			var n int
+			if err := a.DB.QueryRow("SELECT COUNT(*) FROM api_keys WHERE id = ?", *req.TargetSite).Scan(&n); err != nil || n == 0 {
+				util.BadRequest(c, "推送网站不存在")
+				return
+			}
+		}
+		sets = append(sets, "target_site = ?")
+		args = append(args, *req.TargetSite)
+	}
 	if req.Status != nil {
 		if *req.Status != "draft" && *req.Status != "published" && *req.Status != "offline" {
 			util.BadRequest(c, "状态不正确")
@@ -292,6 +321,7 @@ func (a *App) AdminUpdateApp(c *gin.Context) {
 
 type pushAppReq struct {
 	TargetGroup string `json:"target_group"`
+	TargetSite  *int64 `json:"target_site"`
 }
 
 func (a *App) AdminPushApp(c *gin.Context) {
@@ -305,8 +335,28 @@ func (a *App) AdminPushApp(c *gin.Context) {
 		util.BadRequest(c, "推送分组不正确")
 		return
 	}
-	res, err := a.DB.Exec(`UPDATE app_releases SET status = 'published', target_group = ?, published_at = NOW() WHERE id = ?`,
-		req.TargetGroup, id)
+	if req.TargetSite != nil {
+		if *req.TargetSite < 0 {
+			util.BadRequest(c, "推送网站不正确")
+			return
+		}
+		if *req.TargetSite > 0 {
+			var n int
+			if err := a.DB.QueryRow("SELECT COUNT(*) FROM api_keys WHERE id = ?", *req.TargetSite).Scan(&n); err != nil || n == 0 {
+				util.BadRequest(c, "推送网站不存在")
+				return
+			}
+		}
+	}
+	var res sql.Result
+	var err error
+	if req.TargetSite != nil {
+		res, err = a.DB.Exec(`UPDATE app_releases SET status = 'published', target_group = ?, target_site = ?, published_at = NOW() WHERE id = ?`,
+			req.TargetGroup, *req.TargetSite, id)
+	} else {
+		res, err = a.DB.Exec(`UPDATE app_releases SET status = 'published', target_group = ?, published_at = NOW() WHERE id = ?`,
+			req.TargetGroup, id)
+	}
 	if err != nil {
 		util.ServerError(c, "推送失败")
 		return
@@ -355,7 +405,7 @@ func (a *App) AdminDeleteApp(c *gin.Context) {
 
 func (a *App) respondAppRelease(c *gin.Context, id int64) {
 	row := a.DB.QueryRow(`SELECT id, platform, version, build, file_name, file_url, file_size, changelog,
-		force_update, target_group, status, downloads, created_by, created_at, updated_at, published_at
+		force_update, target_group, target_site, status, downloads, created_by, created_at, updated_at, published_at
 		FROM app_releases WHERE id = ?`, id)
 	r, err := scanAppRelease(row)
 	if err != nil {
@@ -373,7 +423,7 @@ func (a *App) AppLatest(c *gin.Context) {
 	}
 	group := c.DefaultQuery("group", "formal")
 	rows, err := a.DB.Query(`SELECT id, platform, version, build, file_name, file_url, file_size, changelog,
-		force_update, target_group, status, downloads, created_by, created_at, updated_at, published_at
+		force_update, target_group, target_site, status, downloads, created_by, created_at, updated_at, published_at
 		FROM app_releases WHERE platform = ? AND status = 'published'
 		ORDER BY build DESC, id DESC`, platform)
 	if err != nil {
@@ -403,6 +453,57 @@ func (a *App) AppLatest(c *gin.Context) {
 		updateAvailable = cmp > 0 || (cmp == 0 && latest.Build > currentBuild)
 	}
 	util.OK(c, gin.H{"release": latest, "update_available": updateAvailable})
+}
+
+func (a *App) OpenAppLatest(c *gin.Context) {
+	keyID, _ := c.Get("api_key_id")
+	siteID, _ := keyID.(int64)
+	var allowed int
+	if err := a.DB.QueryRow("SELECT allow_app FROM api_keys WHERE id = ?", siteID).Scan(&allowed); err != nil {
+		util.ServerError(c, "读取网站授权失败")
+		return
+	}
+	if allowed != 1 {
+		util.Forbidden(c, "该网站未获得 APP 推送授权")
+		return
+	}
+	platform := c.DefaultQuery("platform", "android")
+	if !validPlatform(platform) {
+		util.BadRequest(c, "客户端平台不正确")
+		return
+	}
+	group := c.DefaultQuery("group", "all")
+	if !validTargetGroup(group) {
+		util.BadRequest(c, "推送分组不正确")
+		return
+	}
+	rows, err := a.DB.Query(`SELECT id, platform, version, build, file_name, file_url, file_size, changelog,
+		force_update, target_group, target_site, status, downloads, created_by, created_at, updated_at, published_at
+		FROM app_releases WHERE platform = ? AND status = 'published' AND (target_site = 0 OR target_site = ?)
+		ORDER BY build DESC, id DESC`, platform, siteID)
+	if err != nil {
+		util.ServerError(c, "读取客户端版本失败")
+		return
+	}
+	defer rows.Close()
+	var latest *AppRelease
+	for rows.Next() {
+		r, err := scanAppRelease(rows)
+		if err != nil {
+			continue
+		}
+		if r.TargetSite == 0 {
+			if group == "all" && r.TargetGroup != "all" {
+				continue
+			}
+			if group != "all" && r.TargetGroup != "all" && r.TargetGroup != group {
+				continue
+			}
+		}
+		latest = &r
+		break
+	}
+	util.OK(c, gin.H{"release": latest})
 }
 
 func (a *App) AppDownload(c *gin.Context) {

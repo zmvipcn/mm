@@ -15,6 +15,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.horizontalScroll
@@ -68,6 +69,7 @@ import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.UploadFile
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -93,6 +95,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -102,6 +105,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -126,6 +130,7 @@ import cn.zmvip.mm.admin.data.ApiKeyInfo
 import cn.zmvip.mm.admin.data.AppRelease
 import cn.zmvip.mm.admin.data.Feedback
 import cn.zmvip.mm.admin.data.FileEntry
+import cn.zmvip.mm.admin.data.Notice
 import cn.zmvip.mm.admin.data.UpdateDownloadPhase
 import cn.zmvip.mm.admin.data.UpdateDownloadState
 import cn.zmvip.mm.admin.data.apiScopeLabel
@@ -311,12 +316,13 @@ private const val PUBLIC_API_DOCS = "https://mm.zmvip.cn/api-docs"
 private val tabs = listOf(
     TabSpec("概览", "管理概览", Icons.Rounded.Dashboard),
     TabSpec("用户", "用户管理", Icons.Rounded.People),
-    TabSpec("反馈", "用户反馈", Icons.Rounded.Email),
+    TabSpec("消息", "消息", Icons.Rounded.Email),
     TabSpec("文件", "文件", Icons.Rounded.Folder),
     TabSpec("更多", "更多", Icons.Rounded.Apps)
 )
 
 private val moreSections = listOf(
+    Triple("sites", "网站授权", Icons.Rounded.VerifiedUser),
     Triple("api", "API", Icons.Rounded.Lock),
     Triple("system", "系统配置", Icons.Rounded.Settings),
     Triple("info", "系统信息", Icons.Rounded.Info),
@@ -373,7 +379,7 @@ private fun MainView(vm: MainViewModel) {
                     when (vm.tab) {
                         0 -> OverviewTab(vm)
                         1 -> UsersTab(vm)
-                        2 -> FeedbackTab(vm)
+                        2 -> MessageTab(vm)
                         3 -> FileTab(vm)
                         4 -> MoreTab(vm)
                     }
@@ -385,7 +391,14 @@ private fun MainView(vm: MainViewModel) {
 
 @Composable
 private fun FileTab(vm: MainViewModel) {
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .swipeTabs(
+                onLeft = { vm.selectFilePage("files") },
+                onRight = { vm.selectFilePage("apps") }
+            )
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -423,6 +436,7 @@ private fun MoreTab(vm: MainViewModel) {
             .weight(1f)
             .fillMaxHeight()) {
             when (vm.moreSection) {
+                "sites" -> SitesScreen(vm)
                 "system" -> SettingsScreen(vm)
                 "info" -> SystemInfoScreen(vm)
                 "email" -> EmailSettingsScreen(vm)
@@ -466,6 +480,7 @@ private fun MoreRailItem(
 }
 
 private fun headerTitle(vm: MainViewModel): String = when (vm.tab) {
+    2 -> if (vm.messagePage == "feedback") "用户反馈" else "通知消息"
     3 -> if (vm.filePage == "files") "文件管理" else "客户端版本"
     4 -> "更多"
     else -> tabs[vm.tab].title
@@ -568,13 +583,14 @@ private fun subtitle(vm: MainViewModel): String {
     return when (vm.tab) {
         0 -> if (stats != null) "管理概览 · ${stats.users} 位用户 · ${stats.online} 人在线" else "管理概览"
         1 -> "用户总数 ${vm.userTotal}"
-        2 -> "待处理 ${stats?.feedbackPending ?: 0} 条"
+        2 -> if (vm.messagePage == "feedback") "待处理 ${stats?.feedbackPending ?: 0} 条" else "系统通知与第三方网站推送"
         3 -> if (vm.filePage == "files") {
             "共 ${vm.fileTotal} 个文件 · ${formatSize(vm.fileTotalSize)}"
         } else {
             "已登记 ${stats?.apps ?: 0} 个版本"
         }
         4 -> when (vm.moreSection) {
+            "sites" -> "网站授权 · 共 ${vm.sites.size} 个接入网站"
             "api" -> "API 密钥 · 共 ${vm.apiKeyTotal} 个"
             "system" -> "站点信息与功能开关"
             "info" -> "运行状态与数据统计"
@@ -1438,6 +1454,328 @@ private fun TradePasswordDialog(vm: MainViewModel, onDismiss: () -> Unit) {
     )
 }
 
+/* -------------------------------- Messages --------------------------------- */
+
+@Composable
+private fun MessageTab(vm: MainViewModel) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .swipeTabs(
+                onLeft = { vm.selectMessagePage("feedback") },
+                onRight = { vm.selectMessagePage("notices") }
+            )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FilterChip("通知消息", vm.messagePage == "notices", { vm.selectMessagePage("notices") })
+            FilterChip("用户反馈", vm.messagePage == "feedback", { vm.selectMessagePage("feedback") })
+        }
+        Box(modifier = Modifier.weight(1f)) {
+            if (vm.messagePage == "feedback") FeedbackTab(vm) else NoticesTab(vm)
+        }
+    }
+}
+
+@Composable
+private fun NoticesTab(vm: MainViewModel) {
+    var compose by remember { mutableStateOf(false) }
+    var deleteTarget by remember { mutableStateOf<Notice?>(null) }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Button(
+            onClick = { compose = true },
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .height(42.dp)
+        ) {
+            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("新建通知消息", fontSize = 13.sp)
+        }
+        if (vm.noticesLoading && vm.notices.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        } else if (vm.notices.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text("暂无通知消息", fontSize = 12.sp, color = Color(0xFF9CA3AF))
+            }
+        } else {
+            LazyColumn(
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                items(vm.notices, key = { it.id }) { item ->
+                    NoticeCard(item, onDelete = { deleteTarget = item })
+                }
+                if (vm.notices.size < vm.noticeTotal) {
+                    item {
+                        TextButton(onClick = { vm.loadMoreNotices() }, modifier = Modifier.fillMaxWidth()) {
+                            Text(if (vm.noticesLoading) "加载中…" else "加载更多", fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (compose) {
+        NoticeComposeDialog(vm) { compose = false }
+    }
+    deleteTarget?.let { target ->
+        ConfirmDialog(
+            title = "删除通知",
+            message = "确定删除「${target.title}」？已发送到用户会话的消息不会被撤回。",
+            confirmLabel = "删除",
+            onConfirm = { vm.deleteNotice(target); deleteTarget = null },
+            onDismiss = { deleteTarget = null }
+        )
+    }
+}
+
+@Composable
+private fun NoticeCard(item: Notice, onDelete: () -> Unit) {
+    Surface(shape = RoundedCornerShape(18.dp), color = Color.White) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Tag(
+                    groupLabel(item.targetGroup).ifEmpty { item.targetGroup },
+                    Color(0xFF4F46E5),
+                    Color(0xFFEEF0FF)
+                )
+                Text(
+                    "${item.userCount} 人",
+                    fontSize = 10.sp,
+                    color = Color(0xFF9CA3AF),
+                    modifier = Modifier.padding(start = 8.dp)
+                )
+                Spacer(Modifier.weight(1f))
+                Text(formatTime(item.createdAt), fontSize = 10.sp, color = Color(0xFF9CA3AF))
+            }
+            Text(
+                item.title,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(top = 8.dp)
+            )
+            Text(
+                item.content,
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+            if (item.sites.isNotBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = Color(0xFFF8FAFC),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp)
+                ) {
+                    Text(
+                        "同步网站：${item.sites}",
+                        fontSize = 10.sp,
+                        color = Color(0xFF64748B),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                    )
+                }
+            }
+            Row(modifier = Modifier.padding(top = 8.dp)) {
+                Spacer(Modifier.weight(1f))
+                SmallAction("删除", Color(0xFFB91C1C), Color(0xFFFEE2E2), true, onDelete)
+            }
+        }
+    }
+}
+
+@Composable
+private fun NoticeComposeDialog(vm: MainViewModel, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    var title by remember { mutableStateOf("") }
+    var content by remember { mutableStateOf("") }
+    var group by remember { mutableStateOf("all") }
+    var sendUsers by remember { mutableStateOf(true) }
+    val siteIds = remember { mutableStateListOf<Long>() }
+    LaunchedEffect(Unit) { vm.loadNoticeSites() }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("新建通知消息") },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text("标题") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = content,
+                    onValueChange = { content = it },
+                    label = { Text("内容") },
+                    minLines = 3,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp)
+                )
+                DialogLabel("本站用户分组")
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    targetOptions.forEach { (value, label) ->
+                        FilterChip(label, group == value, { group = value })
+                    }
+                }
+                SwitchRow("发送给本站用户", "以系统通知会话推送到消息列表", sendUsers) { sendUsers = it }
+                DialogLabel("同步推送到第三方网站")
+                if (vm.noticeSites.isEmpty()) {
+                    Text(
+                        "暂无获得系统消息授权的网站，请先在「更多 → 网站授权」中开启。",
+                        fontSize = 11.sp,
+                        color = Color(0xFF9CA3AF)
+                    )
+                } else {
+                    vm.noticeSites.forEach { site ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    if (siteIds.contains(site.id)) siteIds.remove(site.id) else siteIds.add(site.id)
+                                }
+                                .padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(site.name, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                                Text(
+                                    site.domains,
+                                    fontSize = 10.sp,
+                                    color = Color(0xFF9CA3AF),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Switch(
+                                checked = siteIds.contains(site.id),
+                                onCheckedChange = { checked ->
+                                    if (checked) siteIds.add(site.id) else siteIds.remove(site.id)
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !vm.noticeSending,
+                onClick = {
+                    if (title.isBlank() || content.isBlank()) {
+                        Toast.makeText(context, "请填写标题和内容", Toast.LENGTH_SHORT).show()
+                        return@TextButton
+                    }
+                    vm.createNotice(title, content, group, sendUsers, siteIds.toList()) { error ->
+                        if (error == null) onDismiss()
+                    }
+                }
+            ) { Text(if (vm.noticeSending) "发送中…" else "发送通知") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
+    )
+}
+
+/* -------------------------------- Site Auth -------------------------------- */
+
+@Composable
+private fun SitesScreen(vm: MainViewModel) {
+    LaunchedEffect(Unit) { vm.refreshSites() }
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("接入本站 API 的网站", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    "勾选后允许对应网站接收系统消息或获取 APP 推送",
+                    fontSize = 10.sp,
+                    color = Color(0xFF9CA3AF)
+                )
+            }
+            TextButton(onClick = { vm.refreshSites() }) { Text("刷新", fontSize = 12.sp) }
+        }
+        if (vm.sitesLoading && vm.sites.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        } else if (vm.sites.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(
+                    "暂无接入网站，请先在「API」中创建密钥并配置安全域名",
+                    fontSize = 12.sp,
+                    color = Color(0xFF9CA3AF)
+                )
+            }
+        } else {
+            LazyColumn(
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                items(vm.sites, key = { it.id }) { site ->
+                    Surface(shape = RoundedCornerShape(18.dp), color = Color.White) {
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    site.name,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Tag(
+                                    if (site.status == 1) "已接入" else "已停用",
+                                    if (site.status == 1) Color(0xFF047857) else Color(0xFF6B7280),
+                                    if (site.status == 1) Color(0xFFECFDF5) else Color(0xFFF0F0F7)
+                                )
+                            }
+                            Text(
+                                site.domains.ifBlank { "未配置安全域名" },
+                                fontSize = 10.sp,
+                                color = Color(0xFF4F46E5),
+                                modifier = Modifier.padding(top = 3.dp)
+                            )
+                            Text(
+                                "最近调用：${site.lastUsedAt?.let { formatTime(it) } ?: "暂无"}",
+                                fontSize = 10.sp,
+                                color = Color(0xFF9CA3AF),
+                                modifier = Modifier.padding(top = 2.dp)
+                            )
+                            SwitchRow(
+                                "系统消息推送",
+                                "允许本站向该网站推送定向通知",
+                                site.allowNotice
+                            ) { vm.toggleSite(site, allowNotice = it) }
+                            SwitchRow(
+                                "APP 推送",
+                                "允许该网站获取本站上传的客户端",
+                                site.allowApp
+                            ) { vm.toggleSite(site, allowApp = it) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 /* -------------------------------- Feedback --------------------------------- */
 
 @Composable
@@ -1654,6 +1992,11 @@ private fun FeedbackReplyDialog(vm: MainViewModel, item: Feedback, onDismiss: ()
     )
 }
 
+private fun siteLabel(vm: MainViewModel, id: Long): String {
+    if (id <= 0L) return "全部网站"
+    return vm.sites.firstOrNull { it.id == id }?.name ?: "网站 #$id"
+}
+
 /* ---------------------------------- Apps ----------------------------------- */
 
 @Composable
@@ -1664,6 +2007,7 @@ private fun AppsTab(vm: MainViewModel) {
     var pushTarget by remember { mutableStateOf<AppRelease?>(null) }
     var deleteTarget by remember { mutableStateOf<AppRelease?>(null) }
     val context = LocalContext.current
+    LaunchedEffect(Unit) { vm.refreshSites() }
 
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
@@ -1803,7 +2147,8 @@ private fun AppCard(
                 )
             }
             Text(
-                "build ${item.build} · 推送分组 ${groupLabel(item.targetGroup).ifEmpty { item.targetGroup }} · 下载 ${item.downloads} 次",
+                "build ${item.build} · 分组 ${groupLabel(item.targetGroup).ifEmpty { item.targetGroup }} · " +
+                    "网站 ${siteLabel(vm, item.targetSite)} · 下载 ${item.downloads} 次",
                 fontSize = 10.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 6.dp)
@@ -1856,6 +2201,7 @@ private fun UploadAppDialog(vm: MainViewModel, onDismiss: () -> Unit) {
     var version by remember { mutableStateOf("") }
     var build by remember { mutableStateOf("1") }
     var group by remember { mutableStateOf("test") }
+    var siteId by remember { mutableStateOf(0L) }
     var changelog by remember { mutableStateOf("") }
     var force by remember { mutableStateOf(false) }
     var pushNow by remember { mutableStateOf(true) }
@@ -1915,6 +2261,16 @@ private fun UploadAppDialog(vm: MainViewModel, onDismiss: () -> Unit) {
                         FilterChip(label, group == value, { group = value })
                     }
                 }
+                DialogLabel("推送网站（APP 推送接口）")
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip("全部网站 / 本站", siteId == 0L, { siteId = 0L })
+                    vm.sites.forEach { site ->
+                        FilterChip(site.name, siteId == site.id, { siteId = site.id })
+                    }
+                }
                 DialogLabel("更新说明")
                 OutlinedTextField(
                     value = changelog,
@@ -1961,7 +2317,7 @@ private fun UploadAppDialog(vm: MainViewModel, onDismiss: () -> Unit) {
                         Toast.makeText(context, "请填写版本号并选择安装包", Toast.LENGTH_SHORT).show()
                         return@TextButton
                     }
-                    vm.uploadApp(platform, version, b, group, changelog, force, pushNow, uri, fileName)
+                    vm.uploadApp(platform, version, b, group, siteId, changelog, force, pushNow, uri, fileName)
                     onDismiss()
                 }
             ) { Text(if (pushNow) "上传并推送" else "上传保存") }
@@ -1975,6 +2331,7 @@ private fun EditAppDialog(vm: MainViewModel, target: AppRelease, onDismiss: () -
     var version by remember { mutableStateOf(target.version) }
     var build by remember { mutableStateOf(target.build.toString()) }
     var group by remember { mutableStateOf(target.targetGroup) }
+    var siteId by remember { mutableStateOf(target.targetSite) }
     var status by remember { mutableStateOf(target.status) }
     var changelog by remember { mutableStateOf(target.changelog) }
     var force by remember { mutableStateOf(target.forceUpdate) }
@@ -2009,6 +2366,16 @@ private fun EditAppDialog(vm: MainViewModel, target: AppRelease, onDismiss: () -
                         FilterChip(label, group == value, { group = value })
                     }
                 }
+                DialogLabel("推送网站（APP 推送接口）")
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip("全部网站 / 本站", siteId == 0L, { siteId = 0L })
+                    vm.sites.forEach { site ->
+                        FilterChip(site.name, siteId == site.id, { siteId = site.id })
+                    }
+                }
                 DialogLabel("状态")
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -2032,7 +2399,7 @@ private fun EditAppDialog(vm: MainViewModel, target: AppRelease, onDismiss: () -
             TextButton(
                 enabled = vm.actionAppId == 0L,
                 onClick = {
-                    vm.updateApp(target, version, build.toIntOrNull() ?: target.build, group, status, changelog, force)
+                    vm.updateApp(target, version, build.toIntOrNull() ?: target.build, group, siteId, status, changelog, force)
                     onDismiss()
                 }
             ) { Text("保存") }
@@ -2044,6 +2411,7 @@ private fun EditAppDialog(vm: MainViewModel, target: AppRelease, onDismiss: () -
 @Composable
 private fun PushAppDialog(vm: MainViewModel, target: AppRelease, onDismiss: () -> Unit) {
     var group by remember { mutableStateOf(target.targetGroup.ifBlank { "test" }) }
+    var siteId by remember { mutableStateOf(target.targetSite) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("推送版本") },
@@ -2063,13 +2431,23 @@ private fun PushAppDialog(vm: MainViewModel, target: AppRelease, onDismiss: () -
                         FilterChip(label, group == value, { group = value })
                     }
                 }
+                DialogLabel("推送网站")
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip("全部网站 / 本站", siteId == 0L, { siteId = 0L })
+                    vm.sites.forEach { site ->
+                        FilterChip(site.name, siteId == site.id, { siteId = site.id })
+                    }
+                }
             }
         },
         confirmButton = {
             TextButton(
                 enabled = vm.actionAppId == 0L,
                 onClick = {
-                    vm.pushApp(target, group)
+                    vm.pushApp(target, group, siteId)
                     onDismiss()
                 }
             ) { Text("确认推送") }
@@ -2333,7 +2711,9 @@ private fun ApiKeyFormDialog(vm: MainViewModel, target: ApiKeyInfo?, onDismiss: 
         "login" to "用户登录",
         "chat" to "聊天",
         "wallet" to "M豆钱包",
-        "feedback" to "用户反馈"
+        "feedback" to "用户反馈",
+        "notice" to "系统通知",
+        "app" to "APP 推送"
     )
     fun toggle(scope: String) {
         scopes = if (scopes.contains(scope)) scopes - scope else scopes + scope
@@ -2595,7 +2975,9 @@ private fun ApiDocsDialog(onDismiss: () -> Unit) {
                         "GET  /api/open/wallet                    钱包\n" +
                         "GET  /api/open/wallet/transactions       账单\n" +
                         "POST /api/open/wallet/transfer           转账\n" +
-                        "POST /api/open/feedback                  提交用户反馈",
+                        "POST /api/open/feedback                  提交用户反馈\n" +
+                        "GET  /api/open/notices                   拉取系统通知\n" +
+                        "GET  /api/open/app/latest                获取推送客户端",
                     fontSize = 10.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     lineHeight = 16.sp,
@@ -3671,6 +4053,17 @@ private fun UpdateCard(vm: MainViewModel, onInstall: (String?) -> Unit) {
 }
 
 /* ------------------------------- Small parts ------------------------------- */
+
+private fun Modifier.swipeTabs(onLeft: () -> Unit, onRight: () -> Unit): Modifier = pointerInput(Unit) {
+    var total = 0f
+    detectHorizontalDragGestures(
+        onDragStart = { total = 0f },
+        onHorizontalDrag = { _, amount -> total += amount },
+        onDragEnd = {
+            if (total < -90f) onLeft() else if (total > 90f) onRight()
+        }
+    )
+}
 
 @Composable
 private fun FilterChip(label: String, selected: Boolean, onClick: () -> Unit) {

@@ -61,6 +61,12 @@
           </el-tag>
         </template>
       </el-table-column>
+      <el-table-column label="推送网站" width="135">
+        <template #default="{ row }">
+          <el-tag v-if="row.target_site" effect="plain" round>{{ siteName(row.target_site) }}</el-tag>
+          <span v-else class="muted">全部网站</span>
+        </template>
+      </el-table-column>
       <el-table-column label="状态" width="105">
         <template #default="{ row }">
           <el-tag :type="statusTag(row.status)" effect="light" round>
@@ -154,6 +160,12 @@
       </div>
     </div>
 
+    <label class="label">推送网站（APP 推送接口）</label>
+    <el-select v-model="uploadForm.target_site" style="width: 100%">
+      <el-option label="全部网站 / 本站" :value="0" />
+      <el-option v-for="s in appSites" :key="s.id" :label="s.name + ' · ' + s.domains" :value="s.id" />
+    </el-select>
+
     <label class="label">更新说明</label>
     <el-input
       v-model="uploadForm.changelog"
@@ -231,6 +243,13 @@
         </el-select>
       </div>
       <div>
+        <label class="label">推送网站</label>
+        <el-select v-model="editForm.target_site" style="width: 100%">
+          <el-option label="全部网站 / 本站" :value="0" />
+          <el-option v-for="s in appSites" :key="s.id" :label="s.name + ' · ' + s.domains" :value="s.id" />
+        </el-select>
+      </div>
+      <div>
         <label class="label">状态</label>
         <el-select v-model="editForm.status" style="width: 100%">
           <el-option label="草稿" value="draft" />
@@ -265,6 +284,11 @@
       <el-option label="正式用户" value="formal" />
       <el-option label="全部用户" value="all" />
     </el-select>
+    <label class="label">推送网站</label>
+    <el-select v-model="pushSite" style="width: 100%">
+      <el-option label="全部网站 / 本站" :value="0" />
+      <el-option v-for="s in appSites" :key="s.id" :label="s.name + ' · ' + s.domains" :value="s.id" />
+    </el-select>
     <template #footer>
       <el-button @click="pushVisible = false">取消</el-button>
       <el-button type="primary" :loading="saving" @click="confirmPush">确认推送</el-button>
@@ -286,10 +310,11 @@ import {
   UploadFilled
 } from '@element-plus/icons-vue'
 import { adminApi } from '../../api'
-import type { AppRelease } from '../../api/types'
+import type { AppRelease, SiteAuth } from '../../api/types'
 import { formatFullTime } from '../../utils/format'
 
 const apps = ref<AppRelease[]>([])
+const appSites = ref<SiteAuth[]>([])
 const total = ref(0)
 const page = ref(1)
 const size = ref(20)
@@ -308,6 +333,7 @@ const uploadForm = reactive({
   version: '',
   build: 1,
   target_group: 'test',
+  target_site: 0,
   changelog: '',
   force_update: false,
   push_now: true
@@ -319,6 +345,7 @@ const editForm = reactive({
   version: '',
   build: 0,
   target_group: 'test',
+  target_site: 0,
   status: 'draft',
   changelog: '',
   force_update: false
@@ -327,6 +354,7 @@ const editForm = reactive({
 const pushVisible = ref(false)
 const pushRow = ref<AppRelease | null>(null)
 const pushTarget = ref('test')
+const pushSite = ref(0)
 
 const acceptExt = computed(() => {
   if (uploadForm.platform === 'android' || uploadForm.platform === 'android-admin') return '.apk'
@@ -416,6 +444,7 @@ function resetUpload() {
   uploadForm.version = ''
   uploadForm.build = 1
   uploadForm.target_group = 'test'
+  uploadForm.target_site = 0
   uploadForm.changelog = ''
   uploadForm.force_update = false
   uploadForm.push_now = true
@@ -453,6 +482,7 @@ async function submitUpload() {
     form.append('version', uploadForm.version.trim())
     form.append('build', String(uploadForm.build))
     form.append('target_group', uploadForm.target_group)
+    form.append('target_site', String(uploadForm.target_site))
     form.append('changelog', uploadForm.changelog.trim())
     form.append('force_update', uploadForm.force_update ? '1' : '0')
     form.append('file', selectedFile.value)
@@ -460,7 +490,7 @@ async function submitUpload() {
       progress.value = p
     })
     if (uploadForm.push_now) {
-      await adminApi.pushApp(created.id, uploadForm.target_group)
+      await adminApi.pushApp(created.id, uploadForm.target_group, uploadForm.target_site)
       ElMessage.success('已上传并推送')
     } else {
       ElMessage.success('已上传，当前为草稿')
@@ -477,6 +507,7 @@ function openEdit(row: AppRelease) {
   editForm.version = row.version
   editForm.build = row.build
   editForm.target_group = row.target_group
+  editForm.target_site = row.target_site || 0
   editForm.status = row.status
   editForm.changelog = row.changelog
   editForm.force_update = row.force_update
@@ -490,6 +521,7 @@ async function saveEdit() {
       version: editForm.version,
       build: editForm.build,
       target_group: editForm.target_group,
+      target_site: editForm.target_site,
       status: editForm.status,
       changelog: editForm.changelog,
       force_update: editForm.force_update
@@ -505,6 +537,7 @@ async function saveEdit() {
 function openPush(row: AppRelease) {
   pushRow.value = row
   pushTarget.value = row.target_group
+  pushSite.value = row.target_site || 0
   pushVisible.value = true
 }
 
@@ -512,7 +545,7 @@ async function confirmPush() {
   if (!pushRow.value) return
   saving.value = true
   try {
-    await adminApi.pushApp(pushRow.value.id, pushTarget.value)
+    await adminApi.pushApp(pushRow.value.id, pushTarget.value, pushSite.value)
     ElMessage.success('推送成功')
     pushVisible.value = false
     load()
@@ -547,10 +580,26 @@ async function remove(row: AppRelease) {
   load()
 }
 
-onMounted(() => load(1))
+function siteName(id: number) {
+  return appSites.value.find((s) => s.id === id)?.name || `网站 #${id}`
+}
+
+async function loadSites() {
+  const res = await adminApi.sites()
+  appSites.value = res.list
+}
+
+onMounted(() => {
+  load(1)
+  loadSites()
+})
 </script>
 
 <style scoped>
+.muted {
+  font-size: 12px;
+  color: #94a3b8;
+}
 .table-card {
   background: #fff;
   border-radius: 20px;

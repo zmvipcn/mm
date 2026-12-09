@@ -92,6 +92,7 @@ object AdminApi {
         version: String,
         build: Int,
         targetGroup: String,
+        targetSite: Long,
         changelog: String,
         forceUpdate: Boolean,
         file: File,
@@ -107,6 +108,7 @@ object AdminApi {
             .addFormDataPart("version", version)
             .addFormDataPart("build", build.toString())
             .addFormDataPart("target_group", targetGroup)
+            .addFormDataPart("target_site", targetSite.toString())
             .addFormDataPart("changelog", changelog)
             .addFormDataPart("force_update", if (forceUpdate) "1" else "0")
             .addFormDataPart("file", fileName, body)

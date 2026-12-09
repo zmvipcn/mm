@@ -16,7 +16,7 @@ import (
 	"github.com/zmvipcn/mm/server/internal/util"
 )
 
-const apiKeyScopeAll = "user:read,login,chat,wallet,feedback"
+const apiKeyScopeAll = "user:read,login,chat,wallet,feedback,notice,app"
 
 var apiKeyScopeSet = map[string]bool{
 	"user:read": true,
@@ -24,6 +24,8 @@ var apiKeyScopeSet = map[string]bool{
 	"chat":      true,
 	"wallet":    true,
 	"feedback":  true,
+	"notice":    true,
+	"app":       true,
 }
 
 func newAPIKey() string {
@@ -512,7 +514,7 @@ func (a *App) OpenAPIInfo(c *gin.Context) {
 	util.OK(c, gin.H{
 		"name":    "MM Open API",
 		"version": "v1",
-		"scopes":  []string{"user:read", "login", "chat", "wallet", "feedback"},
+		"scopes":  []string{"user:read", "login", "chat", "wallet", "feedback", "notice", "app"},
 		"headers": gin.H{"X-Api-Key": "API 密钥", "Authorization": "登录后返回的 Bearer Token"},
 		"endpoints": []string{
 			"POST /api/open/login",
@@ -528,6 +530,8 @@ func (a *App) OpenAPIInfo(c *gin.Context) {
 			"GET /api/open/wallet/transactions",
 			"POST /api/open/wallet/transfer",
 			"POST /api/open/feedback",
+			"GET /api/open/notices",
+			"GET /api/open/app/latest",
 		},
 	})
 }

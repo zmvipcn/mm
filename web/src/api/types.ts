@@ -53,7 +53,7 @@ export interface Message {
 
 export interface Conversation {
   id: number
-  type: 'direct' | 'group'
+  type: 'direct' | 'group' | 'system'
   name: string
   avatar: string
   owner_uid: number
@@ -89,6 +89,7 @@ export interface AppRelease {
   changelog: string
   force_update: boolean
   target_group: 'test' | 'trial' | 'formal' | 'all'
+  target_site: number
   status: 'draft' | 'published' | 'offline'
   downloads: number
   created_by: number
@@ -168,4 +169,26 @@ export interface ApiKeyInfo {
   created_by: number
   created_at: string
   updated_at: string
+}
+
+
+export interface Notice {
+  id: number
+  title: string
+  content: string
+  target_group: string
+  user_count: number
+  created_by: number
+  created_at: string
+  sites: string
+}
+
+export interface SiteAuth {
+  id: number
+  name: string
+  domains: string
+  status: number
+  allow_notice: boolean
+  allow_app: boolean
+  last_used_at?: string
 }

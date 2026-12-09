@@ -1,5 +1,7 @@
 import http from './http'
 import type {
+  Notice,
+  SiteAuth,
   ApiKeyInfo,
   AppRelease,
   AuthResult,
@@ -177,8 +179,8 @@ export const adminApi = {
     }),
   updateApp: (id: number, payload: Record<string, any>) =>
     http.put<any, AppRelease>(`/admin/apps/${id}`, payload),
-  pushApp: (id: number, target_group: string) =>
-    http.post<any, AppRelease>(`/admin/apps/${id}/push`, { target_group }),
+  pushApp: (id: number, target_group: string, target_site = 0) =>
+    http.post<any, AppRelease>(`/admin/apps/${id}/push`, { target_group, target_site }),
   offlineApp: (id: number) => http.post<any, AppRelease>(`/admin/apps/${id}/offline`),
   deleteApp: (id: number) => http.delete(`/admin/apps/${id}`),
   settings: () => http.get<any, Record<string, string>>('/admin/settings'),
@@ -194,6 +196,16 @@ export const adminApi = {
   updateFeedback: (id: number, payload: Record<string, any>) =>
     http.put(`/admin/feedback/${id}`, payload),
   deleteFeedback: (id: number) => http.delete(`/admin/feedback/${id}`),
+  notices: (params: Record<string, any>) =>
+    http.get<any, { list: Notice[]; total: number; page: number; size: number }>(
+      '/admin/notices',
+      { params }
+    ),
+  createNotice: (payload: Record<string, any>) => http.post<any, any>('/admin/notices', payload),
+  deleteNotice: (id: number) => http.delete(`/admin/notices/${id}`),
+  sites: () => http.get<any, { list: SiteAuth[]; total: number }>('/admin/sites'),
+  updateSite: (id: number, payload: Record<string, any>) =>
+    http.put<any, SiteAuth>(`/admin/sites/${id}`, payload),
   wallet: (uid: number) =>
     http.get<any, { wallet: Wallet; user: User }>(`/admin/wallets/${uid}`),
   adjustWallet: (uid: number, amount: number, remark: string, tradePassword: string) =>

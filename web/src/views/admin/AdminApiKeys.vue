@@ -135,7 +135,7 @@
           <code>Authorization: Bearer &lt;登录返回的 token&gt;</code>
         </div>
         <p class="docs-tip">
-          所有接口请求必须来自密钥配置的安全域名（Origin/Referer 主机名）。「查询用户资料」「提交反馈」只需 API 密钥；聊天、钱包、联系方式接口必须同时携带 API 密钥和用户令牌。
+          所有接口请求必须来自密钥配置的安全域名（Origin/Referer 主机名）。「查询用户资料」「提交反馈」只需 API 密钥；聊天、钱包、联系方式接口必须同时携带 API 密钥和用户令牌。系统通知与 APP 推送还需在「网站授权」中开启对应授权。
         </p>
       </div>
 
@@ -195,8 +195,19 @@ curl -X PUT https://mm.zmvip.cn/api/open/me/contacts \
 # 第三方网站提交反馈（仅需 API 密钥）
 curl -X POST https://mm.zmvip.cn/api/open/feedback \
   -H "X-Api-Key: mm_xxxxxxxx" \
+  -H "Origin: https://partner.example.com" \
   -H "Content-Type: application/json" \
-  -d '{"type":"bug","content":"页面打不开","contact":"user@example.com","source_name":"合作站点"}'</pre>
+  -d '{"type":"bug","content":"页面打不开","contact":"user@example.com","source_name":"合作站点"}'
+
+# 拉取本站推送给第三方网站的系统通知
+curl "https://mm.zmvip.cn/api/open/notices?since_id=0&limit=50" \
+  -H "X-Api-Key: mm_xxxxxxxx" \
+  -H "Origin: https://partner.example.com"
+
+# 获取推送给第三方网站的客户端版本
+curl "https://mm.zmvip.cn/api/open/app/latest?platform=android" \
+  -H "X-Api-Key: mm_xxxxxxxx" \
+  -H "Origin: https://partner.example.com"</pre>
       </div>
 
       <div class="docs-block">
@@ -308,7 +319,9 @@ const scopeOptions = [
   { value: 'login', label: '用户登录', desc: '校验账号密码并签发令牌' },
   { value: 'chat', label: '聊天', desc: '好友、会话与消息读写' },
   { value: 'wallet', label: 'M豆钱包', desc: '余额、账单与转账' },
-  { value: 'feedback', label: '用户反馈', desc: '接收来自第三方网站的用户反馈' }
+  { value: 'feedback', label: '用户反馈', desc: '接收来自第三方网站的用户反馈' },
+  { value: 'notice', label: '系统通知', desc: '接收本站推送的通知消息' },
+  { value: 'app', label: 'APP 推送', desc: '获取本站为该网站上传的客户端' }
 ]
 
 const endpoints = [
@@ -324,7 +337,9 @@ const endpoints = [
   { method: 'GET', path: '/open/wallet', scope: 'wallet', desc: '钱包余额与状态' },
   { method: 'GET', path: '/open/wallet/transactions', scope: 'wallet', desc: '钱包账单' },
   { method: 'POST', path: '/open/wallet/transfer', scope: 'wallet', desc: 'M豆转账' },
-  { method: 'POST', path: '/open/feedback', scope: 'feedback', desc: '第三方网站提交用户反馈（仅需 API 密钥）' }
+  { method: 'POST', path: '/open/feedback', scope: 'feedback', desc: '第三方网站提交用户反馈（仅需 API 密钥）' },
+  { method: 'GET', path: '/open/notices', scope: 'notice', desc: '拉取推送给本站的系统通知' },
+  { method: 'GET', path: '/open/app/latest', scope: 'app', desc: '获取推送给本站的客户端版本' }
 ]
 
 function splitScopes(value: string) {

@@ -228,7 +228,7 @@ func (a *App) buildConversation(id int64, viewer int) (*model.Conversation, erro
 }
 
 func (a *App) lastMessage(convID int64) (*model.Message, error) {
-	row := a.DB.QueryRow(`SELECT m.id, m.conversation_id, m.sender_uid, u.nickname, u.avatar, m.type, m.content, m.extra, m.created_at
+	row := a.DB.QueryRow(`SELECT m.id, m.conversation_id, m.sender_uid, COALESCE(u.nickname,'系统通知'), COALESCE(u.avatar,''), m.type, m.content, m.extra, m.created_at
 		FROM messages m LEFT JOIN users u ON u.uid = m.sender_uid
 		WHERE m.conversation_id = ? AND m.deleted = 0 ORDER BY m.id DESC LIMIT 1`, convID)
 	var m model.Message

@@ -230,6 +230,7 @@ class AdminRepository(private val session: AdminSession) {
         version: String,
         build: Int,
         targetGroup: String,
+        targetSite: Long,
         changelog: String,
         forceUpdate: Boolean,
         file: File,
@@ -237,7 +238,7 @@ class AdminRepository(private val session: AdminSession) {
         onProgress: (Long, Long) -> Unit
     ): AppRelease = io {
         AdminApi.uploadApp<AppRelease>(
-            platform, version, build, targetGroup, changelog, forceUpdate, file, fileName, onProgress
+            platform, version, build, targetGroup, targetSite, changelog, forceUpdate, file, fileName, onProgress
         )
     }
 
@@ -246,6 +247,7 @@ class AdminRepository(private val session: AdminSession) {
         version: String,
         build: Int,
         targetGroup: String,
+        targetSite: Long,
         status: String,
         changelog: String,
         forceUpdate: Boolean
@@ -256,6 +258,7 @@ class AdminRepository(private val session: AdminSession) {
                 "version" to version,
                 "build" to build,
                 "target_group" to targetGroup,
+                "target_site" to targetSite,
                 "status" to status,
                 "changelog" to changelog,
                 "force_update" to forceUpdate
@@ -265,6 +268,44 @@ class AdminRepository(private val session: AdminSession) {
 
     suspend fun deleteApp(id: Long) {
         io { AdminApi.delete<Unit>("/admin/apps/$id") }
+    }
+
+    suspend fun notices(page: Int, size: Int): PageResult<Notice> = io {
+        AdminApi.get("/admin/notices", mapOf("page" to page.toString(), "size" to size.toString()))
+    }
+
+    suspend fun createNotice(
+        title: String,
+        content: String,
+        targetGroup: String,
+        sendUsers: Boolean,
+        siteIds: List<Long>
+    ) = io {
+        AdminApi.post<Unit>(
+            "/admin/notices",
+            mapOf(
+                "title" to title,
+                "content" to content,
+                "target_group" to targetGroup,
+                "send_users" to sendUsers,
+                "site_ids" to siteIds
+            )
+        )
+    }
+
+    suspend fun deleteNotice(id: Long) {
+        io { AdminApi.delete<Unit>("/admin/notices/$id") }
+    }
+
+    suspend fun sites(): List<SiteAuth> = io {
+        AdminApi.get<SiteList>("/admin/sites").list
+    }
+
+    suspend fun updateSite(id: Long, allowNotice: Boolean? = null, allowApp: Boolean? = null): SiteAuth = io {
+        val body = mutableMapOf<String, Any>()
+        allowNotice?.let { body["allow_notice"] = it }
+        allowApp?.let { body["allow_app"] = it }
+        AdminApi.put("/admin/sites/$id", body)
     }
 
     suspend fun settings(): SiteSettings = io { AdminApi.get("/admin/settings") }
@@ -283,8 +324,13 @@ class AdminRepository(private val session: AdminSession) {
         AdminApi.put("/admin/settings", values)
     }
 
-    suspend fun pushApp(id: Long, group: String) {
-        io { AdminApi.post<Unit>("/admin/apps/$id/push", mapOf("target_group" to group)) }
+    suspend fun pushApp(id: Long, group: String, targetSite: Long = 0) {
+        io {
+            AdminApi.post<Unit>(
+                "/admin/apps/$id/push",
+                mapOf("target_group" to group, "target_site" to targetSite)
+            )
+        }
     }
 
     suspend fun offlineApp(id: Long) {

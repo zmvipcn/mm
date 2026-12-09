@@ -21,6 +21,8 @@ import cn.zmvip.mm.admin.data.AuthResult
 import cn.zmvip.mm.admin.data.CreateUserBody
 import cn.zmvip.mm.admin.data.Feedback
 import cn.zmvip.mm.admin.data.FileEntry
+import cn.zmvip.mm.admin.data.Notice
+import cn.zmvip.mm.admin.data.SiteAuth
 import cn.zmvip.mm.admin.data.SiteSettings
 import cn.zmvip.mm.admin.data.SystemInfo
 import cn.zmvip.mm.admin.data.UpdateDownloadPhase
@@ -51,6 +53,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var tab by mutableStateOf(0)
         private set
+    var messagePage by mutableStateOf("notices")
+        private set
     var filePage by mutableStateOf("apps")
         private set
     var moreSection by mutableStateOf("api")
@@ -78,6 +82,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var userGroupFilter by mutableStateOf("")
     var userStatus by mutableStateOf("")
     var usersLoading by mutableStateOf(false)
+        private set
+
+    var notices by mutableStateOf<List<Notice>>(emptyList())
+        private set
+    var noticeTotal by mutableStateOf(0)
+        private set
+    var noticePage by mutableStateOf(1)
+        private set
+    var noticesLoading by mutableStateOf(false)
+        private set
+    var noticeSites by mutableStateOf<List<SiteAuth>>(emptyList())
+        private set
+    var noticeSending by mutableStateOf(false)
+        private set
+    var sites by mutableStateOf<List<SiteAuth>>(emptyList())
+        private set
+    var sitesLoading by mutableStateOf(false)
+        private set
+    var siteSavingId by mutableStateOf(0L)
         private set
 
     var feedback by mutableStateOf<List<Feedback>>(emptyList())
@@ -282,6 +305,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         userRoleFilter = ""
         userGroupFilter = ""
         userStatus = ""
+        messagePage = "notices"
+        notices = emptyList()
+        noticeTotal = 0
+        noticePage = 1
+        noticeSites = emptyList()
+        sites = emptyList()
         feedback = emptyList()
         feedbackTotal = 0
         feedbackPage = 1
@@ -323,9 +352,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         error = null
         notice = null
         when (index) {
+            2 -> if (messagePage == "notices") viewModelScope.launch { loadNotices(true) } else viewModelScope.launch { loadFeedback(true) }
             3 -> if (filePage == "apps") viewModelScope.launch { loadApps() } else viewModelScope.launch { loadFiles() }
             4 -> loadMoreSection(moreSection)
         }
+    }
+
+    fun selectMessagePage(page: String) {
+        messagePage = page
+        error = null
+        notice = null
+        if (page == "notices") viewModelScope.launch { loadNotices(true) } else viewModelScope.launch { loadFeedback(true) }
     }
 
     fun selectFilePage(page: String) {
@@ -345,6 +382,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         notice = null
         when (section) {
             "api" -> viewModelScope.launch { loadApiKeys(true) }
+            "sites" -> viewModelScope.launch { loadSites() }
             "system", "email", "sms" -> viewModelScope.launch { loadSettings() }
             "info" -> viewModelScope.launch { loadSystemInfo() }
         }
@@ -787,6 +825,105 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { loadFeedback(false) }
     }
 
+    fun loadMoreNotices() {
+        if (noticesLoading || notices.size >= noticeTotal) return
+        viewModelScope.launch { loadNotices(false) }
+    }
+
+    private suspend fun loadNotices(reset: Boolean) {
+        if (noticesLoading) return
+        noticesLoading = true
+        try {
+            val target = if (reset) 1 else noticePage + 1
+            val result = repo.notices(target, 30)
+            notices = if (reset) result.list else notices + result.list
+            noticeTotal = result.total
+            noticePage = result.page
+        } catch (e: Exception) {
+            error = friendly(e)
+        } finally {
+            noticesLoading = false
+        }
+    }
+
+    fun loadNoticeSites() {
+        viewModelScope.launch {
+            runCatching { repo.sites() }.onSuccess { list ->
+                noticeSites = list.filter { it.allowNotice && it.status == 1 }
+            }
+        }
+    }
+
+    fun createNotice(
+        title: String,
+        content: String,
+        targetGroup: String,
+        sendUsers: Boolean,
+        siteIds: List<Long>,
+        onDone: (String?) -> Unit
+    ) {
+        if (noticeSending) return
+        viewModelScope.launch {
+            noticeSending = true
+            try {
+                repo.createNotice(title.trim(), content.trim(), targetGroup, sendUsers, siteIds)
+                notice = "通知已发送"
+                onDone(null)
+                loadNotices(true)
+            } catch (e: Exception) {
+                val message = friendly(e)
+                error = message
+                onDone(message)
+            } finally {
+                noticeSending = false
+            }
+        }
+    }
+
+    fun deleteNotice(item: Notice) {
+        viewModelScope.launch {
+            try {
+                repo.deleteNotice(item.id)
+                notice = "通知已删除"
+                loadNotices(true)
+            } catch (e: Exception) {
+                error = friendly(e)
+            }
+        }
+    }
+
+    fun refreshSites() {
+        viewModelScope.launch { loadSites() }
+    }
+
+    private suspend fun loadSites() {
+        if (sitesLoading) return
+        sitesLoading = true
+        try {
+            sites = repo.sites()
+        } catch (e: Exception) {
+            error = friendly(e)
+        } finally {
+            sitesLoading = false
+        }
+    }
+
+    fun toggleSite(site: SiteAuth, allowNotice: Boolean? = null, allowApp: Boolean? = null) {
+        if (siteSavingId != 0L) return
+        viewModelScope.launch {
+            siteSavingId = site.id
+            try {
+                val updated = repo.updateSite(site.id, allowNotice, allowApp)
+                sites = sites.map { if (it.id == updated.id) updated else it }
+                notice = "网站授权已更新"
+            } catch (e: Exception) {
+                error = friendly(e)
+            } finally {
+                siteSavingId = 0L
+            }
+        }
+    }
+
     private suspend fun loadFeedback(reset: Boolean) {
         if (feedbackLoading) return
         feedbackLoading = true
@@ -968,6 +1105,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         version: String,
         build: Int,
         targetGroup: String,
+        targetSite: Long,
         changelog: String,
         forceUpdate: Boolean,
         pushNow: Boolean,
@@ -986,7 +1124,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 temp = File(context.cacheDir, "admin-app-${System.currentTimeMillis()}-${safeName(fileName)}")
                 copyUriToFile(context, uri, temp)
                 val created = repo.uploadApp(
-                    platform, version.trim(), build, targetGroup, changelog.trim(), forceUpdate,
+                    platform, version.trim(), build, targetGroup, targetSite, changelog.trim(), forceUpdate,
                     temp, fileName
                 ) { done, total ->
                     viewModelScope.launch {
@@ -995,8 +1133,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
                 if (pushNow) {
-                    repo.pushApp(created.id, targetGroup)
-                    notice = "已上传并推送到 $targetGroup 分组"
+                    repo.pushApp(created.id, targetGroup, targetSite)
+                    notice = "已上传并推送"
                 } else {
                     notice = "已上传，当前为草稿"
                 }
@@ -1016,6 +1154,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         version: String,
         build: Int,
         targetGroup: String,
+        targetSite: Long,
         status: String,
         changelog: String,
         forceUpdate: Boolean
@@ -1025,7 +1164,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             actionAppId = item.id
             try {
                 repo.updateApp(
-                    item.id, version.trim(), build, targetGroup, status, changelog.trim(), forceUpdate
+                    item.id, version.trim(), build, targetGroup, targetSite, status, changelog.trim(), forceUpdate
                 )
                 notice = "版本已保存"
                 loadApps()
@@ -1038,13 +1177,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun pushApp(item: AppRelease, group: String) {
+    fun pushApp(item: AppRelease, group: String, targetSite: Long = item.targetSite) {
         if (actionAppId != 0L) return
         viewModelScope.launch {
             actionAppId = item.id
             try {
-                repo.pushApp(item.id, group)
-                notice = "已推送到 $group 分组"
+                repo.pushApp(item.id, group, targetSite)
+                notice = "已推送"
                 loadApps()
                 reloadStats()
             } catch (e: Exception) {

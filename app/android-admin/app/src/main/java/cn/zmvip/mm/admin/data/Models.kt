@@ -78,6 +78,7 @@ data class AppRelease(
     val changelog: String = "",
     @SerializedName("force_update") val forceUpdate: Boolean = false,
     @SerializedName("target_group") val targetGroup: String = "all",
+    @SerializedName("target_site") val targetSite: Long = 0,
     val status: String = "draft",
     val downloads: Int = 0,
     @SerializedName("created_at") val createdAt: String? = null,
@@ -156,6 +157,8 @@ fun apiScopeLabel(scope: String): String = when (scope) {
     "chat" -> "聊天"
     "wallet" -> "M豆钱包"
     "feedback" -> "用户反馈"
+    "notice" -> "系统通知"
+    "app" -> "APP 推送"
     else -> scope
 }
 
@@ -274,3 +277,27 @@ fun formatTime(iso: String?): String {
     val local = date.atZoneSameInstant(java.time.ZoneId.systemDefault())
     return String.format("%04d-%02d-%02d %02d:%02d", local.year, local.monthValue, local.dayOfMonth, local.hour, local.minute)
 }
+
+
+data class Notice(
+    val id: Long = 0,
+    val title: String = "",
+    val content: String = "",
+    @SerializedName("target_group") val targetGroup: String = "all",
+    @SerializedName("user_count") val userCount: Int = 0,
+    @SerializedName("created_by") val createdBy: Int = 0,
+    @SerializedName("created_at") val createdAt: String? = null,
+    val sites: String = ""
+)
+
+data class SiteList(val list: List<SiteAuth> = emptyList(), val total: Int = 0)
+
+data class SiteAuth(
+    val id: Long = 0,
+    val name: String = "",
+    val domains: String = "",
+    val status: Int = 1,
+    @SerializedName("allow_notice") val allowNotice: Boolean = false,
+    @SerializedName("allow_app") val allowApp: Boolean = false,
+    @SerializedName("last_used_at") val lastUsedAt: String? = null
+)
