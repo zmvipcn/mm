@@ -48,6 +48,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Delete
@@ -57,6 +58,7 @@ import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.Pause
@@ -312,6 +314,7 @@ private data class TabSpec(
 )
 
 private const val PUBLIC_API_DOCS = "https://mm.zmvip.cn/api-docs"
+private const val WEB_ADMIN_URL = "https://mm.zmvip.cn/admin"
 
 private val tabs = listOf(
     TabSpec("概览", "管理概览", Icons.Rounded.Dashboard),
@@ -2999,33 +3002,24 @@ private fun ProfileTab(vm: MainViewModel) {
     val me = vm.user ?: return
     var showTradePassword by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { vm.refreshSelfWallet() }
+
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier.fillMaxSize()
     ) {
-        item {
-            Surface(shape = RoundedCornerShape(20.dp), color = Color.White) {
-                Row(modifier = Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
-                    AdminAvatar(me.displayName, me.avatar, me.uid, 64.dp, 26)
-                    Column(modifier = Modifier
-                        .weight(1f)
-                        .padding(start = 16.dp)) {
-                        Text(me.displayName, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                        Text(
-                            "@${me.username} · UID ${me.uid}",
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 3.dp)
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Tag(roleLabel(me.role), Color(0xFF4F46E5), Color(0xFFEEF0FF))
-                    }
-                }
-            }
-        }
+        item { ProfileHero(vm, me) }
+
+        item { SectionTitle("快捷操作") }
         item {
             SectionCard {
+                MenuRow(
+                    icon = Icons.Rounded.Language,
+                    title = "访问管理后台",
+                    subtitle = "在浏览器中打开 Web 管理控制台",
+                    onClick = { openUrl(context, WEB_ADMIN_URL) }
+                )
+                HorizontalDivider(color = LineColor, modifier = Modifier.padding(vertical = 4.dp))
                 MenuRow(
                     icon = Icons.Rounded.Lock,
                     title = "交易密码",
@@ -3034,17 +3028,27 @@ private fun ProfileTab(vm: MainViewModel) {
                 )
             }
         }
+
+        item { SectionTitle("账户信息") }
         item {
             SectionCard {
                 ProfileLine("M豆余额", "${vm.selfWallet?.balance ?: 0} M豆")
+                HorizontalDivider(color = LineColor.copy(alpha = 0.6f))
                 ProfileLine("交易密码", if (vm.selfWallet?.tradePasswordSet == true) "已设置" else "未设置")
+                HorizontalDivider(color = LineColor.copy(alpha = 0.6f))
                 ProfileLine("管理权限", roleLabel(me.role))
+                HorizontalDivider(color = LineColor.copy(alpha = 0.6f))
                 ProfileLine("客户端版本", "管理端 v${BuildConfig.VERSION_NAME}")
+                HorizontalDivider(color = LineColor.copy(alpha = 0.6f))
                 ProfileLine("安装包下载", "文件 → 文件管理 → 管理端安装包")
+                HorizontalDivider(color = LineColor.copy(alpha = 0.6f))
                 ProfileLine("登录限制", "仅管理员可登录")
             }
         }
+
+        item { SectionTitle("客户端") }
         item { UpdateCard(vm) { path -> installApk(context, path) } }
+
         item {
             Button(
                 onClick = { vm.logout() },
@@ -3054,12 +3058,12 @@ private fun ProfileTab(vm: MainViewModel) {
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp),
-                shape = RoundedCornerShape(14.dp)
+                    .height(50.dp),
+                shape = RoundedCornerShape(16.dp)
             ) {
                 Icon(Icons.Rounded.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(7.dp))
-                Text("退出登录", fontSize = 14.sp)
+                Text("退出登录", fontSize = 14.sp, fontWeight = FontWeight.Medium)
             }
         }
         item {
@@ -3069,7 +3073,7 @@ private fun ProfileTab(vm: MainViewModel) {
                 color = Color(0xFF9CA3AF),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 4.dp, bottom = 16.dp),
+                    .padding(top = 2.dp, bottom = 20.dp),
                 textAlign = TextAlign.Center
             )
         }
@@ -3077,6 +3081,94 @@ private fun ProfileTab(vm: MainViewModel) {
     if (showTradePassword) {
         TradePasswordDialog(vm) { showTradePassword = false }
     }
+}
+
+@Composable
+private fun ProfileHero(vm: MainViewModel, me: AdminUser) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(Brush.linearGradient(listOf(Color(0xFF4F46E5), Color(0xFF7C3AED), Color(0xFFA855F7))))
+    ) {
+        Column(modifier = Modifier.padding(20.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AdminAvatar(me.displayName, me.avatar, me.uid, 68.dp, 28)
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(start = 16.dp)
+                ) {
+                    Text(
+                        me.displayName,
+                        color = Color.White,
+                        fontSize = 21.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        "@${me.username} · UID ${me.uid}",
+                        color = Color.White.copy(alpha = 0.78f),
+                        fontSize = 11.sp,
+                        modifier = Modifier.padding(top = 3.dp)
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = Color.White.copy(alpha = 0.18f),
+                        modifier = Modifier.padding(top = 8.dp)
+                    ) {
+                        Text(
+                            roleLabel(me.role),
+                            color = Color.White,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier.padding(top = 18.dp),
+                horizontalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                ProfileHeroStat("M豆", "${vm.selfWallet?.balance ?: 0}", Modifier.weight(1f))
+                ProfileHeroStat("权限", roleLabel(me.role), Modifier.weight(1f))
+                ProfileHeroStat("版本", "v${BuildConfig.VERSION_NAME}", Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfileHeroStat(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color.White.copy(alpha = 0.14f))
+            .padding(horizontal = 10.dp, vertical = 9.dp)
+    ) {
+        Text(
+            value,
+            color = Color.White,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(label, color = Color.White.copy(alpha = 0.66f), fontSize = 9.sp, modifier = Modifier.padding(top = 2.dp))
+    }
+}
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(
+        text,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Bold,
+        color = Color(0xFF64748B),
+        modifier = Modifier.padding(start = 4.dp, top = 2.dp)
+    )
 }
 
 @Composable
@@ -3089,18 +3181,39 @@ private fun MenuRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
-            .padding(vertical = 10.dp),
+            .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, contentDescription = null, tint = Color(0xFF4F46E5), modifier = Modifier.size(22.dp))
-        Column(modifier = Modifier
-            .weight(1f)
-            .padding(start = 12.dp)) {
-            Text(title, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-            Text(subtitle, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(13.dp))
+                .background(Color(0xFFEEF0FF)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, contentDescription = null, tint = Color(0xFF4F46E5), modifier = Modifier.size(21.dp))
         }
-        Text("›", fontSize = 20.sp, color = Color(0xFFCBD5E1))
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = 12.dp)
+        ) {
+            Text(title, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            Text(
+                subtitle,
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 2.dp)
+            )
+        }
+        Icon(
+            Icons.Rounded.ChevronRight,
+            contentDescription = null,
+            tint = Color(0xFFCBD5E1),
+            modifier = Modifier.size(20.dp)
+        )
     }
 }
 
