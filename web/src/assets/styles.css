@@ -35,6 +35,11 @@ body,
   margin: 0;
 }
 
+#app {
+  height: 100vh;
+  height: 100dvh;
+}
+
 body {
   background: var(--mm-bg);
   color: var(--mm-ink);
