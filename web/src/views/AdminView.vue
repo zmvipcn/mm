@@ -741,7 +741,7 @@ onMounted(loadAll)
 
 <style scoped>
 .admin-page {
-  min-height: 100vh;
+  min-height: var(--app-height, 100vh);
   background:
     radial-gradient(circle at 8% 0%, #eef2ff 0%, transparent 36%),
     radial-gradient(circle at 100% 100%, #fdf4ff 0%, transparent 40%),

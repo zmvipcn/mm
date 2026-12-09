@@ -181,7 +181,7 @@ async function copyUrl() {
 
 <style scoped>
 .docs-page {
-  min-height: 100vh;
+  min-height: var(--app-height, 100vh);
   background: linear-gradient(180deg, #eef2ff 0%, #f8fafc 34%, #f8fafc 100%);
   padding: 26px 18px 48px;
   color: #0f172a;

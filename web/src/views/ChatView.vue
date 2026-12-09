@@ -280,9 +280,8 @@ onMounted(async () => {
 
 <style scoped>
 .chat-app {
-  height: 100vh;
-  height: 100dvh;
-  min-height: 100vh;
+  height: var(--app-height, 100vh);
+  min-height: var(--app-height, 100vh);
   display: flex;
   background: var(--mm-bg);
   overflow: hidden;

@@ -148,7 +148,7 @@ onMounted(async () => {
 
 <style scoped>
 .download-page {
-  min-height: 100vh;
+  min-height: var(--app-height, 100vh);
   background:
     radial-gradient(circle at 8% 0%, #eef2ff 0%, transparent 36%),
     radial-gradient(circle at 100% 90%, #fdf4ff 0%, transparent 42%),

@@ -194,9 +194,8 @@ onMounted(async () => {
 
 <style scoped>
 .me-shell {
-  height: 100vh;
-  height: 100dvh;
-  min-height: 100vh;
+  height: var(--app-height, 100vh);
+  min-height: var(--app-height, 100vh);
   display: flex;
   overflow: hidden;
 }

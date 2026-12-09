@@ -10,6 +10,16 @@
     <div id="app"><div id="boot-fallback">正在加载…</div></div>
     <script>
       (function () {
+        function setAppHeight() {
+          var h = window.innerHeight || document.documentElement.clientHeight || 0
+          if (h > 0) document.documentElement.style.setProperty('--app-height', h + 'px')
+        }
+        setAppHeight()
+        window.addEventListener('resize', setAppHeight)
+        window.addEventListener('orientationchange', setAppHeight)
+        setTimeout(setAppHeight, 50)
+        setTimeout(setAppHeight, 500)
+        if (window.visualViewport) window.visualViewport.addEventListener('resize', setAppHeight)
         function show(title, message) {
           var box = document.getElementById('boot-fallback')
           if (!box) {
