@@ -3471,7 +3471,7 @@ private fun webDiagnosticJs(stage: String): String {
     val stageJson = AdminApi.gson.toJson(stage)
     return """(function(){try{
 var a=document.getElementById('app'),r=a&&a.firstElementChild,c=r?getComputedStyle(r):null;
-var d={stage:$stageJson,appChildren:a?a.children.length:-1,rootH:r?Math.round(r.getBoundingClientRect().height):-1,rootW:r?Math.round(r.getBoundingClientRect().width):-1,opacity:c?c.opacity:'',visibility:c?c.visibility:'',display:c?c.display:'',transform:c?c.transform:'',text:(document.body.innerText||'').length,innerW:innerWidth,innerH:innerHeight,dpr:devicePixelRatio,scrollW:document.documentElement.scrollWidth,scrollH:document.documentElement.scrollHeight,url:location.pathname};
+var d={stage:$stageJson,appChildren:a?a.children.length:-1,appH:a?Math.round(a.getBoundingClientRect().height):-1,rootH:r?Math.round(r.getBoundingClientRect().height):-1,rootW:r?Math.round(r.getBoundingClientRect().width):-1,varH:(getComputedStyle(document.documentElement).getPropertyValue('--app-height')||'').trim(),opacity:c?c.opacity:'',visibility:c?c.visibility:'',display:c?c.display:'',transform:c?c.transform:'',text:(document.body.innerText||'').length,innerW:innerWidth,innerH:innerHeight,dpr:devicePixelRatio,scrollW:document.documentElement.scrollWidth,scrollH:document.documentElement.scrollHeight,url:location.pathname};
 try{var q=Object.keys(d).map(function(k){return k+'='+encodeURIComponent(d[k])}).join('&');navigator.sendBeacon('/__webview_diag?'+q)}catch(e){}
 return JSON.stringify(d);
 }catch(e){return JSON.stringify({stage:$stageJson,error:String(e)})}})()"""
@@ -3482,6 +3482,14 @@ var a=document.getElementById('app');if(!a)return 0;var n=0;
 for(var i=0;i<a.children.length;i++){var e=a.children[i];if(!e||!e.style)continue;e.style.setProperty('opacity','1','important');e.style.setProperty('visibility','visible','important');e.style.setProperty('transform','none','important');n++}
 return n;
 }catch(e){return -1}})()"""
+
+private fun webHeightRepairJs(): String = """(function(){try{
+var h=window.innerHeight||document.documentElement.clientHeight||0;if(h<=0)return 0;
+document.documentElement.style.setProperty('--app-height',h+'px','important');
+var a=document.getElementById('app');if(!a)return h;
+a.style.setProperty('height',h+'px','important');a.style.setProperty('min-height',h+'px','important');
+for(var i=0;i<a.children.length;i++){var e=a.children[i];if(!e||!e.style)continue;e.style.setProperty('height',h+'px','important');e.style.setProperty('min-height',h+'px','important')}
+return h}catch(e){return -1}})()"""
 
 @Composable
 private fun InAppBrowserScreen(
@@ -3632,6 +3640,7 @@ private fun InAppBrowserScreen(
                             var reloadedForRender = false
                             var softTried = false
                             var repaired = false
+                            var heightRepaired = false
                             var verifyPending = true
 
                             fun injectLogin(view: WebView?) {
@@ -3664,6 +3673,12 @@ private fun InAppBrowserScreen(
                                         if (!repaired && (opacity == "0" || visibility == "hidden")) {
                                             repaired = true
                                             view.evaluateJavascript(webVisibleRepairJs(), null)
+                                            verifyRendered(view)
+                                            return@evaluateJavascript
+                                        }
+                                        if (!heightRepaired && rootH <= 8.0 && textLen > 0) {
+                                            heightRepaired = true
+                                            view.evaluateJavascript(webHeightRepairJs(), null)
                                             verifyRendered(view)
                                             return@evaluateJavascript
                                         }
