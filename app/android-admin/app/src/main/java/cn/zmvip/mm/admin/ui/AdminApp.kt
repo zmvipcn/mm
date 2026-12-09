@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.OpenableColumns
 import android.provider.Settings
+import android.view.View
 import android.webkit.WebView
 import android.webkit.WebChromeClient
 import android.webkit.WebViewClient
@@ -123,6 +124,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import org.json.JSONObject
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.FileProvider
@@ -348,61 +350,63 @@ private fun MainView(vm: MainViewModel) {
         openSharedFile(context, shared)
         vm.consumeFileToOpen()
     }
-    ModalNavigationDrawer(
-        drawerState = drawerState,
-        gesturesEnabled = vm.tab == 0,
-        drawerContent = {
-            ModalDrawerSheet(
-                modifier = Modifier.fillMaxWidth(0.88f),
-                drawerContainerColor = SoftBackground,
-                windowInsets = WindowInsets(0, 0, 0, 0)
-            ) {
-                ProfileTab(vm)
+    Box(modifier = Modifier.fillMaxSize()) {
+        ModalNavigationDrawer(
+            drawerState = drawerState,
+            gesturesEnabled = vm.tab == 0,
+            drawerContent = {
+                ModalDrawerSheet(
+                    modifier = Modifier.fillMaxWidth(0.88f),
+                    drawerContainerColor = SoftBackground,
+                    windowInsets = WindowInsets(0, 0, 0, 0)
+                ) {
+                    ProfileTab(vm)
+                }
             }
-        }
-    ) {
-        Scaffold(
-            containerColor = SoftBackground,
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            bottomBar = {
-                NavigationBar(containerColor = Color.White, tonalElevation = 0.dp) {
-                    tabs.forEachIndexed { index, spec ->
-                        NavigationBarItem(
-                            selected = vm.tab == index,
-                            onClick = { vm.selectTab(index) },
-                            icon = { Icon(spec.icon, contentDescription = spec.label) },
-                            label = { Text(spec.label, fontSize = 10.sp) }
-                        )
+        ) {
+            Scaffold(
+                containerColor = SoftBackground,
+                contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                bottomBar = {
+                    NavigationBar(containerColor = Color.White, tonalElevation = 0.dp) {
+                        tabs.forEachIndexed { index, spec ->
+                            NavigationBarItem(
+                                selected = vm.tab == index,
+                                onClick = { vm.selectTab(index) },
+                                icon = { Icon(spec.icon, contentDescription = spec.label) },
+                                label = { Text(spec.label, fontSize = 10.sp) }
+                            )
+                        }
+                    }
+                }
+            ) { padding ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(padding)
+                ) {
+                    Header(vm, onOpenProfile = { scope.launch { drawerState.open() } })
+                    Banner(vm)
+                    Box(modifier = Modifier.weight(1f)) {
+                        when (vm.tab) {
+                            0 -> OverviewTab(vm)
+                            1 -> UsersTab(vm)
+                            2 -> MessageTab(vm)
+                            3 -> FileTab(vm)
+                            4 -> MoreTab(vm)
+                        }
                     }
                 }
             }
-        ) { padding ->
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-            ) {
-                Header(vm, onOpenProfile = { scope.launch { drawerState.open() } })
-                Banner(vm)
-                Box(modifier = Modifier.weight(1f)) {
-                    when (vm.tab) {
-                        0 -> OverviewTab(vm)
-                        1 -> UsersTab(vm)
-                        2 -> MessageTab(vm)
-                        3 -> FileTab(vm)
-                        4 -> MoreTab(vm)
-                    }
-                }
-            }
         }
-    }
-    vm.browserUrl?.let { url ->
-        InAppBrowserDialog(
-            url = url,
-            token = AdminApi.token,
-            user = vm.user,
-            onDismiss = { vm.closeBrowser() }
-        )
+        vm.browserUrl?.let { url ->
+            InAppBrowserScreen(
+                url = url,
+                token = AdminApi.token,
+                user = vm.user,
+                onDismiss = { vm.closeBrowser() }
+            )
+        }
     }
 }
 
@@ -3463,8 +3467,24 @@ private fun buildWebAutoLoginJs(token: String?, user: AdminUser?): String? {
     return """(function(){try{var u=$userJson;localStorage.setItem('mm_token',$tokenJson);localStorage.setItem('mm_user',JSON.stringify(u));var a=[];try{a=JSON.parse(localStorage.getItem('mm_accounts')||'[]')}catch(e){};if(!Array.isArray(a))a=[];a=a.filter(function(x){return x&&x.uid!==${user.uid}});a.push({uid:u.uid,username:u.username,nickname:u.nickname||u.username,avatar:u.avatar||'',role:u.role,user_group:u.user_group,token:$tokenJson,user:u,saved_at:Date.now()});localStorage.setItem('mm_accounts',JSON.stringify(a));}catch(e){}})();"""
 }
 
+private fun webDiagnosticJs(stage: String): String {
+    val stageJson = AdminApi.gson.toJson(stage)
+    return """(function(){try{
+var a=document.getElementById('app'),r=a&&a.firstElementChild,c=r?getComputedStyle(r):null;
+var d={stage:$stageJson,appChildren:a?a.children.length:-1,rootH:r?Math.round(r.getBoundingClientRect().height):-1,rootW:r?Math.round(r.getBoundingClientRect().width):-1,opacity:c?c.opacity:'',visibility:c?c.visibility:'',display:c?c.display:'',transform:c?c.transform:'',text:(document.body.innerText||'').length,innerW:innerWidth,innerH:innerHeight,dpr:devicePixelRatio,scrollW:document.documentElement.scrollWidth,scrollH:document.documentElement.scrollHeight,url:location.pathname};
+try{var q=Object.keys(d).map(function(k){return k+'='+encodeURIComponent(d[k])}).join('&');navigator.sendBeacon('/__webview_diag?'+q)}catch(e){}
+return JSON.stringify(d);
+}catch(e){return JSON.stringify({stage:$stageJson,error:String(e)})}})()"""
+}
+
+private fun webVisibleRepairJs(): String = """(function(){try{
+var a=document.getElementById('app');if(!a)return 0;var n=0;
+for(var i=0;i<a.children.length;i++){var e=a.children[i];if(!e||!e.style)continue;e.style.setProperty('opacity','1','important');e.style.setProperty('visibility','visible','important');e.style.setProperty('transform','none','important');n++}
+return n;
+}catch(e){return -1}})()"""
+
 @Composable
-private fun InAppBrowserDialog(
+private fun InAppBrowserScreen(
     url: String,
     token: String?,
     user: AdminUser?,
@@ -3488,212 +3508,247 @@ private fun InAppBrowserDialog(
         onDispose { webView?.destroy() }
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
-    ) {
-        Surface(modifier = Modifier.fillMaxSize(), color = Color.White) {
+    Surface(modifier = Modifier.fillMaxSize(), color = Color.White) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .navigationBarsPadding()
+        ) {
             Column(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .navigationBarsPadding()
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .background(Color(0xFFF8FAFC))
             ) {
-                Column(
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .statusBarsPadding()
-                        .background(Color(0xFFF8FAFC))
+                        .padding(horizontal = 6.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 6.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        IconButton(onClick = {
-                            val view = webView
-                            if (canGoBack && view != null) view.goBack() else onDismiss()
-                        }) {
-                            if (canGoBack) {
-                                Icon(
-                                    Icons.AutoMirrored.Rounded.ArrowBack,
-                                    contentDescription = "返回",
-                                    tint = Color(0xFF334155)
-                                )
-                            } else {
-                                Text("关闭", fontSize = 12.sp, color = Color(0xFF334155))
-                            }
-                        }
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(horizontal = 4.dp)
-                        ) {
-                            Text(
-                                title.ifBlank { "内置浏览器" },
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                color = Color(0xFF0F172A)
+                    IconButton(onClick = {
+                        val view = webView
+                        if (canGoBack && view != null) view.goBack() else onDismiss()
+                    }) {
+                        if (canGoBack) {
+                            Icon(
+                                Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "返回",
+                                tint = Color(0xFF334155)
                             )
-                            Text(
-                                currentUrl,
-                                fontSize = 9.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                color = Color(0xFF94A3B8)
-                            )
-                        }
-                        IconButton(onClick = {
-                            failed = false
-                            webView?.reload()
-                        }) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = "刷新", tint = Color(0xFF334155))
+                        } else {
+                            Text("关闭", fontSize = 12.sp, color = Color(0xFF334155))
                         }
                     }
-                    if (progress in 1..99 && !failed) {
-                        LinearProgressIndicator(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(2.dp),
-                            color = Color(0xFF4F46E5),
-                            trackColor = Color(0xFFE2E8F0)
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 4.dp)
+                    ) {
+                        Text(
+                            title.ifBlank { "内置浏览器" },
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            color = Color(0xFF0F172A)
+                        )
+                        Text(
+                            currentUrl,
+                            fontSize = 9.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            color = Color(0xFF94A3B8)
                         )
                     }
+                    IconButton(onClick = {
+                        failed = false
+                        webView?.reload()
+                    }) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = "刷新", tint = Color(0xFF334155))
+                    }
                 }
-                if (failed) {
-                    Box(
+                if (progress in 1..99 && !failed) {
+                    LinearProgressIndicator(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .weight(1f),
-                        contentAlignment = Alignment.Center
+                            .height(2.dp),
+                        color = Color(0xFF4F46E5),
+                        trackColor = Color(0xFFE2E8F0)
+                    )
+                }
+            }
+            if (failed) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.padding(28.dp)
                     ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.padding(28.dp)
+                        Text("页面加载失败", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
+                        Text(
+                            "当前系统 WebView 渲染异常，可重试，或改用系统浏览器打开。",
+                            fontSize = 12.sp,
+                            color = Color(0xFF64748B),
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(top = 8.dp)
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.padding(top = 18.dp)
                         ) {
-                            Text("页面加载失败", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
-                            Text(
-                                "当前系统 WebView 可能版本过低，或网络暂时不可用。可重试，或改用系统浏览器打开。",
-                                fontSize = 12.sp,
-                                color = Color(0xFF64748B),
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.padding(top = 8.dp)
-                            )
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                modifier = Modifier.padding(top = 18.dp)
-                            ) {
-                                Button(
-                                    onClick = { failed = false },
-                                    shape = RoundedCornerShape(12.dp)
-                                ) { Text("重新加载") }
-                                OutlinedButton(
-                                    onClick = { openUrl(context, url) },
-                                    shape = RoundedCornerShape(12.dp)
-                                ) { Text("系统浏览器") }
-                            }
+                            Button(
+                                onClick = {
+                                    failed = false
+                                    webView?.reload()
+                                },
+                                shape = RoundedCornerShape(12.dp)
+                            ) { Text("重新加载") }
+                            OutlinedButton(
+                                onClick = { openUrl(context, url) },
+                                shape = RoundedCornerShape(12.dp)
+                            ) { Text("系统浏览器") }
                         }
                     }
-                } else {
-                    AndroidView(
-                        factory = { viewContext ->
-                            WebView(viewContext).apply {
-                                settings.javaScriptEnabled = true
-                                settings.domStorageEnabled = true
-                                settings.databaseEnabled = true
-                                settings.mediaPlaybackRequiresUserGesture = false
-                                settings.loadWithOverviewMode = true
-                                settings.useWideViewPort = true
-                                settings.cacheMode = android.webkit.WebSettings.LOAD_DEFAULT
-                                settings.userAgentString = settings.userAgentString.replace("; wv)", ")")
-                                setBackgroundColor(android.graphics.Color.WHITE)
-                                var injected = false
-                                var retried = false
-                                var verifyPending = true
-                                fun applyAutoLogin(view: WebView?) {
-                                    if (view == null || autoLoginJs == null) return
-                                    view.evaluateJavascript(autoLoginJs, null)
+                }
+            } else {
+                AndroidView(
+                    factory = { viewContext ->
+                        WebView(viewContext).apply {
+                            settings.javaScriptEnabled = true
+                            settings.domStorageEnabled = true
+                            settings.databaseEnabled = true
+                            settings.mediaPlaybackRequiresUserGesture = false
+                            settings.loadWithOverviewMode = true
+                            settings.useWideViewPort = true
+                            settings.cacheMode = android.webkit.WebSettings.LOAD_DEFAULT
+                            settings.userAgentString = settings.userAgentString.replace("; wv)", ")")
+                            setBackgroundColor(android.graphics.Color.WHITE)
+                            var reloadedForLogin = false
+                            var reloadedForRender = false
+                            var softTried = false
+                            var repaired = false
+                            var verifyPending = true
+
+                            fun injectLogin(view: WebView?) {
+                                if (view == null || autoLoginJs == null) return
+                                view.evaluateJavascript(autoLoginJs, null)
+                            }
+
+                            fun verifyRendered(view: WebView) {
+                                if (!verifyPending) return
+                                view.postDelayed({
+                                    if (!verifyPending) return@postDelayed
+                                    view.evaluateJavascript(webDiagnosticJs("verify")) { raw ->
+                                        val jsonText = runCatching {
+                                            AdminApi.gson.fromJson(raw, String::class.java)
+                                        }.getOrNull()
+                                        val obj = runCatching { JSONObject(jsonText ?: "") }.getOrNull()
+                                        val children = obj?.optInt("appChildren", -1) ?: -1
+                                        val rootH = obj?.optDouble("rootH", 0.0) ?: 0.0
+                                        val opacity = obj?.optString("opacity").orEmpty()
+                                        val visibility = obj?.optString("visibility").orEmpty()
+                                        val display = obj?.optString("display").orEmpty()
+                                        val textLen = obj?.optInt("text", 0) ?: 0
+                                        val visible = children > 0 && rootH > 8.0 && textLen > 0 &&
+                                            opacity != "0" && visibility != "hidden" && display != "none"
+                                        if (visible) {
+                                            verifyPending = false
+                                            failed = false
+                                            return@evaluateJavascript
+                                        }
+                                        if (!repaired && (opacity == "0" || visibility == "hidden")) {
+                                            repaired = true
+                                            view.evaluateJavascript(webVisibleRepairJs(), null)
+                                            verifyRendered(view)
+                                            return@evaluateJavascript
+                                        }
+                                        if (!reloadedForRender) {
+                                            reloadedForRender = true
+                                            view.reload()
+                                            return@evaluateJavascript
+                                        }
+                                        if (!softTried) {
+                                            softTried = true
+                                            reloadedForRender = false
+                                            view.setLayerType(View.LAYER_TYPE_SOFTWARE, null)
+                                            view.reload()
+                                            return@evaluateJavascript
+                                        }
+                                        verifyPending = false
+                                        failed = true
+                                    }
+                                }, 2200)
+                            }
+
+                            webViewClient = object : WebViewClient() {
+                                override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                                    if (!url.isNullOrBlank()) currentUrl = url
+                                    canGoBack = view?.canGoBack() == true
+                                    verifyPending = true
+                                    repaired = false
+                                    if (view != null && isMmHost(url)) injectLogin(view)
                                 }
-                                fun verifyRendered(view: WebView) {
-                                    if (!verifyPending) return
-                                    view.postDelayed({
+
+                                override fun onPageFinished(view: WebView?, url: String?) {
+                                    if (!url.isNullOrBlank()) currentUrl = url
+                                    canGoBack = view?.canGoBack() == true
+                                    progress = 100
+                                    if (view == null || !isMmHost(url)) return
+                                    if (autoLoginJs != null) {
+                                        injectLogin(view)
                                         view.evaluateJavascript(
-                                            "(function(){try{var el=document.getElementById('app');return el?el.children.length:0}catch(e){return -1}})()"
-                                        ) { raw ->
-                                            val count = (raw ?: "").trim('"').toIntOrNull() ?: 0
-                                            if (count > 0) {
-                                                verifyPending = false
-                                                failed = false
-                                            } else if (!retried) {
-                                                retried = true
+                                            "(function(){try{return localStorage.getItem('mm_token')?'1':'0'}catch(e){return '0'}})()"
+                                        ) { has ->
+                                            if (has != null && has.contains("1")) {
+                                                verifyRendered(view)
+                                            } else if (!reloadedForLogin) {
+                                                reloadedForLogin = true
                                                 view.reload()
                                             } else {
-                                                verifyPending = false
-                                                failed = true
-                                            }
-                                        }
-                                    }, 1800)
-                                }
-                                webViewClient = object : WebViewClient() {
-                                    override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
-                                        if (!url.isNullOrBlank()) currentUrl = url
-                                        canGoBack = view?.canGoBack() == true
-                                        if (view != null && isMmHost(url)) applyAutoLogin(view)
-                                    }
-
-                                    override fun onPageFinished(view: WebView?, url: String?) {
-                                        if (!url.isNullOrBlank()) currentUrl = url
-                                        canGoBack = view?.canGoBack() == true
-                                        progress = 100
-                                        if (view == null || !isMmHost(url)) return
-                                        if (autoLoginJs != null) {
-                                            view.evaluateJavascript(autoLoginJs) {
-                                                if (!injected) {
-                                                    injected = true
-                                                    view.reload()
-                                                    return@evaluateJavascript
-                                                }
                                                 verifyRendered(view)
                                             }
-                                        } else {
-                                            verifyRendered(view)
                                         }
+                                    } else {
+                                        verifyRendered(view)
                                     }
+                                }
 
-                                    override fun shouldOverrideUrlLoading(
-                                        view: WebView,
-                                        request: android.webkit.WebResourceRequest
-                                    ): Boolean {
-                                        val target = request.url.toString()
-                                        if (!target.startsWith("http://") && !target.startsWith("https://")) {
-                                            openUrl(view.context, target)
-                                            return true
-                                        }
-                                        if (isMmHost(target)) return false
+                                override fun shouldOverrideUrlLoading(
+                                    view: WebView,
+                                    request: android.webkit.WebResourceRequest
+                                ): Boolean {
+                                    val target = request.url.toString()
+                                    if (!target.startsWith("http://") && !target.startsWith("https://")) {
                                         openUrl(view.context, target)
                                         return true
                                     }
+                                    if (isMmHost(target)) return false
+                                    openUrl(view.context, target)
+                                    return true
                                 }
-                                webChromeClient = object : WebChromeClient() {
-                                    override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                                        progress = newProgress
-                                    }
-
-                                    override fun onReceivedTitle(view: WebView?, t: String?) {
-                                        if (!t.isNullOrBlank()) title = t
-                                    }
-                                }
-                                loadUrl(url)
-                                webView = this
                             }
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                    )
-                }
+                            webChromeClient = object : WebChromeClient() {
+                                override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                                    progress = newProgress
+                                }
+
+                                override fun onReceivedTitle(view: WebView?, t: String?) {
+                                    if (!t.isNullOrBlank()) title = t
+                                }
+                            }
+                            loadUrl(url)
+                            webView = this
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                )
             }
         }
     }
