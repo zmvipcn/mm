@@ -23,33 +23,41 @@ app/
 └── oh-package.json5
 ```
 
-## 环境
+## 环境（本机构建机已就绪）
 
-- DevEco Studio 5.0.3+ / ArkUI-X SDK 2.0.0.27（API 12）
-- Android：JDK 17、Android SDK
-- iOS：macOS + Xcode
-- HarmonyOS：DevEco Studio + HarmonyOS SDK
-- 首次打开工程时按 IDE 提示配置 SDK、签名和 `local.properties`
+- ArkUI-X SDK：`/opt/arkuix/19`（5.1.1.112, API 19）、`/opt/arkuix/18`（5.1.0.104, API 18）
+- OpenHarmony SDK：`/opt/harmony/ohsdk`（5.1.0.125）；HarmonyOS SDK：`/opt/harmony/hossdk`
+- ACE Tools / Command Line Tools：`/opt/harmony/command-line-tools`
+- Android：JDK 17、Android SDK（Platform 33、Build-Tools 30.0.3/34.0.0）
+- 环境变量：`source /etc/profile.d/arkuix.sh`
+- Gradle 依赖经阿里云镜像解析（见 `.arkui-x/android/build.gradle`），规避 `dl.google.com` 超时
+- iOS：仍需 macOS + Xcode，本机无法编译
 
-## 构建
-
-ArkUI-X 使用 ACE Tools 构建跨平台产物（具体命令以本机 ArkUI-X SDK 版本为准）：
-
-```bash
-# Android
-ace build apk
-
-# iOS（需 macOS/Xcode）
-ace build ios
-```
-
-HarmonyOS 侧可在 DevEco Studio 中运行，或使用 Hvigor 构建 HAP：
+## 构建（命令行）
 
 ```bash
-hvigorw assembleHap
+# 生产签名 Release APK（arm64）
+app/scripts/build-android.sh
+
+# 可选：debug / 指定平台
+app/scripts/build-android.sh --debug --target-platform arm64
+
+# 构建 HAP（当前无 HarmonyOS 签名材料，产物为 unsigned）
+app/scripts/build-hap.sh
 ```
 
-当前 CI/开发机没有安装 ArkUI-X SDK，因此仓库只保证源码结构完整，未在本机产出 APK/IPA。
+产物路径：
+
+- APK：`.arkui-x/android/app/build/outputs/apk/release/app-release.apk`
+- HAP：`entry/build/default/outputs/default/entry-default-unsigned.hap`
+
+### Android 签名
+
+- `scripts/prepare-signing.sh` 从仓库根 `keys/android-signing.env` 读取口令，生成
+  `.arkui-x/android/signing.properties`（已 gitignore，权限 600），供 Gradle `release` 使用；
+  未配置时回退到 debug 签名。
+- 生产密钥与口令只保存在 `keys/`（不入库）。HAP 签名需要 HarmonyOS 证书与 provision（p12/p7b），
+  放到 `keys/` 后在 `build-profile.json5` 配置 `signingConfigs`。
 
 ## DuckDB
 
@@ -72,5 +80,6 @@ Android、HarmonyOS、iOS 需要分别提供 DuckDB 原生库；未接入前 APP
 
 - 应用包名：`cn.zmvip.mm888`
 - 当前版本：`0.1.0` / build `1`
-- Android 壳工程默认使用 debug 签名，仅用于本地调试；正式发布前必须换成生产签名。
+- Release APK 已使用生产证书（`CN=MM, O=ZM VIP`）签名，密钥来自 `keys/android-release.jks`。
 - iOS/Android 原生壳由 ArkUI-X 生成，包名、Bundle ID、签名需按发布环境调整。
+- 尚无连接设备/模拟器，APK 仅完成命令行构建与签名校验，未做真机运行验证。

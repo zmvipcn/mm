@@ -16,5 +16,9 @@
 **/xcuserdata
 /.arkui-x/android/app/libs/*
 /.arkui-x/android/app/src/main/assets
+/.arkui-x/android/signing.properties
+/.arkui-x/android/buildArkTS
+/.arkui-x/android/buildArkTS.bat
+/.arkui-x/ios/buildArkTS.sh
 /.arkui-x/ios/arkui-x
 /.arkui-x/ios/frameworks
