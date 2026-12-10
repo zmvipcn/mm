@@ -121,6 +121,92 @@ const netChart = computed(() =>
   chartAssets.value.map((row) => ({ label: row.asset_date.slice(5), value: Number(row.net_value) })),
 )
 
+const assetHistory = ref<AssetRow[]>([])
+const pageSize = 20
+const assetPage = ref(1)
+const netPage = ref(1)
+const netPeriod = ref<'1m' | '3m' | '6m' | '1y' | 'all'>('6m')
+const pagedAssets = computed(() =>
+  assets.value.slice().reverse().slice((assetPage.value - 1) * pageSize, assetPage.value * pageSize),
+)
+const assetPageCount = computed(() => Math.max(1, Math.ceil(assets.value.length / pageSize)))
+const pagedNet = computed(() =>
+  netValues.value.slice().reverse().slice((netPage.value - 1) * pageSize, netPage.value * pageSize),
+)
+const netPageCount = computed(() => Math.max(1, Math.ceil(netValues.value.length / pageSize)))
+const noteFilters = reactive({ keyword: '', stock_code: '', tag: '', drafts: false })
+const watchForm = reactive({ stock_code: '' })
+const watchMessage = ref('')
+const feedbackAll = ref<FeedbackRow[]>([])
+
+const positions = computed(() => myStocks.value.filter((row) => !row.is_watchlist))
+const watchlist = computed(() => myStocks.value.filter((row) => row.is_watchlist))
+const noteStockOptions = computed(() => [...new Set(notes.value.map((n) => n.stock_code).filter(Boolean))])
+const noteTagOptions = computed(() =>
+  [...new Set(notes.value.flatMap((n) => n.tags.split(/[,，]/).map((t) => t.trim()).filter(Boolean)))],
+)
+const filteredNotes = computed(() => {
+  const keyword = noteFilters.keyword.trim().toLowerCase()
+  return notes.value.filter((row) => {
+    if (noteFilters.drafts && row.status !== 0) return false
+    if (noteFilters.stock_code && row.stock_code !== noteFilters.stock_code) return false
+    if (noteFilters.tag && !row.tags.split(/[,，]/).map((t) => t.trim()).includes(noteFilters.tag)) return false
+    if (keyword) {
+      const hay = `${row.title} ${row.content} ${row.stock_code} ${row.stock_name}`.toLowerCase()
+      if (!hay.includes(keyword)) return false
+    }
+    return true
+  })
+})
+
+function localDate(date: Date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
+
+function isoWeekKey(date: Date) {
+  const d = new Date(date.getFullYear(), date.getMonth(), date.getDate())
+  const day = (d.getDay() + 6) % 7
+  d.setDate(d.getDate() - day)
+  return localDate(d)
+}
+
+const assetWeekRows = computed(() => {
+  const rows = assetHistory.value
+  if (!rows.length) return []
+  const latestMonth = rows[rows.length - 1].asset_date.slice(0, 7)
+  const byDate = new Map(rows.map((r) => [r.asset_date.slice(0, 10), r]))
+  const [y, m] = latestMonth.split('-').map(Number)
+  const days = new Date(y, m, 0).getDate()
+  const groups = new Map<string, { cells: ({ day: number; profit: number } | null)[]; weekly: number }>()
+  for (let d = 1; d <= days; d++) {
+    const date = new Date(y, m - 1, d)
+    const dow = date.getDay()
+    if (dow === 0 || dow === 6) continue
+    const key = isoWeekKey(date)
+    const entry = groups.get(key) || { cells: [null, null, null, null, null], weekly: 0 }
+    const row = byDate.get(`${latestMonth}-${String(d).padStart(2, '0')}`)
+    if (row) {
+      entry.cells[dow - 1] = { day: d, profit: Number(row.daily_profit) }
+      entry.weekly += Number(row.daily_profit)
+    }
+    groups.set(key, entry)
+  }
+  return [...groups.values()].filter((group) => group.cells.some((cell) => cell))
+})
+
+const assetMonthRows = computed(() => {
+  const rows = assetHistory.value
+  if (!rows.length) return []
+  const year = rows[rows.length - 1].asset_date.slice(0, 4)
+  const months = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`)
+  const cells = months.map((mo) => {
+    const list = rows.filter((r) => r.asset_date.slice(0, 7) === mo)
+    const last = list[list.length - 1]
+    return { label: `${Number(mo.slice(5))}月`, value: last ? Number(last.monthly_profit) : null }
+  })
+  return [cells.slice(0, 4), cells.slice(4, 8), cells.slice(8, 12)]
+})
+
 const latestAsset = computed(() => overview.value?.latest_asset || null)
 const latestNet = computed(() => overview.value?.latest_net || null)
 
@@ -244,6 +330,8 @@ async function loadView(id: ViewId) {
         }
       }
       assets.value = rows
+      assetPage.value = 1
+      assetHistory.value = await api.dailyAssets('2000-01-01', today())
     } else if (id === 'net') {
       let rows = await api.netValues(dateFrom.value, dateTo.value)
       if (!rows.length) {
@@ -254,6 +342,7 @@ async function loadView(id: ViewId) {
         }
       }
       netValues.value = rows
+      netPage.value = 1
     } else if (id === 'stocks') {
       const [market, mine, indexRows] = await Promise.all([api.stocks(), api.myStocks(), api.indices()])
       stocks.value = market
@@ -275,6 +364,7 @@ async function loadView(id: ViewId) {
       notes.value = await api.notes()
     } else if (id === 'feedback') {
       feedbackList.value = await api.feedback()
+      if (isAdmin.value) feedbackAll.value = (await api.adminFeedback(1, 100)).list
     } else if (id === 'admin') {
       await loadAdmin()
     }
@@ -317,6 +407,50 @@ async function setChartPeriod(period: '1m' | '3m' | '6m' | '1y' | 'all') {
     await loadDashboardChart()
   } catch (err) {
     error.value = messageOf(err)
+  }
+}
+
+async function setNetPeriod(period: '1m' | '3m' | '6m' | '1y' | 'all') {
+  netPeriod.value = period
+  dateFrom.value = period === 'all' ? '2000-01-01' : monthsAgo(periodMonths(period))
+  dateTo.value = today()
+  await loadView('net')
+}
+
+async function markAllRead() {
+  try {
+    await api.readAllNotifications()
+    notifications.value = notifications.value.map((row) => ({ ...row, is_read: 1 }))
+    notificationUnread.value = 0
+  } catch (err) {
+    error.value = messageOf(err)
+  }
+}
+
+async function addWatch() {
+  const code = watchForm.stock_code.trim()
+  if (!code) {
+    watchMessage.value = '请输入股票代码'
+    return
+  }
+  watchMessage.value = ''
+  try {
+    await api.addWatchlist(code)
+    watchForm.stock_code = ''
+    myStocks.value = await api.myStocks()
+    watchMessage.value = '已加入自选'
+  } catch (err) {
+    watchMessage.value = messageOf(err)
+  }
+}
+
+async function removeWatch(row: MyStockRow) {
+  if (!window.confirm(`将 ${row.stock_name || row.stock_code} 移出自选？`)) return
+  try {
+    await api.removeWatchlist(row.stock_code)
+    myStocks.value = await api.myStocks()
+  } catch (err) {
+    watchMessage.value = messageOf(err)
   }
 }
 
@@ -693,17 +827,56 @@ onMounted(loadMe)
           </div>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>日期</th><th>总资产</th><th>现金</th><th>股票市值</th><th>日盈亏</th><th>日收益率</th><th>周盈亏</th><th>月盈亏</th><th>净值</th></tr></thead>
+              <thead><tr><th>日期</th><th>总资产</th><th>现金</th><th>股票市值</th><th>日盈亏</th><th>日收益率</th><th>上证指数</th><th>周盈亏</th><th>月盈亏</th><th>净值</th></tr></thead>
               <tbody>
-                <tr v-for="row in assets" :key="row.id">
+                <tr v-for="row in pagedAssets" :key="row.id">
                   <td>{{ row.asset_date }}</td><td>¥{{ money(row.total_asset) }}</td><td>¥{{ money(row.cash) }}</td><td>¥{{ money(row.stock_value) }}</td>
                   <td :class="tone(row.daily_profit)">{{ signedMoney(row.daily_profit) }}</td><td :class="tone(row.daily_rate)">{{ signedPercent(row.daily_rate) }}</td>
+                  <td :class="tone(row.shanghai_change)">{{ signedPercent(row.shanghai_change) }}</td>
                   <td :class="tone(row.weekly_profit)">{{ signedMoney(row.weekly_profit) }}</td><td :class="tone(row.monthly_profit)">{{ signedMoney(row.monthly_profit) }}</td>
                   <td>{{ Number(row.net_value).toFixed(6) }}</td>
                 </tr>
-                <tr v-if="!assets.length"><td colspan="9" class="empty">暂无资产记录</td></tr>
+                <tr v-if="!assets.length"><td colspan="10" class="empty">暂无资产记录</td></tr>
               </tbody>
             </table>
+          </div>
+          <div class="pager">
+            <button class="button tiny" type="button" :disabled="assetPage <= 1" @click="assetPage--">上一页</button>
+            <span>{{ assetPage }} / {{ assetPageCount }}</span>
+            <button class="button tiny" type="button" :disabled="assetPage >= assetPageCount" @click="assetPage++">下一页</button>
+            <span class="muted">共 {{ assets.length }} 条</span>
+          </div>
+        </div>
+        <div class="two-col">
+          <div class="panel">
+            <div class="panel-head"><div><p class="eyebrow">WEEKLY</p><h2>周收益率走势</h2></div></div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>一</th><th>二</th><th>三</th><th>四</th><th>五</th><th>周</th></tr></thead>
+                <tbody>
+                  <tr v-for="(row, index) in assetWeekRows" :key="index">
+                    <td v-for="(cell, ci) in row.cells" :key="ci" :class="tone(cell?.profit)">
+                      {{ cell ? cell.day + '日 ' + (cell.profit >= 0 ? '+' : '') + money(cell.profit) : '—' }}
+                    </td>
+                    <td :class="tone(row.weekly)"><strong>{{ signedMoney(row.weekly) }}</strong></td>
+                  </tr>
+                  <tr v-if="!assetWeekRows.length"><td colspan="6" class="empty">暂无数据</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><div><p class="eyebrow">MONTHLY</p><h2>月收益率走势</h2></div></div>
+            <div class="table-wrap">
+              <table>
+                <tbody>
+                  <tr v-for="(row, index) in assetMonthRows" :key="index">
+                    <td v-for="cell in row" :key="cell.label" :class="tone(cell.value)">{{ cell.label }} {{ signedMoney(cell.value) }}</td>
+                  </tr>
+                  <tr v-if="!assetMonthRows.length"><td class="empty">暂无数据</td></tr>
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       </section>
@@ -711,7 +884,12 @@ onMounted(loadMe)
       <section v-else-if="active === 'net'" class="view">
         <div class="panel">
           <div class="panel-head"><div><p class="eyebrow">NET VALUE</p><h2>净值曲线</h2></div>
-            <div class="date-range"><input v-model="dateFrom" type="date" /><span>至</span><input v-model="dateTo" type="date" /><button class="button" type="button" @click="loadView('net')">查询</button></div>
+            <div class="panel-tools">
+              <div class="period-tabs">
+                <button v-for="p in ([['1m','近1月'],['3m','近3月'],['6m','近6月'],['1y','近1年'],['all','全部']] as const)" :key="p[0]" class="button tiny" :class="{ primary: netPeriod === p[0] }" type="button" @click="setNetPeriod(p[0])">{{ p[1] }}</button>
+              </div>
+              <div class="date-range"><input v-model="dateFrom" type="date" /><span>至</span><input v-model="dateTo" type="date" /><button class="button" type="button" @click="loadView('net')">查询</button></div>
+            </div>
           </div>
           <LineChart :points="netValues.map((row) => ({ label: row.value_date.slice(5), value: Number(row.net_value) }))" :height="300" />
         </div>
@@ -719,16 +897,23 @@ onMounted(loadMe)
           <div class="panel-head"><div><p class="eyebrow">DETAIL</p><h2>净值明细</h2></div></div>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>日期</th><th>净值</th><th>总资产</th><th>总份额</th><th>转入</th><th>转出</th><th>日变化</th></tr></thead>
+              <thead><tr><th>日期</th><th>净值</th><th>总资产</th><th>总份额</th><th>转入</th><th>转出</th><th>净额</th><th>日变化</th></tr></thead>
               <tbody>
-                <tr v-for="row in netValues.slice().reverse()" :key="row.id">
+                <tr v-for="row in pagedNet" :key="row.id">
                   <td>{{ row.value_date }}</td><td>{{ Number(row.net_value).toFixed(6) }}</td><td>¥{{ money(row.total_asset) }}</td>
                   <td>{{ money(row.total_shares) }}</td><td>¥{{ money(row.transfer_in) }}</td><td>¥{{ money(row.transfer_out) }}</td>
+                  <td :class="tone(Number(row.transfer_in) - Number(row.transfer_out))">{{ signedMoney(Number(row.transfer_in) - Number(row.transfer_out)) }}</td>
                   <td :class="tone(row.daily_change)">{{ signedPercent(row.daily_change) }}</td>
                 </tr>
-                <tr v-if="!netValues.length"><td colspan="7" class="empty">暂无净值记录</td></tr>
+                <tr v-if="!netValues.length"><td colspan="8" class="empty">暂无净值记录</td></tr>
               </tbody>
             </table>
+          </div>
+          <div class="pager">
+            <button class="button tiny" type="button" :disabled="netPage <= 1" @click="netPage--">上一页</button>
+            <span>{{ netPage }} / {{ netPageCount }}</span>
+            <button class="button tiny" type="button" :disabled="netPage >= netPageCount" @click="netPage++">下一页</button>
+            <span class="muted">共 {{ netValues.length }} 条</span>
           </div>
         </div>
       </section>
@@ -745,8 +930,23 @@ onMounted(loadMe)
             <table>
               <thead><tr><th>股票</th><th>持仓</th><th>成本</th><th>成本金额</th><th>现价</th><th>涨跌幅</th></tr></thead>
               <tbody>
-                <tr v-for="row in myStocks" :key="row.id"><td><strong>{{ row.stock_name || row.stock_code }}</strong><small>{{ row.stock_code }}</small></td><td>{{ money(row.total_shares) }}</td><td>{{ money(row.avg_cost) }}</td><td>¥{{ money(row.total_cost) }}</td><td>{{ money(row.current_price) }}</td><td :class="tone(row.change_percent)">{{ signedPercent(row.change_percent) }}</td></tr>
-                <tr v-if="!myStocks.length"><td colspan="6" class="empty">暂无持仓</td></tr>
+                <tr v-for="row in positions" :key="row.id"><td><strong>{{ row.stock_name || row.stock_code }}</strong><small>{{ row.stock_code }}</small></td><td>{{ money(row.total_shares) }}</td><td>{{ money(row.avg_cost) }}</td><td>¥{{ money(row.total_cost) }}</td><td>{{ money(row.current_price) }}</td><td :class="tone(row.change_percent)">{{ signedPercent(row.change_percent) }}</td></tr>
+                <tr v-if="!positions.length"><td colspan="6" class="empty">暂无持仓</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><div><p class="eyebrow">WATCHLIST</p><h2>自选股</h2></div>
+            <div class="inline-form"><input v-model="watchForm.stock_code" placeholder="如 600519" /><button class="button primary" type="button" @click="addWatch">添加自选</button></div>
+          </div>
+          <p v-if="watchMessage" class="form-message">{{ watchMessage }}</p>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>股票</th><th>现价</th><th>涨跌幅</th><th></th></tr></thead>
+              <tbody>
+                <tr v-for="row in watchlist" :key="row.id"><td><strong>{{ row.stock_name || row.stock_code }}</strong><small>{{ row.stock_code }}</small></td><td>{{ money(row.current_price) }}</td><td :class="tone(row.change_percent)">{{ signedPercent(row.change_percent) }}</td><td><button class="text-button danger" type="button" @click="removeWatch(row)">移除</button></td></tr>
+                <tr v-if="!watchlist.length"><td colspan="4" class="empty">暂无自选股</td></tr>
               </tbody>
             </table>
           </div>
@@ -829,7 +1029,7 @@ onMounted(loadMe)
 
       <section v-else-if="active === 'notifications'" class="view">
         <div class="panel">
-          <div class="panel-head"><div><p class="eyebrow">NOTIFICATIONS</p><h2>通知中心</h2></div><span class="pill">{{ notificationUnread }} 未读</span></div>
+          <div class="panel-head"><div><p class="eyebrow">NOTIFICATIONS</p><h2>通知中心</h2></div><div class="panel-tools"><span class="pill">{{ notificationUnread }} 未读</span><button class="button tiny" type="button" :disabled="!notificationUnread" @click="markAllRead">全部已读</button></div></div>
           <div class="notice-list large">
             <button v-for="row in notifications" :key="row.id" type="button" class="notice" :class="{ unread: !row.is_read }" @click="markRead(row)">
               <strong>{{ row.title }}</strong><span>{{ row.content }}</span><small>{{ dateTime(row.created_at) }}<em v-if="row.product_name"> · {{ row.product_name }}</em></small>
@@ -854,14 +1054,21 @@ onMounted(loadMe)
             <p v-if="noteMessage" class="form-message">{{ noteMessage }}</p>
           </div>
           <div class="panel">
-            <div class="panel-head"><div><p class="eyebrow">HISTORY</p><h2>历史笔记</h2></div></div>
+            <div class="panel-head"><div><p class="eyebrow">HISTORY</p><h2>历史笔记</h2></div><span class="pill">{{ filteredNotes.length }} 条</span></div>
+            <div class="filter-bar">
+              <input v-model="noteFilters.keyword" placeholder="搜索标题/内容/股票代码..." />
+              <select v-model="noteFilters.stock_code"><option value="">全部股票</option><option v-for="code in noteStockOptions" :key="code" :value="code">{{ code }}</option></select>
+              <select v-model="noteFilters.tag"><option value="">全部标签</option><option v-for="tag in noteTagOptions" :key="tag" :value="tag">{{ tag }}</option></select>
+              <label class="check"><input v-model="noteFilters.drafts" type="checkbox" />草稿箱</label>
+              <button class="text-button" type="button" @click="Object.assign(noteFilters, { keyword: '', stock_code: '', tag: '', drafts: false })">重置</button>
+            </div>
             <div class="note-list">
-              <article v-for="row in notes" :key="row.id" class="note-card">
+              <article v-for="row in filteredNotes" :key="row.id" class="note-card">
                 <div class="note-head"><div><strong>{{ row.title }}</strong><small>{{ row.stock_name || row.stock_code || '未关联股票' }} · {{ dateText(row.created_at) }}</small></div><div class="note-actions"><button class="text-button" type="button" @click="editNote(row)">编辑</button><button class="text-button danger" type="button" @click="removeNote(row)">删除</button></div></div>
                 <p>{{ row.content }}</p>
                 <div v-if="row.tags" class="tags"><span v-for="tag in row.tags.split(',')" :key="tag">{{ tag }}</span></div>
               </article>
-              <p v-if="!notes.length" class="empty">暂无笔记</p>
+              <p v-if="!filteredNotes.length" class="empty">暂无笔记</p>
             </div>
           </div>
         </div>
@@ -920,6 +1127,22 @@ onMounted(loadMe)
               </div>
               <p v-if="!feedbackList.length" class="empty">暂无反馈记录</p>
             </div>
+          </div>
+        </div>
+        <div v-if="isAdmin" class="panel">
+          <div class="panel-head"><div><p class="eyebrow">ALL FEEDBACK</p><h2>全部反馈（管理员）</h2></div><span class="pill">{{ feedbackAll.length }} 条</span></div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>ID</th><th>用户</th><th>标题</th><th>类型</th><th>状态</th><th>提交时间</th></tr></thead>
+              <tbody>
+                <tr v-for="row in feedbackAll" :key="row.id">
+                  <td>{{ row.id }}</td><td>UID {{ row.uid }}</td>
+                  <td><strong>{{ row.title }}</strong><small>{{ row.content }}</small></td>
+                  <td>{{ feedbackType(row.type) }}</td><td>{{ feedbackStatus(row.status) }}</td><td>{{ dateTime(row.created_at) }}</td>
+                </tr>
+                <tr v-if="!feedbackAll.length"><td colspan="6" class="empty">暂无反馈</td></tr>
+              </tbody>
+            </table>
           </div>
         </div>
       </section>

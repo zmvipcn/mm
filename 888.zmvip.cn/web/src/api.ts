@@ -56,6 +56,7 @@ export interface AssetRow {
   weekly_profit: number
   monthly_profit: number
   net_value: number
+  shanghai_change?: number | null
 }
 
 export interface NetValueRow {
@@ -285,6 +286,12 @@ export const api = {
   myStocks() {
     return request<MyStockRow[]>('/api/my/stocks')
   },
+  addWatchlist(stockCode: string) {
+    return request<{ ok: boolean }>('/api/my/watchlist', { method: 'POST', body: JSON.stringify({ stock_code: stockCode }) })
+  },
+  removeWatchlist(stockCode: string) {
+    return request<{ ok: boolean }>(`/api/my/watchlist/${encodeURIComponent(stockCode)}`, { method: 'DELETE' })
+  },
   indices() {
     return request<IndexRow[]>('/api/stocks/indices')
   },
@@ -297,8 +304,11 @@ export const api = {
   readNotification(id: number) {
     return request<{ ok: boolean }>(`/api/notifications/${id}/read`, { method: 'POST' })
   },
-  notes() {
-    return request<NoteRow[]>('/api/trading-notes')
+  readAllNotifications() {
+    return request<{ ok: boolean }>('/api/notifications/read-all', { method: 'POST' })
+  },
+  notes(filters: { keyword?: string; stock_code?: string; tag?: string; drafts?: boolean } = {}) {
+    return request<NoteRow[]>(`/api/trading-notes${query({ keyword: filters.keyword, stock_code: filters.stock_code, tag: filters.tag, drafts: filters.drafts ? 1 : undefined })}`)
   },
   createNote(payload: Partial<NoteRow>) {
     return request<{ id: number }>('/api/trading-notes', { method: 'POST', body: JSON.stringify(payload) })

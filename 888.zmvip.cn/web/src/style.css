@@ -1128,3 +1128,63 @@ input[type="date"] {
     font-size: 22px;
   }
 }
+.panel-tools {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.inline-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.inline-form input {
+  width: 140px;
+}
+
+.filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.filter-bar input,
+.filter-bar select {
+  min-width: 0;
+}
+
+.filter-bar input {
+  flex: 1 1 200px;
+}
+
+.filter-bar .check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted, #6b7280);
+  white-space: nowrap;
+}
+
+.filter-bar .check input {
+  flex: none;
+  width: auto;
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: flex-end;
+  padding: 12px 4px 0;
+  font-size: 13px;
+}
+
+.pager .muted {
+  margin-left: 6px;
+}

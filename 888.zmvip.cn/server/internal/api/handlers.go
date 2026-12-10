@@ -96,11 +96,25 @@ func (a *App) overview(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) dailyAssets(w http.ResponseWriter, r *http.Request) {
-	where, args := dateRange(r, "asset_date", uid(r))
-	rows, err := a.queryMaps(r.Context(), `SELECT id, asset_date::text, total_asset::float8, cash::float8,
-		stock_value::float8, daily_profit::float8, daily_rate::float8, weekly_profit::float8,
-		monthly_profit::float8, net_value::float8 FROM daily_assets `+where+`
-		ORDER BY asset_date ASC LIMIT 2000`, args...)
+	args := []any{uid(r)}
+	outer := ""
+	if from := strings.TrimSpace(r.URL.Query().Get("from")); from != "" {
+		args = append(args, from)
+		outer += fmt.Sprintf(" AND t.asset_date >= $%d", len(args))
+	}
+	if to := strings.TrimSpace(r.URL.Query().Get("to")); to != "" {
+		args = append(args, to)
+		outer += fmt.Sprintf(" AND t.asset_date <= $%d", len(args))
+	}
+	rows, err := a.queryMaps(r.Context(), `SELECT * FROM (
+		SELECT da.id, da.asset_date::text AS asset_date, da.total_asset::float8 AS total_asset, da.cash::float8 AS cash,
+		da.stock_value::float8 AS stock_value, da.daily_profit::float8 AS daily_profit, da.daily_rate::float8 AS daily_rate,
+		(SUM(da.daily_profit) OVER (PARTITION BY da.uid, date_trunc('week', da.asset_date)))::float8 AS weekly_profit,
+		(SUM(da.daily_profit) OVER (PARTITION BY da.uid, date_trunc('month', da.asset_date)))::float8 AS monthly_profit,
+		da.net_value::float8 AS net_value, si.shanghai_change::float8 AS shanghai_change
+		FROM daily_assets da LEFT JOIN stock_indices si ON si.index_date = da.asset_date
+		WHERE da.uid = $1
+	) t WHERE 1=1`+outer+` ORDER BY t.asset_date ASC LIMIT 2000`, args...)
 	if err != nil {
 		fail(w, 500, 500, "读取资产记录失败")
 		return
@@ -292,9 +306,85 @@ func (a *App) readNotification(w http.ResponseWriter, r *http.Request) {
 	ok(w, map[string]any{"ok": true})
 }
 
+func (a *App) readAllNotifications(w http.ResponseWriter, r *http.Request) {
+	_, _ = a.pool.Exec(r.Context(), `UPDATE notifications SET is_read = 1 WHERE uid = $1 AND is_read = 0`, uid(r))
+	ok(w, map[string]any{"ok": true})
+}
+
+func (a *App) addWatchlist(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		StockCode string `json:"stock_code"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		fail(w, 400, 400, "参数格式不正确")
+		return
+	}
+	raw := strings.ToUpper(strings.TrimSpace(req.StockCode))
+	if raw == "" {
+		fail(w, 400, 400, "请填写股票代码")
+		return
+	}
+	candidates := []string{raw}
+	if len(raw) == 6 && strings.IndexFunc(raw, func(r rune) bool { return r < '0' || r > '9' }) < 0 {
+		if raw[0] == '6' {
+			candidates = append(candidates, "SH"+raw)
+		} else {
+			candidates = append(candidates, "SZ"+raw)
+		}
+	}
+	code, name := raw, ""
+	for _, candidate := range candidates {
+		var foundCode, foundName string
+		if err := a.pool.QueryRow(r.Context(), `SELECT stock_code, stock_name FROM stocks WHERE stock_code = $1`, candidate).Scan(&foundCode, &foundName); err == nil {
+			code, name = foundCode, foundName
+			break
+		}
+	}
+	if _, err := a.pool.Exec(r.Context(), `INSERT INTO user_stocks (uid, stock_code, stock_name, is_watchlist)
+		VALUES ($1, $2, $3, 1)
+		ON CONFLICT (uid, stock_code) DO UPDATE SET is_watchlist = 1, updated_at = NOW()`,
+		uid(r), code, name); err != nil {
+		fail(w, 500, 500, "添加自选失败")
+		return
+	}
+	ok(w, map[string]any{"ok": true})
+}
+
+func (a *App) removeWatchlist(w http.ResponseWriter, r *http.Request) {
+	code := strings.ToUpper(strings.TrimSpace(r.PathValue("code")))
+	if code == "" {
+		fail(w, 400, 400, "股票代码不正确")
+		return
+	}
+	_, err := a.pool.Exec(r.Context(), `DELETE FROM user_stocks WHERE uid = $1 AND stock_code = $2 AND is_watchlist = 1`, uid(r), code)
+	if err != nil {
+		fail(w, 500, 500, "移除自选失败")
+		return
+	}
+	ok(w, map[string]any{"ok": true})
+}
+
 func (a *App) tradingNotes(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	where := "WHERE uid = $1"
+	args := []any{uid(r)}
+	if kw := strings.TrimSpace(q.Get("keyword")); kw != "" {
+		args = append(args, "%"+kw+"%")
+		where += fmt.Sprintf(" AND (title ILIKE $%d OR content ILIKE $%d OR stock_code ILIKE $%d OR stock_name ILIKE $%d)", len(args), len(args), len(args), len(args))
+	}
+	if code := strings.TrimSpace(q.Get("stock_code")); code != "" {
+		args = append(args, code)
+		where += fmt.Sprintf(" AND stock_code = $%d", len(args))
+	}
+	if tag := strings.TrimSpace(q.Get("tag")); tag != "" {
+		args = append(args, "%"+tag+"%")
+		where += fmt.Sprintf(" AND tags ILIKE $%d", len(args))
+	}
+	if q.Get("drafts") == "1" {
+		where += " AND status = 0"
+	}
 	rows, err := a.queryMaps(r.Context(), `SELECT id, stock_code, stock_name, title, content, tags, status, created_at, updated_at
-		FROM trading_notes WHERE uid = $1 ORDER BY created_at DESC LIMIT 500`, uid(r))
+		FROM trading_notes `+where+` ORDER BY created_at DESC LIMIT 500`, args...)
 	if err != nil {
 		fail(w, 500, 500, "读取笔记失败")
 		return
