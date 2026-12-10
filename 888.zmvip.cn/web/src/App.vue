@@ -1,241 +1,801 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
-import { fetchHealth, fetchSiteConfig, type SiteConfig } from './api'
+import { computed, onMounted, reactive, ref } from 'vue'
+import LineChart from './components/LineChart.vue'
+import {
+  api,
+  ApiError,
+  getToken,
+  setToken,
+  type AdminProfile,
+  type AppVersionRow,
+  type AssetRow,
+  type FeedbackRow,
+  type IndexRow,
+  type MMUser,
+  type MyStockRow,
+  type NetValueRow,
+  type NoteRow,
+  type NotificationRow,
+  type Overview,
+  type ProductRow,
+  type Profile,
+  type StockRow,
+  type TransferRow,
+} from './api'
 
-type State = 'checking' | 'online' | 'offline'
+type ViewId =
+  | 'dashboard'
+  | 'assets'
+  | 'net'
+  | 'notes'
+  | 'stocks'
+  | 'transfers'
+  | 'products'
+  | 'notifications'
+  | 'settings'
+  | 'admin'
 
-const state = ref<State>('checking')
-const latency = ref<number | null>(null)
-const checkedAt = ref('')
-const config = ref<SiteConfig | null>(null)
-const error = ref('')
-
-const statusText = computed(() => {
-  if (state.value === 'checking') return '检测中'
-  if (state.value === 'online') return 'API 正常'
-  return 'API 未连接'
-})
-
-const statusClass = computed(() => `status status--${state.value}`)
-
-const stack = [
-  {
-    index: '01',
-    name: 'Web 端',
-    tech: 'Vue 3 + Vite + TypeScript',
-    desc: '面向桌面与移动浏览器的响应式门户，后续承载用户中心、内容与业务后台。',
-    tags: ['Vue 3', 'Vite 6', 'TS'],
-  },
-  {
-    index: '02',
-    name: '后端',
-    tech: 'Go + REST + PostgreSQL',
-    desc: '独立 API 服务，默认仅监听本机，由 Nginx 反向代理；数据库迁移随二进制启动执行。',
-    tags: ['Go 1.25', 'REST', 'Nginx'],
-  },
-  {
-    index: '03',
-    name: '客户端 APP',
-    tech: 'ArkUI-X + ArkTS',
-    desc: '一套 ArkTS 代码面向 Android、HarmonyOS、iOS，共享页面、状态与业务逻辑。',
-    tags: ['Android', 'HarmonyOS', 'iOS'],
-  },
-  {
-    index: '04',
-    name: '云端数据库',
-    tech: 'PostgreSQL',
-    desc: '生产数据唯一事实来源：账号、内容、消息、配置与迁移映射统一存储在云端。',
-    tags: ['PostgreSQL', '云端', '主库'],
-  },
-  {
-    index: '05',
-    name: '端侧数据库',
-    tech: 'DuckDB',
-    desc: '手机端本地缓存与离线查询，弱网可用；通过同步协议与云端 PostgreSQL 对账。',
-    tags: ['DuckDB', '离线', '本地'],
-  },
+const nav = [
+  { id: 'dashboard' as ViewId, label: '首页', section: '交易管理' },
+  { id: 'assets' as ViewId, label: '资产总额', section: '交易管理' },
+  { id: 'net' as ViewId, label: '净值管理', section: '交易管理' },
+  { id: 'notes' as ViewId, label: '炒股笔记', section: '交易管理' },
+  { id: 'stocks' as ViewId, label: '股票行情', section: '交易管理' },
+  { id: 'transfers' as ViewId, label: '资金划转', section: '资金管理' },
+  { id: 'products' as ViewId, label: '个人投资', section: '资金管理' },
+  { id: 'notifications' as ViewId, label: '通知中心', section: '消息' },
+  { id: 'settings' as ViewId, label: '个人设置', section: '个人中心' },
+  { id: 'admin' as ViewId, label: '管理后台', section: '管理' },
 ]
 
-async function checkApi() {
-  state.value = 'checking'
-  error.value = ''
-  const started = performance.now()
+const token = ref(getToken())
+const user = ref<MMUser | null>(null)
+const profile = ref<Profile | null>(null)
+const booting = ref(true)
+const active = ref<ViewId>('dashboard')
+const loading = ref(false)
+const error = ref('')
+const sidebarOpen = ref(false)
+
+const loginForm = reactive({ account: '', password: '' })
+const loginBusy = ref(false)
+const loginError = ref('')
+
+const overview = ref<Overview | null>(null)
+const netSeries = ref<NetValueRow[]>([])
+const assets = ref<AssetRow[]>([])
+const netValues = ref<NetValueRow[]>([])
+const transfers = ref<TransferRow[]>([])
+const transferTotal = ref(0)
+const stocks = ref<StockRow[]>([])
+const myStocks = ref<MyStockRow[]>([])
+const indices = ref<IndexRow[]>([])
+const products = ref<ProductRow[]>([])
+const notifications = ref<NotificationRow[]>([])
+const notificationUnread = ref(0)
+const notes = ref<NoteRow[]>([])
+const dateFrom = ref(monthsAgo(6))
+const dateTo = ref(today())
+
+const transferForm = reactive({ to_uid: '', amount: '', password: '', notes: '' })
+const transferBusy = ref(false)
+const transferMessage = ref('')
+
+const noteForm = reactive({ id: 0, stock_code: '', stock_name: '', title: '', content: '', tags: '' })
+const noteBusy = ref(false)
+const noteMessage = ref('')
+
+const adminTab = ref<'overview' | 'profiles' | 'transfers' | 'notifications' | 'versions' | 'feedback'>('overview')
+const adminOverview = ref<Record<string, number>>({})
+const adminProfiles = ref<AdminProfile[]>([])
+const adminTransfers = ref<TransferRow[]>([])
+const adminNotifications = ref<NotificationRow[]>([])
+const adminVersions = ref<AppVersionRow[]>([])
+const adminFeedback = ref<FeedbackRow[]>([])
+const adminMessage = ref('')
+const noticeForm = reactive({ uid: '0', type: 'system', title: '', content: '', link: '' })
+
+const isAdmin = computed(() => user.value?.role === 'admin' || user.value?.role === 'super_admin')
+const visibleNav = computed(() => nav.filter((item) => item.id !== 'admin' || isAdmin.value))
+const sections = computed(() => {
+  const map = new Map<string, typeof nav>()
+  for (const item of visibleNav.value) {
+    const list = map.get(item.section) || []
+    list.push(item)
+    map.set(item.section, list)
+  }
+  return [...map.entries()]
+})
+
+const netChart = computed(() =>
+  netSeries.value.map((row) => ({ label: row.value_date.slice(5), value: Number(row.net_value) })),
+)
+
+const latestAsset = computed(() => overview.value?.latest_asset || null)
+
+function today() {
+  return new Date().toISOString().slice(0, 10)
+}
+
+function monthsAgo(months: number) {
+  const date = new Date()
+  date.setMonth(date.getMonth() - months)
+  return date.toISOString().slice(0, 10)
+}
+
+function money(value: number | null | undefined) {
+  if (value === null || value === undefined) return '—'
+  return Number(value).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+}
+
+function signedMoney(value: number | null | undefined) {
+  if (value === null || value === undefined) return '—'
+  const number = Number(value)
+  return `${number >= 0 ? '+' : ''}${money(number)}`
+}
+
+function signedPercent(value: number | null | undefined) {
+  if (value === null || value === undefined) return '—'
+  const number = Number(value)
+  return `${number >= 0 ? '+' : ''}${number.toFixed(2)}%`
+}
+
+function tone(value: number | null | undefined) {
+  if (value === null || value === undefined || Number(value) === 0) return ''
+  return Number(value) > 0 ? 'up' : 'down'
+}
+
+function dateText(value: string | null | undefined) {
+  if (!value) return '—'
+  return value.slice(0, 10)
+}
+
+function dateTime(value: string | null | undefined) {
+  if (!value) return '—'
+  return value.replace('T', ' ').slice(0, 16)
+}
+
+function bytes(value: number | null | undefined) {
+  const size = Number(value || 0)
+  if (size < 1024) return `${size} B`
+  if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`
+  return `${(size / 1024 / 1024).toFixed(1)} MB`
+}
+
+function messageOf(err: unknown) {
+  return err instanceof ApiError ? err.message : err instanceof Error ? err.message : '请求失败'
+}
+
+async function loadMe() {
+  if (!token.value) {
+    booting.value = false
+    return
+  }
   try {
-    const [health, site] = await Promise.all([fetchHealth(), fetchSiteConfig()])
-    latency.value = Math.round(performance.now() - started)
-    checkedAt.value = new Date().toLocaleTimeString()
-    if (health.data?.status === 'ok') {
-      state.value = 'online'
-      config.value = site.data
-    } else {
-      state.value = 'offline'
-      error.value = '健康检查返回异常'
-    }
-  } catch (e) {
-    state.value = 'offline'
-    latency.value = null
-    checkedAt.value = new Date().toLocaleTimeString()
-    error.value = e instanceof Error ? e.message : '网络请求失败'
+    const result = await api.me()
+    user.value = result.user
+    profile.value = result.profile
+    await loadView(active.value)
+  } catch {
+    setToken('')
+    token.value = ''
+    user.value = null
+  } finally {
+    booting.value = false
   }
 }
 
-onMounted(checkApi)
+async function doLogin() {
+  if (loginBusy.value) return
+  loginError.value = ''
+  loginBusy.value = true
+  try {
+    const result = await api.login(loginForm.account.trim(), loginForm.password)
+    setToken(result.token)
+    token.value = result.token
+    user.value = result.user
+    const me = await api.me()
+    profile.value = me.profile
+    booting.value = false
+    active.value = 'dashboard'
+    await loadView('dashboard')
+  } catch (err) {
+    loginError.value = messageOf(err)
+  } finally {
+    loginBusy.value = false
+  }
+}
+
+function logout() {
+  setToken('')
+  token.value = ''
+  user.value = null
+  profile.value = null
+  overview.value = null
+}
+
+async function loadView(id: ViewId) {
+  if (!user.value) return
+  loading.value = true
+  error.value = ''
+  try {
+    if (id === 'dashboard') {
+      const [info, series] = await Promise.all([api.overview(), api.netValues(monthsAgo(6), today())])
+      overview.value = info
+      netSeries.value = series
+    } else if (id === 'assets') {
+      assets.value = await api.dailyAssets(dateFrom.value, dateTo.value)
+    } else if (id === 'net') {
+      netValues.value = await api.netValues(dateFrom.value, dateTo.value)
+    } else if (id === 'stocks') {
+      const [market, mine, indexRows] = await Promise.all([api.stocks(), api.myStocks(), api.indices()])
+      stocks.value = market
+      myStocks.value = mine
+      indices.value = indexRows
+    } else if (id === 'transfers') {
+      const page = await api.transfers()
+      transfers.value = page.list
+      transferTotal.value = page.total
+    } else if (id === 'products') {
+      products.value = await api.products()
+    } else if (id === 'notifications') {
+      const page = await api.notifications()
+      notifications.value = page.list
+      notificationUnread.value = page.unread
+    } else if (id === 'notes') {
+      notes.value = await api.notes()
+    } else if (id === 'admin') {
+      await loadAdmin()
+    }
+  } catch (err) {
+    error.value = messageOf(err)
+  } finally {
+    loading.value = false
+  }
+}
+
+async function selectView(id: ViewId) {
+  active.value = id
+  sidebarOpen.value = false
+  transferMessage.value = ''
+  noteMessage.value = ''
+  await loadView(id)
+}
+
+async function reloadDates() {
+  await loadView(active.value)
+}
+
+async function submitTransfer() {
+  transferForm.to_uid = transferForm.to_uid.trim()
+  transferForm.amount = transferForm.amount.trim()
+  transferForm.password = transferForm.password.trim()
+  if (!transferForm.to_uid || !transferForm.amount || !transferForm.password) {
+    transferMessage.value = '请填写对方 UID、金额和交易密码'
+    return
+  }
+  transferBusy.value = true
+  transferMessage.value = ''
+  try {
+    await api.createTransfer({
+      to_uid: Number(transferForm.to_uid),
+      amount: Number(transferForm.amount),
+      password: transferForm.password,
+      notes: transferForm.notes,
+    })
+    transferMessage.value = '转让记录已创建，等待双方确认'
+    transferForm.amount = ''
+    transferForm.password = ''
+    transferForm.notes = ''
+    await loadView('transfers')
+  } catch (err) {
+    transferMessage.value = messageOf(err)
+  } finally {
+    transferBusy.value = false
+  }
+}
+
+async function confirmTransfer(row: TransferRow) {
+  try {
+    await api.confirmTransfer(row.id)
+    await loadView('transfers')
+  } catch (err) {
+    transferMessage.value = messageOf(err)
+  }
+}
+
+async function markRead(row: NotificationRow) {
+  if (row.is_read) return
+  try {
+    await api.readNotification(row.id)
+    row.is_read = 1
+    notificationUnread.value = Math.max(0, notificationUnread.value - 1)
+  } catch {
+    // keep state
+  }
+}
+
+function editNote(row?: NoteRow) {
+  if (!row) {
+    Object.assign(noteForm, { id: 0, stock_code: '', stock_name: '', title: '', content: '', tags: '' })
+    return
+  }
+  Object.assign(noteForm, {
+    id: row.id,
+    stock_code: row.stock_code,
+    stock_name: row.stock_name,
+    title: row.title,
+    content: row.content,
+    tags: row.tags,
+  })
+}
+
+async function saveNote() {
+  if (!noteForm.title.trim()) {
+    noteMessage.value = '请填写标题'
+    return
+  }
+  noteBusy.value = true
+  noteMessage.value = ''
+  try {
+    if (noteForm.id) {
+      await api.updateNote(noteForm.id, { ...noteForm })
+      noteMessage.value = '笔记已更新'
+    } else {
+      await api.createNote({ ...noteForm })
+      noteMessage.value = '笔记已保存'
+    }
+    editNote()
+    await loadView('notes')
+  } catch (err) {
+    noteMessage.value = messageOf(err)
+  } finally {
+    noteBusy.value = false
+  }
+}
+
+async function removeNote(row: NoteRow) {
+  if (!window.confirm(`删除笔记「${row.title}」？`)) return
+  try {
+    await api.deleteNote(row.id)
+    await loadView('notes')
+  } catch (err) {
+    noteMessage.value = messageOf(err)
+  }
+}
+
+async function loadAdmin() {
+  adminMessage.value = ''
+  if (adminTab.value === 'overview') adminOverview.value = await api.adminOverview()
+  if (adminTab.value === 'profiles') adminProfiles.value = (await api.adminProfiles()).list
+  if (adminTab.value === 'transfers') adminTransfers.value = (await api.adminTransfers()).list
+  if (adminTab.value === 'notifications') adminNotifications.value = (await api.adminNotifications()).list
+  if (adminTab.value === 'versions') adminVersions.value = await api.adminAppVersions()
+  if (adminTab.value === 'feedback') adminFeedback.value = (await api.adminFeedback()).list
+}
+
+async function switchAdmin(tab: typeof adminTab.value) {
+  adminTab.value = tab
+  try {
+    await loadAdmin()
+  } catch (err) {
+    adminMessage.value = messageOf(err)
+  }
+}
+
+async function adminConfirm(row: TransferRow) {
+  try {
+    await api.adminConfirmTransfer(row.id)
+    await loadAdmin()
+    adminMessage.value = '已确认'
+  } catch (err) {
+    adminMessage.value = messageOf(err)
+  }
+}
+
+async function sendNotice() {
+  if (!noticeForm.title.trim()) {
+    adminMessage.value = '请填写通知标题'
+    return
+  }
+  try {
+    await api.adminCreateNotification({
+      uid: Number(noticeForm.uid || 0),
+      type: noticeForm.type,
+      title: noticeForm.title,
+      content: noticeForm.content,
+      link: noticeForm.link,
+    })
+    noticeForm.title = ''
+    noticeForm.content = ''
+    noticeForm.link = ''
+    await loadAdmin()
+    adminMessage.value = '通知已发送'
+  } catch (err) {
+    adminMessage.value = messageOf(err)
+  }
+}
+
+onMounted(loadMe)
 </script>
 
 <template>
-  <div class="page">
-    <header class="topbar">
-      <a class="brand" href="/" aria-label="888.zmvip.cn 首页">
-        <span class="brand-mark">888</span>
-        <span class="brand-text">
-          <strong>zmvip</strong>
-          <small>next generation</small>
-        </span>
-      </a>
-      <nav class="nav">
-        <a href="#stack">技术底座</a>
-        <a href="#architecture">架构</a>
-        <a href="#migration">迁移</a>
-      </nav>
-      <div :class="statusClass">
-        <span class="dot"></span>
-        {{ statusText }}
+  <div v-if="booting" class="boot">
+    <div class="boot-mark">888</div>
+    <p>正在连接 MM 账号服务…</p>
+  </div>
+
+  <div v-else-if="!user" class="login-page">
+    <div class="login-visual">
+      <span class="login-tag">888.ZMVIP.CN</span>
+      <h1>资产、净值与交易记录，<br /><span>一处统一管理。</span></h1>
+      <p>新站沿用 MM 账号体系，登录后自动读取你的会员档案与 888 业务数据。无需重复注册，也不在会上站内保存密码。</p>
+      <div class="login-facts">
+        <div><strong>MM 账号</strong><span>统一登录</span></div>
+        <div><strong>独立业务库</strong><span>PostgreSQL</span></div>
+        <div><strong>旧站数据</strong><span>已迁移</span></div>
       </div>
-    </header>
+    </div>
+    <form class="login-card" @submit.prevent="doLogin">
+      <h2>登录 888</h2>
+      <p class="muted">使用 MM 用户名或 UID 登录</p>
+      <label>
+        <span>账号</span>
+        <input v-model="loginForm.account" autocomplete="username" placeholder="用户名或 UID" />
+      </label>
+      <label>
+        <span>密码</span>
+        <input v-model="loginForm.password" type="password" autocomplete="current-password" placeholder="MM 登录密码" />
+      </label>
+      <p v-if="loginError" class="form-error">{{ loginError }}</p>
+      <button class="button primary block" type="submit" :disabled="loginBusy">
+        {{ loginBusy ? '登录中…' : '登录' }}
+      </button>
+      <p class="login-foot">账号由 MM 统一创建与管理，888 不提供独立注册。</p>
+    </form>
+  </div>
 
-    <main>
-      <section class="hero">
-        <div class="hero-copy">
-          <p class="eyebrow">888.ZMVIP.CN / NEW PROJECT</p>
-          <h1>一次重写，<br /><span>三端同源。</span></h1>
-          <p class="lede">
-            为原网站 <strong>888.zmvip.cn</strong> 迁移准备的新一代项目底座。
-            Web 使用 Vue 3 + Go，客户端使用 ArkUI-X + ArkTS，
-            云端 PostgreSQL，手机端 DuckDB。
-          </p>
-          <div class="actions">
-            <a class="button button--primary" href="#stack">查看技术底座</a>
-            <button class="button button--ghost" type="button" @click="checkApi">
-              重新检测 API
-            </button>
-          </div>
-          <p class="note">
-            当前为独立新项目，旧站仍在线；切换将单独走备份、验收与回滚流程。
-          </p>
+  <div v-else class="app-shell">
+    <aside class="sidebar" :class="{ open: sidebarOpen }">
+      <div class="brand">
+        <span class="brand-mark">888</span>
+        <span><strong>zmvip</strong><small>investment ledger</small></span>
+      </div>
+      <nav>
+        <div v-for="[section, items] in sections" :key="section" class="nav-section">
+          <p>{{ section }}</p>
+          <button
+            v-for="item in items"
+            :key="item.id"
+            class="nav-link"
+            :class="{ active: active === item.id }"
+            type="button"
+            @click="selectView(item.id)"
+          >
+            <span class="nav-dot"></span>{{ item.label }}
+          </button>
         </div>
-
-        <aside class="console" aria-label="运行状态">
-          <div class="console-head">
-            <span>service status</span>
-            <span class="console-time">{{ checkedAt || '--:--:--' }}</span>
-          </div>
-          <div class="console-row">
-            <span>API</span>
-            <strong>{{ statusText }}</strong>
-          </div>
-          <div class="console-row">
-            <span>延迟</span>
-            <strong>{{ latency === null ? '—' : `${latency} ms` }}</strong>
-          </div>
-          <div class="console-row">
-            <span>版本</span>
-            <strong>{{ config?.version || '0.1.0' }}</strong>
-          </div>
-          <div class="console-row">
-            <span>云端库</span>
-            <strong>PostgreSQL</strong>
-          </div>
-          <div class="console-row">
-            <span>端侧库</span>
-            <strong>DuckDB</strong>
-          </div>
-          <div class="console-bar">
-            <span :style="{ width: state === 'online' ? '100%' : state === 'checking' ? '55%' : '18%' }"></span>
-          </div>
-          <p v-if="error" class="console-error">{{ error }}</p>
-        </aside>
-      </section>
-
-      <section id="stack" class="section">
-        <div class="section-head">
-          <p class="eyebrow">TECH STACK</p>
-          <h2>五个部分，一套交付</h2>
+      </nav>
+      <div class="sidebar-foot">
+        <div class="user-chip">
+          <span class="avatar">{{ (user.nickname || user.username).slice(0, 1).toUpperCase() }}</span>
+          <span><strong>{{ user.nickname || user.username }}</strong><small>UID {{ user.uid }}</small></span>
         </div>
-        <div class="stack-grid">
-          <article v-for="item in stack" :key="item.index" class="card">
-            <span class="card-index">{{ item.index }}</span>
-            <h3>{{ item.name }}</h3>
-            <p class="card-tech">{{ item.tech }}</p>
-            <p class="card-desc">{{ item.desc }}</p>
-            <div class="tags">
-              <span v-for="tag in item.tags" :key="tag">{{ tag }}</span>
-            </div>
+        <button class="text-button" type="button" @click="logout">退出登录</button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <button class="menu-button" type="button" @click="sidebarOpen = !sidebarOpen">菜单</button>
+        <div>
+          <p class="eyebrow">{{ nav.find((item) => item.id === active)?.section }}</p>
+          <h1>{{ nav.find((item) => item.id === active)?.label }}</h1>
+        </div>
+        <div class="topbar-actions">
+          <span class="pill">{{ user.user_group === 'formal' ? '正式会员' : user.user_group === 'early' ? '早鸟会员' : '测试会员' }}</span>
+          <button class="button ghost" type="button" @click="reloadDates">刷新</button>
+        </div>
+      </header>
+
+      <p v-if="error" class="alert">{{ error }}</p>
+      <div v-if="loading" class="loading">加载中…</div>
+
+      <section v-if="active === 'dashboard'" class="view">
+        <div class="stat-grid">
+          <article class="stat-card accent">
+            <span>总资产</span>
+            <strong>¥{{ money(latestAsset?.total_asset) }}</strong>
+            <small>{{ latestAsset ? dateText(latestAsset.asset_date) : '暂无资产记录' }}</small>
+          </article>
+          <article class="stat-card">
+            <span>今日盈亏</span>
+            <strong :class="tone(latestAsset?.daily_profit)">{{ signedMoney(latestAsset?.daily_profit) }}</strong>
+            <small :class="tone(latestAsset?.daily_rate)">{{ signedPercent(latestAsset?.daily_rate) }}</small>
+          </article>
+          <article class="stat-card">
+            <span>本周盈亏</span>
+            <strong :class="tone(latestAsset?.weekly_profit)">{{ signedMoney(latestAsset?.weekly_profit) }}</strong>
+            <small>最近一次记录</small>
+          </article>
+          <article class="stat-card">
+            <span>本月盈亏</span>
+            <strong :class="tone(latestAsset?.monthly_profit)">{{ signedMoney(latestAsset?.monthly_profit) }}</strong>
+            <small>最近一次记录</small>
           </article>
         </div>
+
+        <div class="panel chart-panel">
+          <div class="panel-head">
+            <div><p class="eyebrow">NET VALUE</p><h2>净值走势</h2></div>
+            <span class="muted">近 6 个月</span>
+          </div>
+          <LineChart :points="netChart" :height="280" />
+        </div>
+
+        <div class="two-col">
+          <div class="panel">
+            <div class="panel-head"><div><p class="eyebrow">MARKET</p><h2>指数行情</h2></div></div>
+            <div v-if="overview?.indices" class="indices">
+              <div><span>上证指数</span><strong>{{ money(overview.indices.shanghai_index) }}</strong><small :class="tone(overview.indices.shanghai_change)">{{ signedPercent(overview.indices.shanghai_change) }}</small></div>
+              <div><span>深证成指</span><strong>{{ money(overview.indices.shenzhen_index) }}</strong><small :class="tone(overview.indices.shenzhen_change)">{{ signedPercent(overview.indices.shenzhen_change) }}</small></div>
+              <div><span>创业板指</span><strong>{{ money(overview.indices.chinext_index) }}</strong><small :class="tone(overview.indices.chinext_change)">{{ signedPercent(overview.indices.chinext_change) }}</small></div>
+            </div>
+            <p v-else class="empty">暂无指数数据</p>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><div><p class="eyebrow">NOTICES</p><h2>最新通知</h2></div><span class="pill">{{ overview?.unread || 0 }} 未读</span></div>
+            <div v-if="overview?.notifications?.length" class="notice-list">
+              <button v-for="item in overview.notifications" :key="item.id" type="button" class="notice" @click="selectView('notifications')">
+                <strong>{{ item.title }}</strong>
+                <span>{{ item.content }}</span>
+                <small>{{ dateTime(item.created_at) }}</small>
+              </button>
+            </div>
+            <p v-else class="empty">暂无通知</p>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><div><p class="eyebrow">HOLDINGS</p><h2>我的持仓</h2></div><button class="button ghost" type="button" @click="selectView('stocks')">查看全部</button></div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>股票</th><th>持仓</th><th>成本</th><th>现价</th><th>涨跌幅</th></tr></thead>
+              <tbody>
+                <tr v-for="row in overview?.my_stocks || []" :key="row.stock_code">
+                  <td><strong>{{ row.stock_name || row.stock_code }}</strong><small>{{ row.stock_code }}</small></td>
+                  <td>{{ money(row.total_shares) }}</td>
+                  <td>{{ money(row.avg_cost) }}</td>
+                  <td>{{ money(row.current_price) }}</td>
+                  <td :class="tone(row.change_percent)">{{ signedPercent(row.change_percent) }}</td>
+                </tr>
+                <tr v-if="!overview?.my_stocks?.length"><td colspan="5" class="empty">暂无持仓</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
       </section>
 
-      <section id="architecture" class="section section--split">
-        <div>
-          <p class="eyebrow">ARCHITECTURE</p>
-          <h2>云端主库，端侧缓存</h2>
-          <p class="section-copy">
-            Web 与 APP 通过 HTTPS 访问 Go API；Go 只监听 <code>127.0.0.1</code>，
-            由 Nginx 统一处理证书、静态资源与反向代理。
-          </p>
-          <p class="section-copy">
-            手机端使用 DuckDB 保存本地会话、消息与同步游标，离线可读；
-            恢复网络后按版本号与云端 PostgreSQL 增量同步。
-          </p>
-        </div>
-        <div class="flow" aria-label="数据流">
-          <div class="flow-node">
-            <span>Web / APP</span>
-            <small>Vue 3 · ArkUI-X</small>
+      <section v-else-if="active === 'assets'" class="view">
+        <div class="panel">
+          <div class="panel-head">
+            <div><p class="eyebrow">ASSETS</p><h2>每日资产</h2></div>
+            <div class="date-range"><input v-model="dateFrom" type="date" /><span>至</span><input v-model="dateTo" type="date" /><button class="button" type="button" @click="loadView('assets')">查询</button></div>
           </div>
-          <div class="flow-arrow">HTTPS</div>
-          <div class="flow-node flow-node--accent">
-            <span>Nginx</span>
-            <small>443 · 静态 · 反代</small>
-          </div>
-          <div class="flow-arrow">127.0.0.1:18081</div>
-          <div class="flow-node">
-            <span>Go API</span>
-            <small>REST · 迁移 · 鉴权</small>
-          </div>
-          <div class="flow-arrow">SQL</div>
-          <div class="flow-node flow-node--db">
-            <span>PostgreSQL</span>
-            <small>云端主库</small>
-          </div>
-          <div class="flow-side">
-            <span>APP 本地</span>
-            <small>DuckDB · 离线缓存</small>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>日期</th><th>总资产</th><th>现金</th><th>股票市值</th><th>日盈亏</th><th>日收益率</th><th>周盈亏</th><th>月盈亏</th><th>净值</th></tr></thead>
+              <tbody>
+                <tr v-for="row in assets" :key="row.id">
+                  <td>{{ row.asset_date }}</td><td>¥{{ money(row.total_asset) }}</td><td>¥{{ money(row.cash) }}</td><td>¥{{ money(row.stock_value) }}</td>
+                  <td :class="tone(row.daily_profit)">{{ signedMoney(row.daily_profit) }}</td><td :class="tone(row.daily_rate)">{{ signedPercent(row.daily_rate) }}</td>
+                  <td :class="tone(row.weekly_profit)">{{ signedMoney(row.weekly_profit) }}</td><td :class="tone(row.monthly_profit)">{{ signedMoney(row.monthly_profit) }}</td>
+                  <td>{{ Number(row.net_value).toFixed(6) }}</td>
+                </tr>
+                <tr v-if="!assets.length"><td colspan="9" class="empty">暂无资产记录</td></tr>
+              </tbody>
+            </table>
           </div>
         </div>
       </section>
 
-      <section id="migration" class="section section--banner">
-        <div>
-          <p class="eyebrow">MIGRATION READY</p>
-          <h2>旧站迁移，不急于切换</h2>
-          <p class="section-copy">
-            新项目部署在独立目录与独立后端端口，复用现有通配符证书。
-            上线前完成旧站备份、数据映射、双端验收与 DNS 回滚预案。
-          </p>
+      <section v-else-if="active === 'net'" class="view">
+        <div class="panel">
+          <div class="panel-head"><div><p class="eyebrow">NET VALUE</p><h2>净值曲线</h2></div>
+            <div class="date-range"><input v-model="dateFrom" type="date" /><span>至</span><input v-model="dateTo" type="date" /><button class="button" type="button" @click="loadView('net')">查询</button></div>
+          </div>
+          <LineChart :points="netValues.map((row) => ({ label: row.value_date.slice(5), value: Number(row.net_value) }))" :height="300" />
         </div>
-        <div class="banner-stats">
-          <div><strong>Vue 3</strong><span>Web</span></div>
-          <div><strong>Go</strong><span>API</span></div>
-          <div><strong>ArkUI-X</strong><span>Android / HarmonyOS / iOS</span></div>
-          <div><strong>PostgreSQL</strong><span>Cloud</span></div>
-          <div><strong>DuckDB</strong><span>Mobile</span></div>
+        <div class="panel">
+          <div class="panel-head"><div><p class="eyebrow">DETAIL</p><h2>净值明细</h2></div></div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>日期</th><th>净值</th><th>总资产</th><th>总份额</th><th>转入</th><th>转出</th><th>日变化</th></tr></thead>
+              <tbody>
+                <tr v-for="row in netValues.slice().reverse()" :key="row.id">
+                  <td>{{ row.value_date }}</td><td>{{ Number(row.net_value).toFixed(6) }}</td><td>¥{{ money(row.total_asset) }}</td>
+                  <td>{{ money(row.total_shares) }}</td><td>¥{{ money(row.transfer_in) }}</td><td>¥{{ money(row.transfer_out) }}</td>
+                  <td :class="tone(row.daily_change)">{{ signedPercent(row.daily_change) }}</td>
+                </tr>
+                <tr v-if="!netValues.length"><td colspan="7" class="empty">暂无净值记录</td></tr>
+              </tbody>
+            </table>
+          </div>
         </div>
+      </section>
+
+      <section v-else-if="active === 'stocks'" class="view">
+        <div class="index-grid">
+          <article v-for="row in indices.slice(0, 1)" :key="row.id" class="stat-card"><span>上证指数</span><strong>{{ money(row.shanghai_index) }}</strong><small :class="tone(row.shanghai_change)">{{ signedPercent(row.shanghai_change) }}</small></article>
+          <article v-for="row in indices.slice(0, 1)" :key="`s-${row.id}`" class="stat-card"><span>深证成指</span><strong>{{ money(row.shenzhen_index) }}</strong><small :class="tone(row.shenzhen_change)">{{ signedPercent(row.shenzhen_change) }}</small></article>
+          <article v-for="row in indices.slice(0, 1)" :key="`c-${row.id}`" class="stat-card"><span>创业板指</span><strong>{{ money(row.chinext_index) }}</strong><small :class="tone(row.chinext_change)">{{ signedPercent(row.chinext_change) }}</small></article>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><div><p class="eyebrow">MY POSITIONS</p><h2>我的持仓</h2></div></div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>股票</th><th>持仓</th><th>成本</th><th>成本金额</th><th>现价</th><th>涨跌幅</th></tr></thead>
+              <tbody>
+                <tr v-for="row in myStocks" :key="row.id"><td><strong>{{ row.stock_name || row.stock_code }}</strong><small>{{ row.stock_code }}</small></td><td>{{ money(row.total_shares) }}</td><td>{{ money(row.avg_cost) }}</td><td>¥{{ money(row.total_cost) }}</td><td>{{ money(row.current_price) }}</td><td :class="tone(row.change_percent)">{{ signedPercent(row.change_percent) }}</td></tr>
+                <tr v-if="!myStocks.length"><td colspan="6" class="empty">暂无持仓</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><div><p class="eyebrow">MARKET</p><h2>行情列表</h2></div></div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>代码</th><th>名称</th><th>现价</th><th>昨收</th><th>涨跌幅</th><th>成交额</th><th>更新时间</th></tr></thead>
+              <tbody>
+                <tr v-for="row in stocks" :key="row.id"><td>{{ row.stock_code }}</td><td>{{ row.stock_name }}</td><td>{{ money(row.current_price) }}</td><td>{{ money(row.prev_close) }}</td><td :class="tone(row.change_percent)">{{ signedPercent(row.change_percent) }}</td><td>¥{{ money(row.amount) }}</td><td>{{ dateTime(row.last_update) }}</td></tr>
+                <tr v-if="!stocks.length"><td colspan="7" class="empty">暂无行情</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section v-else-if="active === 'transfers'" class="view">
+        <div class="two-col">
+          <div class="panel">
+            <div class="panel-head"><div><p class="eyebrow">NEW TRANSFER</p><h2>发起转让</h2></div></div>
+            <div class="form-grid">
+              <label><span>对方 UID</span><input v-model="transferForm.to_uid" inputmode="numeric" placeholder="例如 1001" /></label>
+              <label><span>金额</span><input v-model="transferForm.amount" inputmode="decimal" placeholder="0.00" /></label>
+              <label><span>交易密码</span><input v-model="transferForm.password" type="password" inputmode="numeric" placeholder="6 位数字" /></label>
+              <label class="full"><span>备注</span><input v-model="transferForm.notes" placeholder="可选" /></label>
+              <button class="button primary" type="button" :disabled="transferBusy" @click="submitTransfer">{{ transferBusy ? '提交中…' : '提交转让' }}</button>
+            </div>
+            <p v-if="transferMessage" class="form-message">{{ transferMessage }}</p>
+          </div>
+          <div class="panel soft">
+            <p class="eyebrow">RULE</p>
+            <h2>确认规则</h2>
+            <p class="muted">发起方提交后默认确认；对方在列表中确认后，该笔转让完成。管理员可在后台统一确认。</p>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><div><p class="eyebrow">RECORDS</p><h2>转让记录</h2></div><span class="muted">共 {{ transferTotal }} 条</span></div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>时间</th><th>方向</th><th>对方</th><th>金额</th><th>产品</th><th>备注</th><th>状态</th><th></th></tr></thead>
+              <tbody>
+                <tr v-for="row in transfers" :key="row.id">
+                  <td>{{ dateTime(row.created_at) }}</td>
+                  <td>{{ row.from_uid === user.uid ? '转出' : '转入' }}</td>
+                  <td>{{ row.from_uid === user.uid ? row.to_uid : row.from_uid }}</td>
+                  <td>¥{{ money(row.amount) }}</td>
+                  <td>{{ row.product_name || '—' }}</td>
+                  <td>{{ row.notes || '—' }}</td>
+                  <td><span class="tag" :class="{ ok: row.confirmed }">{{ row.confirmed ? '已确认' : '待确认' }}</span></td>
+                  <td><button v-if="!row.confirmed && ((row.from_uid === user.uid && !row.confirmed_by_from) || (row.to_uid === user.uid && !row.confirmed_by_to))" class="button tiny" type="button" @click="confirmTransfer(row)">确认</button></td>
+                </tr>
+                <tr v-if="!transfers.length"><td colspan="8" class="empty">暂无转让记录</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section v-else-if="active === 'products'" class="view">
+        <div class="product-grid">
+          <article v-for="row in products" :key="row.id" class="product-card">
+            <div class="product-head"><span class="tag">{{ row.product_type || '产品' }}</span><span class="tag" :class="{ ok: row.owned }">{{ row.owned ? '已持有' : '未持有' }}</span></div>
+            <h2>{{ row.name }}</h2>
+            <p class="muted">{{ row.remark || '暂无说明' }}</p>
+            <dl><div><dt>分红方式</dt><dd>{{ row.dividend_method || '—' }}</dd></div><div><dt>分红比例</dt><dd>{{ Number(row.dividend_ratio).toFixed(2) }}%</dd></div><div><dt>状态</dt><dd>{{ row.status ? '启用' : '停用' }}</dd></div></dl>
+          </article>
+          <p v-if="!products.length" class="empty">暂无产品</p>
+        </div>
+      </section>
+
+      <section v-else-if="active === 'notifications'" class="view">
+        <div class="panel">
+          <div class="panel-head"><div><p class="eyebrow">NOTIFICATIONS</p><h2>通知中心</h2></div><span class="pill">{{ notificationUnread }} 未读</span></div>
+          <div class="notice-list large">
+            <button v-for="row in notifications" :key="row.id" type="button" class="notice" :class="{ unread: !row.is_read }" @click="markRead(row)">
+              <strong>{{ row.title }}</strong><span>{{ row.content }}</span><small>{{ dateTime(row.created_at) }}<em v-if="row.product_name"> · {{ row.product_name }}</em></small>
+            </button>
+            <p v-if="!notifications.length" class="empty">暂无通知</p>
+          </div>
+        </div>
+      </section>
+
+      <section v-else-if="active === 'notes'" class="view">
+        <div class="two-col notes-layout">
+          <div class="panel">
+            <div class="panel-head"><div><p class="eyebrow">NEW NOTE</p><h2>{{ noteForm.id ? '编辑笔记' : '写笔记' }}</h2></div><button v-if="noteForm.id" class="text-button" type="button" @click="editNote()">取消编辑</button></div>
+            <div class="form-grid">
+              <label><span>股票代码</span><input v-model="noteForm.stock_code" placeholder="可选" /></label>
+              <label><span>股票名称</span><input v-model="noteForm.stock_name" placeholder="可选" /></label>
+              <label class="full"><span>标题</span><input v-model="noteForm.title" placeholder="本次交易/复盘主题" /></label>
+              <label class="full"><span>内容</span><textarea v-model="noteForm.content" rows="7" placeholder="记录你的判断与复盘"></textarea></label>
+              <label class="full"><span>标签</span><input v-model="noteForm.tags" placeholder="用逗号分隔" /></label>
+              <button class="button primary" type="button" :disabled="noteBusy" @click="saveNote">{{ noteBusy ? '保存中…' : '保存笔记' }}</button>
+            </div>
+            <p v-if="noteMessage" class="form-message">{{ noteMessage }}</p>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><div><p class="eyebrow">HISTORY</p><h2>历史笔记</h2></div></div>
+            <div class="note-list">
+              <article v-for="row in notes" :key="row.id" class="note-card">
+                <div class="note-head"><div><strong>{{ row.title }}</strong><small>{{ row.stock_name || row.stock_code || '未关联股票' }} · {{ dateText(row.created_at) }}</small></div><div class="note-actions"><button class="text-button" type="button" @click="editNote(row)">编辑</button><button class="text-button danger" type="button" @click="removeNote(row)">删除</button></div></div>
+                <p>{{ row.content }}</p>
+                <div v-if="row.tags" class="tags"><span v-for="tag in row.tags.split(',')" :key="tag">{{ tag }}</span></div>
+              </article>
+              <p v-if="!notes.length" class="empty">暂无笔记</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section v-else-if="active === 'settings'" class="view">
+        <div class="two-col">
+          <div class="panel">
+            <div class="panel-head"><div><p class="eyebrow">MM ACCOUNT</p><h2>账号信息</h2></div><span class="pill">MM 统一账号</span></div>
+            <dl class="profile-list">
+              <div><dt>UID</dt><dd>{{ user.uid }}</dd></div>
+              <div><dt>用户名</dt><dd>{{ user.username }}</dd></div>
+              <div><dt>昵称</dt><dd>{{ user.nickname || '—' }}</dd></div>
+              <div><dt>真实姓名</dt><dd>{{ profile?.real_name || user.real_name || '—' }}</dd></div>
+              <div><dt>会员分组</dt><dd>{{ user.user_group }}</dd></div>
+              <div><dt>角色</dt><dd>{{ user.role }}</dd></div>
+              <div><dt>注册时间</dt><dd>{{ dateTime(user.created_at) }}</dd></div>
+            </dl>
+          </div>
+          <div class="panel soft">
+            <p class="eyebrow">ACCOUNT RULES</p>
+            <h2>账号由 MM 管理</h2>
+            <p class="muted">888 新站不提供独立注册、手机号或邮箱修改。昵称、头像、密码与好友关系请在 MM 客户端维护，888 登录时实时读取。</p>
+            <button class="button primary" type="button" @click="logout">退出当前账号</button>
+          </div>
+        </div>
+      </section>
+
+      <section v-else-if="active === 'admin'" class="view">
+        <div class="admin-tabs">
+          <button v-for="tab in ([['overview','总览'],['profiles','会员'],['transfers','转让'],['notifications','通知'],['versions','版本'],['feedback','反馈']] as const)" :key="tab[0]" class="button" :class="{ primary: adminTab === tab[0] }" type="button" @click="switchAdmin(tab[0])">{{ tab[1] }}</button>
+        </div>
+        <p v-if="adminMessage" class="form-message">{{ adminMessage }}</p>
+
+        <div v-if="adminTab === 'overview'" class="stat-grid">
+          <article v-for="(value, key) in adminOverview" :key="key" class="stat-card"><span>{{ key }}</span><strong>{{ value }}</strong></article>
+        </div>
+
+        <div v-else-if="adminTab === 'profiles'" class="panel"><div class="table-wrap"><table><thead><tr><th>UID</th><th>真实姓名</th><th>分组</th><th>状态</th><th>创建时间</th></tr></thead><tbody><tr v-for="row in adminProfiles" :key="row.uid"><td>{{ row.uid }}</td><td>{{ row.real_name || '—' }}</td><td>{{ row.push_group }}</td><td>{{ row.status ? '正常' : '停用' }}</td><td>{{ dateTime(row.created_at) }}</td></tr></tbody></table></div></div>
+
+        <div v-else-if="adminTab === 'transfers'" class="panel"><div class="table-wrap"><table><thead><tr><th>时间</th><th>转出</th><th>转入</th><th>金额</th><th>状态</th><th></th></tr></thead><tbody><tr v-for="row in adminTransfers" :key="row.id"><td>{{ dateTime(row.created_at) }}</td><td>{{ row.from_uid }}</td><td>{{ row.to_uid }}</td><td>¥{{ money(row.amount) }}</td><td>{{ row.confirmed ? '已确认' : '待确认' }}</td><td><button v-if="!row.confirmed" class="button tiny" type="button" @click="adminConfirm(row)">确认</button></td></tr></tbody></table></div></div>
+
+        <div v-else-if="adminTab === 'notifications'" class="two-col">
+          <div class="panel"><div class="panel-head"><div><p class="eyebrow">SEND</p><h2>发送通知</h2></div></div><div class="form-grid"><label><span>UID（0 为全体）</span><input v-model="noticeForm.uid" inputmode="numeric" /></label><label><span>类型</span><input v-model="noticeForm.type" /></label><label class="full"><span>标题</span><input v-model="noticeForm.title" /></label><label class="full"><span>内容</span><textarea v-model="noticeForm.content" rows="4"></textarea></label><label class="full"><span>链接</span><input v-model="noticeForm.link" placeholder="可选" /></label><button class="button primary" type="button" @click="sendNotice">发送</button></div></div>
+          <div class="panel"><div class="notice-list large"><div v-for="row in adminNotifications" :key="row.id" class="notice"><strong>{{ row.title }}</strong><span>{{ row.content }}</span><small>UID {{ row.uid }} · {{ dateTime(row.created_at) }}</small></div><p v-if="!adminNotifications.length" class="empty">暂无通知</p></div></div>
+        </div>
+
+        <div v-else-if="adminTab === 'versions'" class="panel"><div class="table-wrap"><table><thead><tr><th>版本</th><th>代码</th><th>平台</th><th>大小</th><th>状态</th><th>创建时间</th></tr></thead><tbody><tr v-for="row in adminVersions" :key="row.id"><td>{{ row.version }}</td><td>{{ row.version_code }}</td><td>{{ row.platform }}</td><td>{{ bytes(row.file_size) }}</td><td>{{ row.status ? '启用' : '停用' }}</td><td>{{ dateTime(row.created_at) }}</td></tr></tbody></table></div></div>
+
+        <div v-else class="panel"><div class="notice-list large"><div v-for="row in adminFeedback" :key="row.id" class="notice"><strong>{{ row.title }}</strong><span>{{ row.content }}</span><small>UID {{ row.uid }} · {{ row.type }} · {{ row.status }}</small></div><p v-if="!adminFeedback.length" class="empty">暂无反馈</p></div></div>
       </section>
     </main>
-
-    <footer class="footer">
-      <span>888.zmvip.cn · 新项目骨架 v0.1.0</span>
-      <span>旧站仍在线，迁移前不会覆盖生产数据</span>
-    </footer>
   </div>
 </template>
