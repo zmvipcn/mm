@@ -4,6 +4,12 @@
 > 日常部署与故障排查见 [DEPLOYMENT.md](DEPLOYMENT.md)。
 > 本文不包含真实密码、JWT 密钥、签名口令；所有 `<...>` 为占位符。
 
+
+> **2026-12-10 生产变更：MM 已切换为 PostgreSQL `mm_zmvip_cn`（`DB_DRIVER=postgres`），
+> MySQL 库保留为回滚备份，不再作为生产写入库。** 新环境请优先按下文 PostgreSQL 段落配置；
+> 手机端本地缓存使用 SQLite（Android `mm_cache.db`）。迁移/回滚细节见
+> [MIGRATION.md](MIGRATION.md) 的“PostgreSQL 切换”章节。
+
 ## 1. 迁移范围
 
 一次完整迁移必须覆盖以下内容，缺一不可：
@@ -541,3 +547,21 @@ mysqldump ... mm_zmvip_cn | gzip > /root/migrate/mm_db_new_before_rollback.sql.g
 - [ ] 数据库备份、证书续签、监控已配置。
 - [ ] 旧服务器保留，未销毁。
 - [ ] 文档中的 IP/路径/版本已更新。
+
+## PostgreSQL 切换（2026-12-10）
+
+生产已从 MySQL 切到本机 PostgreSQL 18.7，`server/.env` 关键配置：
+
+```bash
+DB_DRIVER=postgres
+DATABASE_URL=postgres://mm_zmvip_cn:<PASSWORD>@127.0.0.1:5432/mm_zmvip_cn?sslmode=disable
+```
+
+切换要点：
+
+1. PG 角色/库 `mm_zmvip_cn`，密码只写在服务器 `server/.env`（600），不入库。
+2. 后端启动时自动执行 `server/internal/db/migrations_pg/001_schema.sql`；数据由 `cmd/migrate-pg` 从 MySQL 一次性复制。
+3. `mm-server.service` 的 `After=` 已加入 `postgresql.service`。
+4. 切换前备份在 `/root/migrate-mm/`（MySQL dump、旧 `.env`、旧二进制）；旧 MySQL 库未删除，可回滚。
+5. 回滚：恢复备份 `.env`（`DB_DRIVER=mysql`）和旧二进制，重启 `mm-server`。
+6. 手机端本地缓存改为 SQLite：Android 使用 `mm_cache.db`（`cache_entries` 表），不再写 JSON 文件。

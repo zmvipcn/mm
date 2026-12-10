@@ -188,7 +188,7 @@ func (a *App) AdminCreateApp(c *gin.Context) {
 		return
 	}
 	url := "/downloads/apps/" + platform + "/" + name
-	res, err := a.DB.Exec(`INSERT INTO app_releases
+	id, err := a.DB.InsertReturningID(`INSERT INTO app_releases
 		(platform, version, build, file_name, file_url, file_size, changelog, force_update, target_group, target_site, status, created_by)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?)`,
 		platform, version, build, header.Filename, url, header.Size, changelog, force, target, targetSite, currentUID(c))
@@ -197,7 +197,6 @@ func (a *App) AdminCreateApp(c *gin.Context) {
 		util.ServerError(c, "保存客户端版本失败")
 		return
 	}
-	id, _ := res.LastInsertId()
 	row := a.DB.QueryRow(`SELECT id, platform, version, build, file_name, file_url, file_size, changelog,
 		force_update, target_group, target_site, status, downloads, created_by, created_at, updated_at, published_at
 		FROM app_releases WHERE id = ?`, id)

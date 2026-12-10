@@ -4,6 +4,12 @@
 > 迁移到新服务器请同时阅读 [MIGRATION.md](MIGRATION.md)。
 > 本文不包含任何真实密码、JWT 密钥或签名口令；所有 `<...>` 均为占位符。
 
+
+> **2026-12-10 生产变更：MM 已切换为 PostgreSQL `mm_zmvip_cn`（`DB_DRIVER=postgres`），
+> MySQL 库保留为回滚备份，不再作为生产写入库。** 新环境请优先按下文 PostgreSQL 段落配置；
+> 手机端本地缓存使用 SQLite（Android `mm_cache.db`）。迁移/回滚细节见
+> [MIGRATION.md](MIGRATION.md) 的“PostgreSQL 切换”章节。
+
 ## 1. 系统架构
 
 ```text
@@ -893,3 +899,11 @@ export JAVA_HOME=/opt/jdk17
 export ANDROID_SDK_ROOT=/opt/android-sdk
 cd /workspace/app/android && /opt/gradle-8.7/bin/gradle assembleRelease --no-daemon
 ```
+
+## PostgreSQL 生产配置（2026-12-10 起）
+
+- `DB_DRIVER=postgres`，`DATABASE_URL=postgres://mm_zmvip_cn:<PASSWORD>@127.0.0.1:5432/mm_zmvip_cn?sslmode=disable`。
+- PostgreSQL 18.7，客户端 `/www/server/pgsql/bin/psql`（默认不在 `PATH`）。
+- 建库示例：`CREATE ROLE mm_zmvip_cn LOGIN PASSWORD '<PASSWORD>'; CREATE DATABASE mm_zmvip_cn OWNER mm_zmvip_cn;`
+- 后端首次启动自动建表；systemd 需 `After=network-online.target postgresql.service redis.service`。
+- MySQL 仅保留为回滚备份，不再作为生产库；备份见 `/root/migrate-mm/`。

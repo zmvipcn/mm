@@ -255,13 +255,12 @@ func (a *App) AdminCreateAPIKey(c *gin.Context) {
 		return
 	}
 	key := newAPIKey()
-	res, err := a.DB.Exec(`INSERT INTO api_keys (name, key_prefix, key_hash, scopes, domains, status, remark, created_by)
+	id, err := a.DB.InsertReturningID(`INSERT INTO api_keys (name, key_prefix, key_hash, scopes, domains, status, remark, created_by)
 		VALUES (?, ?, ?, ?, ?, 1, ?, ?)`, req.Name, apiKeyPrefix(key), hashAPIKey(key), scopes, domains, req.Remark, currentUID(c))
 	if err != nil {
 		util.ServerError(c, "创建 API 密钥失败")
 		return
 	}
-	id, _ := res.LastInsertId()
 	row := a.DB.QueryRow(`SELECT id, name, key_prefix, scopes, domains, status, remark, last_used_at,
 		created_by, created_at, updated_at FROM api_keys WHERE id = ?`, id)
 	k, err := scanAPIKey(row)

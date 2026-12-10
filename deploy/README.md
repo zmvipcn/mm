@@ -2,6 +2,12 @@
 
 > 完整部署/运维手册见 [../DEPLOYMENT.md](../DEPLOYMENT.md)，迁移见 [../MIGRATION.md](../MIGRATION.md)。
 
+
+> **2026-12-10 生产变更：MM 已切换为 PostgreSQL `mm_zmvip_cn`（`DB_DRIVER=postgres`），
+> MySQL 库保留为回滚备份，不再作为生产写入库。** 新环境请优先按下文 PostgreSQL 段落配置；
+> 手机端本地缓存使用 SQLite（Android `mm_cache.db`）。迁移/回滚细节见
+> [MIGRATION.md](MIGRATION.md) 的“PostgreSQL 切换”章节。
+
 生产环境：AlmaLinux 9 + 宝塔面板（Nginx / MySQL / Redis），站点目录
 `/www/wwwroot/mm.zmvip.cn/`，域名 <https://mm.zmvip.cn>。
 

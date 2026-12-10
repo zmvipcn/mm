@@ -12,7 +12,9 @@ type Config struct {
 	AppEnv        string
 	Host          string
 	Port          string
+	DBDriver      string
 	MySQLDSN      string
+	PostgresURL   string
 	RedisAddr     string
 	RedisPassword string
 	RedisDB       int
@@ -34,7 +36,9 @@ func Load() *Config {
 		AppEnv:        env("APP_ENV", "development"),
 		Host:          env("APP_HOST", "127.0.0.1"),
 		Port:          env("APP_PORT", "18080"),
+		DBDriver:      env("DB_DRIVER", "mysql"),
 		MySQLDSN:      env("MYSQL_DSN", ""),
+		PostgresURL:   env("DATABASE_URL", ""),
 		RedisAddr:     env("REDIS_ADDR", "127.0.0.1:6379"),
 		RedisPassword: env("REDIS_PASSWORD", ""),
 		RedisDB:       envInt("REDIS_DB", 0),

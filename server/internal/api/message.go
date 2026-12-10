@@ -91,13 +91,12 @@ func (a *App) SendMessage(c *gin.Context) {
 		return
 	}
 
-	res, err := a.DB.Exec(`INSERT INTO messages (conversation_id, sender_uid, type, content, extra) VALUES (?, ?, ?, ?, ?)`,
+	msgID, err := a.DB.InsertReturningID(`INSERT INTO messages (conversation_id, sender_uid, type, content, extra) VALUES (?, ?, ?, ?, ?::jsonb)`,
 		convID, currentUID(c), req.Type, req.Content, nullableJSON(req.Extra))
 	if err != nil {
 		util.ServerError(c, "发送消息失败")
 		return
 	}
-	msgID, _ := res.LastInsertId()
 	_, _ = a.DB.Exec("UPDATE conversations SET updated_at = NOW() WHERE id = ?", convID)
 	_, _ = a.DB.Exec("UPDATE conversation_members SET last_read_message_id = ? WHERE conversation_id = ? AND user_uid = ?", msgID, convID, currentUID(c))
 

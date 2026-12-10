@@ -7,7 +7,12 @@ ENV_FILE="$ROOT/server/.env"
 mkdir -p "$ROOT/uploads" "$ROOT/downloads" "$ROOT/server/bin" "$ROOT/server/private" "$ROOT/logs"
 
 if [ ! -f "$ENV_FILE" ]; then
-  : "${DB_PASS:?请先设置 DB_PASS 环境变量（MySQL 密码）}"
+  DB_DRIVER="${DB_DRIVER:-postgres}"
+  if [ "$DB_DRIVER" = "postgres" ]; then
+    : "${DATABASE_URL:?请先设置 DATABASE_URL（PostgreSQL 连接串）或 DB_DRIVER=mysql + DB_PASS}"
+  else
+    : "${DB_PASS:?请先设置 DB_PASS 环境变量（MySQL 密码）}"
+  fi
   : "${ADMIN_PASSWORD:?请先设置 ADMIN_PASSWORD 环境变量（至少 8 位）}"
   if [ "${#ADMIN_PASSWORD}" -lt 8 ]; then
     echo "ADMIN_PASSWORD 至少 8 位" >&2
@@ -21,7 +26,9 @@ if [ ! -f "$ENV_FILE" ]; then
 APP_ENV=production
 APP_HOST=${APP_HOST}
 APP_PORT=${APP_PORT}
-MYSQL_DSN=mm_zmvip_cn:${DB_PASS}@tcp(127.0.0.1:3306)/mm_zmvip_cn?charset=utf8mb4&parseTime=true&loc=Local
+DB_DRIVER=${DB_DRIVER}
+DATABASE_URL=${DATABASE_URL:-}
+MYSQL_DSN=${MYSQL_DSN:-}
 REDIS_ADDR=127.0.0.1:6379
 REDIS_PASSWORD=${REDIS_PASSWORD}
 REDIS_DB=0

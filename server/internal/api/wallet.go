@@ -31,14 +31,22 @@ type walletInfo struct {
 	TradePasswordTime string `json:"trade_password_set_at,omitempty"`
 }
 
-func ensureWalletTx(tx *sql.Tx, uid int) error {
-	res, err := tx.Exec("INSERT IGNORE INTO wallets (uid, balance) VALUES (?, ?)", uid, welcomeBonus)
+func ensureWalletTx(tx txLike, uid int) error {
+	walletSQL := "INSERT IGNORE INTO wallets (uid, balance) VALUES (?, ?)"
+	txSQL := `INSERT IGNORE INTO wallet_transactions
+			(trade_no, uid, type, amount, balance_after, remark) VALUES (?, ?, 'welcome', ?, ?, ?)`
+	if tx.Dialect() == "postgres" {
+		walletSQL = "INSERT INTO wallets (uid, balance) VALUES (?, ?) ON CONFLICT (uid) DO NOTHING"
+		txSQL = `INSERT INTO wallet_transactions
+			(trade_no, uid, type, amount, balance_after, remark) VALUES (?, ?, 'welcome', ?, ?, ?)
+			ON CONFLICT DO NOTHING`
+	}
+	res, err := tx.Exec(walletSQL, uid, welcomeBonus)
 	if err != nil {
 		return err
 	}
 	if n, _ := res.RowsAffected(); n > 0 {
-		_, err = tx.Exec(`INSERT IGNORE INTO wallet_transactions
-			(trade_no, uid, type, amount, balance_after, remark) VALUES (?, ?, 'welcome', ?, ?, ?)`,
+		_, err = tx.Exec(txSQL,
 			fmt.Sprintf("welcome-%d", uid), uid, welcomeBonus, welcomeBonus, "新用户赠送")
 	}
 	return err

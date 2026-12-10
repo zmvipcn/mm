@@ -19,8 +19,15 @@ import (
 
 func main() {
 	cfg := config.Load()
-	if cfg.MySQLDSN == "" {
-		log.Fatal("MYSQL_DSN is required")
+	switch cfg.DBDriver {
+	case "postgres", "postgresql", "pg":
+		if cfg.PostgresURL == "" {
+			log.Fatal("DATABASE_URL is required when DB_DRIVER=postgres")
+		}
+	default:
+		if cfg.MySQLDSN == "" {
+			log.Fatal("MYSQL_DSN is required")
+		}
 	}
 
 	if err := os.MkdirAll(cfg.UploadDir, 0755); err != nil {
@@ -29,7 +36,7 @@ func main() {
 
 	pool, err := mysqldb.Open(cfg)
 	if err != nil {
-		log.Fatalf("connect mysql: %v", err)
+		log.Fatalf("connect database: %v", err)
 	}
 	defer pool.Close()
 

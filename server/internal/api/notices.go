@@ -36,8 +36,12 @@ func (a *App) AdminListNotices(c *gin.Context) {
 		util.ServerError(c, "读取通知失败")
 		return
 	}
+	agg := "GROUP_CONCAT(k.name ORDER BY k.name SEPARATOR '、')"
+	if a.DB.Dialect() == "postgres" {
+		agg = "STRING_AGG(k.name, '、' ORDER BY k.name)"
+	}
 	rows, err := a.DB.Query(`SELECT n.id, n.title, n.content, n.target_group, n.user_count, n.created_by, n.created_at,
-		COALESCE((SELECT GROUP_CONCAT(k.name ORDER BY k.name SEPARATOR '、') FROM notice_sites ns
+		COALESCE((SELECT `+agg+` FROM notice_sites ns
 			JOIN api_keys k ON k.id = ns.api_key_id WHERE ns.notice_id = n.id), '') AS sites
 		FROM notices n ORDER BY n.id DESC LIMIT ? OFFSET ?`, size, (page-1)*size)
 	if err != nil {
@@ -147,13 +151,12 @@ func (a *App) AdminCreateNotice(c *gin.Context) {
 		}
 	}
 
-	res, err := tx.Exec(`INSERT INTO notices (title, content, target_group, user_count, created_by) VALUES (?, ?, ?, ?, ?)`,
+	noticeID, err := tx.InsertReturningID(`INSERT INTO notices (title, content, target_group, user_count, created_by) VALUES (?, ?, ?, ?, ?)`,
 		req.Title, req.Content, req.TargetGroup, userCount, currentUID(c))
 	if err != nil {
 		util.ServerError(c, "保存通知失败")
 		return
 	}
-	noticeID, _ := res.LastInsertId()
 
 	for _, id := range siteIDs {
 		if _, err := tx.Exec("INSERT INTO notice_sites (notice_id, api_key_id) VALUES (?, ?)", noticeID, id); err != nil {
@@ -189,12 +192,11 @@ func (a *App) AdminCreateNotice(c *gin.Context) {
 			err := tx.QueryRow(`SELECT c.id FROM conversations c JOIN conversation_members cm ON cm.conversation_id = c.id
 				WHERE c.type = 'system' AND cm.user_uid = ? ORDER BY c.id ASC LIMIT 1`, uid).Scan(&convID)
 			if err == sql.ErrNoRows {
-				r, err := tx.Exec("INSERT INTO conversations (type, name, owner_uid) VALUES ('system', '系统通知', ?)", uid)
+				convID, err = tx.InsertReturningID("INSERT INTO conversations (type, name, owner_uid) VALUES ('system', '系统通知', ?)", uid)
 				if err != nil {
 					util.ServerError(c, "创建系统通知会话失败")
 					return
 				}
-				convID, _ = r.LastInsertId()
 				if _, err := tx.Exec("INSERT INTO conversation_members (conversation_id, user_uid, role) VALUES (?, ?, 'member')", convID, uid); err != nil {
 					util.ServerError(c, "创建系统通知会话失败")
 					return

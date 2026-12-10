@@ -36,14 +36,13 @@ func (a *App) ensureDirectConversation(uid1, uid2 int) (int64, error) {
 		return 0, err
 	}
 	defer tx.Rollback()
-	res, err := tx.Exec("INSERT INTO conversations (type, direct_key, owner_uid) VALUES ('direct', ?, 0)", key)
+	id, err = tx.InsertReturningID("INSERT INTO conversations (type, direct_key, owner_uid) VALUES ('direct', ?, 0)", key)
 	if err != nil {
 		if err2 := a.DB.QueryRow("SELECT id FROM conversations WHERE direct_key = ?", key).Scan(&id); err2 == nil {
 			return id, nil
 		}
 		return 0, err
 	}
-	id, _ = res.LastInsertId()
 	if _, err := tx.Exec("INSERT INTO conversation_members (conversation_id, user_uid, role) VALUES (?, ?, 'member'), (?, ?, 'member')", id, uid1, id, uid2); err != nil {
 		return 0, err
 	}
@@ -118,12 +117,11 @@ func (a *App) CreateGroupConversation(c *gin.Context) {
 		return
 	}
 	defer tx.Rollback()
-	res, err := tx.Exec("INSERT INTO conversations (type, name, owner_uid) VALUES ('group', ?, ?)", req.Name, currentUID(c))
+	convID, err := tx.InsertReturningID("INSERT INTO conversations (type, name, owner_uid) VALUES ('group', ?, ?)", req.Name, currentUID(c))
 	if err != nil {
 		util.ServerError(c, "创建群聊失败")
 		return
 	}
-	convID, _ := res.LastInsertId()
 	for _, uid := range members {
 		role := "member"
 		if uid == currentUID(c) {

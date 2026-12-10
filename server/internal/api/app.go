@@ -1,7 +1,6 @@
 package api
 
 import (
-	"database/sql"
 	"net/http"
 	"os"
 	"strings"
@@ -10,19 +9,20 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/zmvipcn/mm/server/internal/cache"
 	"github.com/zmvipcn/mm/server/internal/config"
+	mmdb "github.com/zmvipcn/mm/server/internal/db"
 	"github.com/zmvipcn/mm/server/internal/util"
 	"github.com/zmvipcn/mm/server/internal/ws"
 )
 
 type App struct {
 	Cfg   *config.Config
-	DB    *sql.DB
+	DB    *mmdb.DB
 	Cache *cache.Cache
 	Hub   *ws.Hub
 }
 
-func New(cfg *config.Config, db *sql.DB, c *cache.Cache, hub *ws.Hub) *App {
-	return &App{Cfg: cfg, DB: db, Cache: c, Hub: hub}
+func New(cfg *config.Config, database *mmdb.DB, c *cache.Cache, hub *ws.Hub) *App {
+	return &App{Cfg: cfg, DB: database, Cache: c, Hub: hub}
 }
 
 func (a *App) APIRoot(c *gin.Context) {

@@ -8,6 +8,13 @@ import (
 	"github.com/zmvipcn/mm/server/internal/model"
 )
 
+type txLike interface {
+	Exec(query string, args ...any) (sql.Result, error)
+	Query(query string, args ...any) (*sql.Rows, error)
+	QueryRow(query string, args ...any) *sql.Row
+	Dialect() string
+}
+
 func scanUser(row interface{ Scan(...interface{}) error }) (model.User, error) {
 	var u model.User
 	err := row.Scan(&u.ID, &u.UID, &u.Username, &u.Nickname, &u.Avatar, &u.Bio, &u.RealName, &u.Phone, &u.Email, &u.Signature, &u.Role, &u.UserGroup, &u.Status, &u.CreatedAt, &u.LastSeenAt)
@@ -40,9 +47,13 @@ func (a *App) userByUsername(username string) (*model.User, error) {
 	return &u, nil
 }
 
-func allocateUID(tx *sql.Tx) (int, error) {
+func allocateUID(tx txLike) (int, error) {
+	cast := "CAST(v AS UNSIGNED)"
+	if tx.Dialect() == "postgres" {
+		cast = "CAST(v AS INTEGER)"
+	}
 	var seq int
-	if err := tx.QueryRow("SELECT CAST(v AS UNSIGNED) FROM settings WHERE k = 'uid_seq' FOR UPDATE").Scan(&seq); err != nil {
+	if err := tx.QueryRow("SELECT " + cast + " FROM settings WHERE k = 'uid_seq' FOR UPDATE").Scan(&seq); err != nil {
 		return 0, err
 	}
 	var free sql.NullInt64
