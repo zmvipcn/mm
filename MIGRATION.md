@@ -7,7 +7,7 @@
 
 > **2026-12-10 生产变更：MM 已切换为 PostgreSQL `mm_zmvip_cn`（`DB_DRIVER=postgres`），
 > MySQL 库保留为回滚备份，不再作为生产写入库。** 新环境请优先按下文 PostgreSQL 段落配置；
-> 手机端本地缓存使用 SQLite（Android `mm_cache.db`）。迁移/回滚细节见
+> 手机端本地缓存使用 SQLite（Android/iOS/鸿蒙均为 `mm_cache.db` 或 `mm_cache` 本地库）。迁移/回滚细节见
 > [MIGRATION.md](MIGRATION.md) 的“PostgreSQL 切换”章节。
 
 ## 1. 迁移范围
@@ -564,4 +564,4 @@ DATABASE_URL=postgres://mm_zmvip_cn:<PASSWORD>@127.0.0.1:5432/mm_zmvip_cn?sslmod
 3. `mm-server.service` 的 `After=` 已加入 `postgresql.service`。
 4. 切换前备份在 `/root/migrate-mm/`（MySQL dump、旧 `.env`、旧二进制）；旧 MySQL 库未删除，可回滚。
 5. 回滚：恢复备份 `.env`（`DB_DRIVER=mysql`）和旧二进制，重启 `mm-server`。
-6. 手机端本地缓存改为 SQLite：Android 使用 `mm_cache.db`（`cache_entries` 表），不再写 JSON 文件。
+6. 手机端本地缓存改为 SQLite：Android/iOS 使用 `mm_cache.db`、鸿蒙使用 `mm_cache` 关系库（`cache_entries` 表），不再写 JSON 文件。

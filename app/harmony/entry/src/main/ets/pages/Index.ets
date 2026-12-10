@@ -4,6 +4,7 @@ import picker from '@ohos.file.picker';
 import image from '@ohos.multimedia.image';
 import promptAction from '@ohos.promptAction';
 import { BusinessError } from '@ohos.base';
+import { LocalCache } from '../common/LocalCache';
 import {
   absoluteUrl,
   acceptFriendRequest,
@@ -121,8 +122,10 @@ struct Index {
   private typingTimer: number = -1;
   private lastTypingAt: number = 0;
   private msgScroller: Scroller = new Scroller();
+  private cache: LocalCache | null = null;
 
   aboutToAppear(): void {
+    this.cache = new LocalCache(getContext(this));
     PersistentStorage.persistProp('mm_token', '');
     PersistentStorage.persistProp('mm_user', '');
     const savedToken = AppStorage.get<string>('mm_token');
@@ -158,6 +161,7 @@ struct Index {
       const result: MeResult = await apiMe();
       this.me = result.user;
       AppStorage.setOrCreate('mm_user', JSON.stringify(result.user));
+      await this.loadCached();
       await this.reloadConversations();
       await this.reloadFriends();
       await this.reloadRequests();
@@ -167,6 +171,17 @@ struct Index {
     }
   }
 
+  private async loadCached(): Promise<void> {
+    const cache = this.cache;
+    const me = this.me;
+    if (cache === null || me === null) {
+      return;
+    }
+    this.conversations = await cache.load<Conversation>(me.uid, 'conversations');
+    this.friends = await cache.load<ContactUser>(me.uid, 'friends');
+    this.requests = await cache.load<FriendRequest>(me.uid, 'requests');
+  }
+
   private async reloadConversations(): Promise<void> {
     try {
       const list = await apiConversations();
@@ -174,6 +189,9 @@ struct Index {
         return b.updated_at.localeCompare(a.updated_at);
       });
       this.conversations = list;
+      if (this.cache !== null && this.me !== null) {
+        await this.cache.save<Conversation>(this.me.uid, 'conversations', list);
+      }
     } catch (e) {
       this.error = (e as Error).message;
     }
@@ -182,6 +200,9 @@ struct Index {
   private async reloadFriends(): Promise<void> {
     try {
       this.friends = await apiFriends();
+      if (this.cache !== null && this.me !== null) {
+        await this.cache.save<ContactUser>(this.me.uid, 'friends', this.friends);
+      }
     } catch (e) {
       this.error = (e as Error).message;
     }
@@ -191,6 +212,9 @@ struct Index {
     try {
       const result = await apiFriendRequests();
       this.requests = result.incoming;
+      if (this.cache !== null && this.me !== null) {
+        await this.cache.save<FriendRequest>(this.me.uid, 'requests', this.requests);
+      }
     } catch (e) {
       this.error = (e as Error).message;
     }
@@ -257,6 +281,11 @@ struct Index {
   }
 
   private clearSession(): void {
+    const cache = this.cache;
+    const uid = this.me === null ? 0 : this.me.uid;
+    if (cache !== null && uid > 0) {
+      cache.clear(uid);
+    }
     this.disconnectWs();
     setToken('');
     this.token = '';
@@ -281,8 +310,14 @@ struct Index {
     this.chatLoading = true;
     this.typing = false;
     try {
+      if (this.cache !== null && this.me !== null) {
+        this.messages = await this.cache.load<Message>(this.me.uid, 'messages', conversation.id);
+      }
       const loaded = await apiMessages(conversation.id);
       this.messages = loaded;
+      if (this.cache !== null && this.me !== null) {
+        await this.cache.saveMessages<Message>(this.me.uid, conversation.id, loaded);
+      }
       const detail = await apiConversation(conversation.id);
       this.active = detail;
       const next: Conversation[] = [];
@@ -426,6 +461,9 @@ struct Index {
     next.push(msg);
     next.sort((a: Message, b: Message) => a.id - b.id);
     this.messages = next;
+    if (this.cache !== null && this.me !== null && this.active !== null) {
+      this.cache.saveMessages<Message>(this.me.uid, this.active.id, next);
+    }
     this.scrollBottom();
   }
 
@@ -455,6 +493,9 @@ struct Index {
     }
     next.sort((a: Conversation, b: Conversation) => b.updated_at.localeCompare(a.updated_at));
     this.conversations = next;
+    if (this.cache !== null && this.me !== null) {
+      this.cache.save<Conversation>(this.me.uid, 'conversations', next);
+    }
     if (!found) {
       this.reloadConversations();
     }
@@ -486,6 +527,9 @@ struct Index {
     }
     next.sort((a: Conversation, b: Conversation) => b.updated_at.localeCompare(a.updated_at));
     this.conversations = next;
+    if (this.cache !== null && this.me !== null) {
+      this.cache.save<Conversation>(this.me.uid, 'conversations', next);
+    }
   }
 
   private async doSearch(): Promise<void> {

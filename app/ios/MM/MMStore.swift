@@ -27,6 +27,7 @@ final class MMStore: ObservableObject {
     @Published private(set) var walletBusy = false
 
     private let session = SessionStore()
+    private let cache = LocalCache()
     private var wsTask: URLSessionWebSocketTask?
     private var heartbeatTask: Task<Void, Never>?
     private var reconnectTask: Task<Void, Never>?
@@ -51,6 +52,7 @@ final class MMStore: ObservableObject {
             let me: MeResult = try await APIClient.get("/auth/me")
             user = me.user
             session.saveUser(me.user)
+            loadCached()
             await refreshAll()
             connectWS()
         } catch {
@@ -117,6 +119,9 @@ final class MMStore: ObservableObject {
     }
 
     private func clearLocalSession() {
+        if let uid = user?.uid {
+            cache.clear(uid: uid)
+        }
         disconnectWS()
         APIClient.token = nil
         session.clear()
@@ -140,6 +145,13 @@ final class MMStore: ObservableObject {
         error = nil
     }
 
+    private func loadCached() {
+        guard let uid = user?.uid else { return }
+        conversations = cache.loadConversations(uid: uid)
+        friends = cache.loadFriends(uid: uid)
+        requests = cache.loadRequests(uid: uid)
+    }
+
     func refreshAll() async {
         await refreshConversations()
         await refreshFriends()
@@ -150,6 +162,9 @@ final class MMStore: ObservableObject {
         do {
             let list: [Conversation] = try await APIClient.get("/conversations")
             conversations = list.sorted { ($0.updatedAt ?? "") > ($1.updatedAt ?? "") }
+            if let uid = user?.uid {
+                cache.saveConversations(uid: uid, conversations)
+            }
         } catch {
             present(error)
         }
@@ -159,6 +174,9 @@ final class MMStore: ObservableObject {
         do {
             let list: [ContactUser] = try await APIClient.get("/friends")
             friends = list
+            if let uid = user?.uid {
+                cache.saveFriends(uid: uid, list)
+            }
         } catch {
             present(error)
         }
@@ -168,6 +186,9 @@ final class MMStore: ObservableObject {
         do {
             let result: FriendRequestsResult = try await APIClient.get("/friends/requests")
             requests = result.incoming
+            if let uid = user?.uid {
+                cache.saveRequests(uid: uid, requests)
+            }
         } catch {
             present(error)
         }
@@ -177,6 +198,9 @@ final class MMStore: ObservableObject {
         active = conversation
         messages = []
         typingUsers = []
+        if let uid = user?.uid {
+            messages = cache.loadMessages(uid: uid, conversationID: Int64(conversation.id))
+        }
         chatLoading = true
         defer { chatLoading = false }
         do {
@@ -188,6 +212,9 @@ final class MMStore: ObservableObject {
                 ]
             )
             messages = loaded.sorted { $0.id < $1.id }
+            if let uid = user?.uid {
+                cache.saveMessages(uid: uid, conversationID: Int64(conversation.id), messages)
+            }
             if let detail: Conversation = try? await APIClient.get("/conversations/\(conversation.id)"),
                active?.id == conversation.id {
                 active = detail
@@ -495,6 +522,9 @@ final class MMStore: ObservableObject {
     private func addMessage(_ message: Message) {
         if messages.contains(where: { $0.id == message.id }) { return }
         messages = (messages + [message]).sorted { $0.id < $1.id }
+        if let uid = user?.uid, let conversation = active {
+            cache.saveMessages(uid: uid, conversationID: Int64(conversation.id), messages)
+        }
     }
 
     private func upsertConversation(_ conversation: Conversation) {

@@ -4,9 +4,10 @@
 
 - **Web**：Vue 3 + Vite + TypeScript
 - **后端**：Go + REST
-- **客户端**：ArkUI-X + ArkTS（Android / HarmonyOS / iOS 一套代码）
-- **云端数据库**：PostgreSQL
-- **手机端数据库**：DuckDB（本地缓存/离线）
+- **客户端**：ArkUI-X + ArkTS（Android / HarmonyOS / iOS 一套代码，待按新接口重建）
+- **云端数据库**：PostgreSQL（独立库 `zmvip888`，与 MM 库分离）
+- **用户体系**：MM Open API（888 不建用户表、不做用户/手机/邮箱管理）
+- **业务范围**：资产、净值、股票、转让、产品、通知、交易笔记、反馈；**无聊天**
 - **反向代理**：Nginx，后端只监听 `127.0.0.1:18081`
 
 > 当前是独立新项目：旧站 `https://888.zmvip.cn`（ThinkPHP）仍在线上运行，
@@ -19,7 +20,13 @@
 - 预发布环境已部署到 `/www/wwwroot/888.zmvip.cn-new`，服务 `zmvip888-server`
   监听 `127.0.0.1:18081`，使用本机 PostgreSQL 18（库/角色 `zmvip888`）。
 - `/api/healthz`、`/api/readyz`、`/api/site/config`、`/api/stats` 均返回正常。
-- **尚未切换 Nginx**：`https://888.zmvip.cn` 仍是旧 ThinkPHP 站点。
+- MM Open API 登录已打通；888 自有 JWT 会话，用户资料实时取 MM。
+- 旧站业务数据已迁移到 `zmvip888`：会员 15、资产 505、净值 1612、转让 118、
+  通知 424、股票 5、持仓 3、产品 11、指数 479、版本 32、文件 89、反馈 23；
+  聊天/好友及操作日志按要求不迁移，旧库未删除。
+- **尚未切换 Nginx**：`https://888.zmvip.cn` 仍是旧 ThinkPHP 站点；新站仍在
+  `/www/wwwroot/888.zmvip.cn-new`、`127.0.0.1:18081`。
+- Web 业务页与 APP 仍待重建；当前 Web 为项目状态页。
 - ArkUI-X 客户端源码完整，但当前开发机无 ArkUI-X SDK，尚未产出 APK/IPA/HAP。
 
 ## 目录
@@ -71,7 +78,16 @@ go run ./cmd/server   # 127.0.0.1:18081
 - `GET /api/healthz`：存活检查
 - `GET /api/readyz`：PostgreSQL 就绪检查
 - `GET /api/site/config`：站点配置
-- `GET /api/stats`：用户/会话/消息统计
+- `GET /api/stats`：会员/资产/通知统计
+- `POST /api/auth/login`：MM Open API 登录并签发 888 JWT
+- `GET /api/auth/me`：MM 用户资料 + 888 会员档案
+- `GET /api/overview`：资产/净值/指数/通知/持仓聚合
+- `GET /api/assets/daily`、`GET /api/net-values`：资产与净值曲线
+- `GET /api/transfers`、`POST /api/transfers`、`POST /api/transfers/:id/confirm`
+- `GET /api/stocks`、`GET /api/my/stocks`、`GET /api/stocks/indices`
+- `GET /api/products`、`GET /api/notifications`、`GET /api/trading-notes`
+- `GET /api/app/latest`
+- `GET /api/admin/*`：总览、会员、转让、通知、行情、版本、反馈（需 MM 管理员）
 
 ### 客户端
 

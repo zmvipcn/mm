@@ -1,0 +1,609 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/zmvipcn/zmvip888/server/internal/auth"
+	"github.com/zmvipcn/zmvip888/server/internal/mm"
+	"golang.org/x/crypto/bcrypt"
+)
+
+func (a *App) login(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Account  string `json:"account"`
+		Password string `json:"password"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		fail(w, 400, 400, "参数格式不正确")
+		return
+	}
+	req.Account = strings.TrimSpace(req.Account)
+	if req.Account == "" || req.Password == "" {
+		fail(w, 400, 400, "请输入账号和密码")
+		return
+	}
+	if a.cfg.MMAPIKey == "" {
+		fail(w, 503, 503, "MM 开放接口未配置")
+		return
+	}
+	result, err := a.mm.Login(r.Context(), req.Account, req.Password)
+	if err != nil {
+		fail(w, http.StatusUnauthorized, 401, err.Error())
+		return
+	}
+	if result.User.Status != 1 {
+		fail(w, http.StatusForbidden, 403, "账号已被禁用")
+		return
+	}
+	token, err := auth.Issue(a.cfg.JWTSecret, result.User.UID, a.cfg.JWTHours)
+	if err != nil {
+		fail(w, 500, 500, err.Error())
+		return
+	}
+	a.ensureProfile(r.Context(), result.User)
+	ok(w, map[string]any{"token": token, "user": result.User})
+}
+
+func (a *App) me(w http.ResponseWriter, r *http.Request) {
+	user, err := a.mm.User(r.Context(), uid(r))
+	if err != nil {
+		fail(w, http.StatusBadGateway, 502, err.Error())
+		return
+	}
+	profile, _ := a.queryOne(r.Context(), `SELECT uid, real_name, push_group, status FROM member_profiles WHERE uid = $1`, uid(r))
+	ok(w, map[string]any{"user": user, "profile": profile})
+}
+
+func (a *App) ensureProfile(ctx context.Context, user mm.User) {
+	_, _ = a.pool.Exec(ctx, `INSERT INTO member_profiles (uid, real_name) VALUES ($1, $2)
+		ON CONFLICT (uid) DO UPDATE SET updated_at = NOW()`, user.UID, user.RealName)
+}
+
+func (a *App) overview(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	u := uid(r)
+	latestAsset, _ := a.queryOne(ctx, `SELECT asset_date::text, total_asset::float8, cash::float8, stock_value::float8,
+		daily_profit::float8, daily_rate::float8, weekly_profit::float8, monthly_profit::float8, net_value::float8
+		FROM daily_assets WHERE uid = $1 ORDER BY asset_date DESC LIMIT 1`, u)
+	latestNet, _ := a.queryOne(ctx, `SELECT value_date::text, net_value::float8, total_asset::float8, daily_change::float8
+		FROM net_values WHERE uid = $1 ORDER BY value_date DESC LIMIT 1`, u)
+	indices, _ := a.queryOne(ctx, `SELECT index_date::text, shanghai_index::float8, shanghai_change::float8,
+		shenzhen_index::float8, shenzhen_change::float8, chinext_index::float8, chinext_change::float8
+		FROM stock_indices ORDER BY index_date DESC LIMIT 1`)
+	var unread int64
+	_ = a.pool.QueryRow(ctx, `SELECT COUNT(*) FROM notifications WHERE uid = $1 AND is_read = 0`, u).Scan(&unread)
+	notes, _ := a.queryMaps(ctx, `SELECT id, title, content, created_at FROM notifications WHERE uid = $1
+		ORDER BY created_at DESC LIMIT 5`, u)
+	myStocks, _ := a.queryMaps(ctx, `SELECT us.stock_code, us.stock_name, us.total_shares::float8, us.avg_cost::float8,
+		us.total_cost::float8, s.current_price::float8, s.change_percent::float8
+		FROM user_stocks us LEFT JOIN stocks s ON s.stock_code = us.stock_code
+		WHERE us.uid = $1 AND us.is_watchlist = 0 ORDER BY us.updated_at DESC LIMIT 10`, u)
+	ok(w, map[string]any{
+		"latest_asset":  latestAsset,
+		"latest_net":    latestNet,
+		"indices":       indices,
+		"unread":        unread,
+		"notifications": notes,
+		"my_stocks":     myStocks,
+	})
+}
+
+func (a *App) dailyAssets(w http.ResponseWriter, r *http.Request) {
+	where, args := dateRange(r, "asset_date", uid(r))
+	rows, err := a.queryMaps(r.Context(), `SELECT id, asset_date::text, total_asset::float8, cash::float8,
+		stock_value::float8, daily_profit::float8, daily_rate::float8, weekly_profit::float8,
+		monthly_profit::float8, net_value::float8 FROM daily_assets `+where+`
+		ORDER BY asset_date ASC LIMIT 2000`, args...)
+	if err != nil {
+		fail(w, 500, 500, "读取资产记录失败")
+		return
+	}
+	ok(w, rows)
+}
+
+func (a *App) netValues(w http.ResponseWriter, r *http.Request) {
+	where, args := dateRange(r, "value_date", uid(r))
+	rows, err := a.queryMaps(r.Context(), `SELECT id, value_date::text, net_value::float8, total_asset::float8,
+		total_shares::float8, transfer_in::float8, transfer_out::float8, daily_change::float8
+		FROM net_values `+where+` ORDER BY value_date ASC LIMIT 3000`, args...)
+	if err != nil {
+		fail(w, 500, 500, "读取净值记录失败")
+		return
+	}
+	ok(w, rows)
+}
+
+func dateRange(r *http.Request, column string, u int64) (string, []any) {
+	where := "WHERE uid = $1"
+	args := []any{u}
+	if from := strings.TrimSpace(r.URL.Query().Get("from")); from != "" {
+		args = append(args, from)
+		where += fmt.Sprintf(" AND %s >= $%d", column, len(args))
+	}
+	if to := strings.TrimSpace(r.URL.Query().Get("to")); to != "" {
+		args = append(args, to)
+		where += fmt.Sprintf(" AND %s <= $%d", column, len(args))
+	}
+	return where, args
+}
+
+func (a *App) transfers(w http.ResponseWriter, r *http.Request) {
+	u := uid(r)
+	page, size := pagination(r)
+	rows, err := a.queryMaps(r.Context(), `SELECT id, from_uid, to_uid, amount::float8, transfer_type,
+		transfer_date::text, price_per_share::float8, shares::float8, remaining_shares::float8, notes,
+		product_id, product_name, product_type, confirmed, confirmed_by_from, confirmed_by_to,
+		delete_requested, created_at, confirmed_at FROM transfers
+		WHERE from_uid = $1 OR to_uid = $1 ORDER BY created_at DESC LIMIT $2 OFFSET $3`, u, size, (page-1)*size)
+	if err != nil {
+		fail(w, 500, 500, "读取转让记录失败")
+		return
+	}
+	var total int64
+	_ = a.pool.QueryRow(r.Context(), `SELECT COUNT(*) FROM transfers WHERE from_uid = $1 OR to_uid = $1`, u).Scan(&total)
+	ok(w, map[string]any{"list": rows, "total": total, "page": page, "size": size})
+}
+
+func (a *App) createTransfer(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		ToUID       int64   `json:"to_uid"`
+		Amount      float64 `json:"amount"`
+		Notes       string  `json:"notes"`
+		Password    string  `json:"password"`
+		ProductID   string  `json:"product_id"`
+		ProductName string  `json:"product_name"`
+		ProductType string  `json:"product_type"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		fail(w, 400, 400, "参数格式不正确")
+		return
+	}
+	if req.ToUID <= 0 || req.Amount <= 0 || req.Password == "" {
+		fail(w, 400, 400, "请填写对方 UID、金额和交易密码")
+		return
+	}
+	if err := a.checkSecondPassword(r.Context(), uid(r), req.Password); err != nil {
+		fail(w, 400, 400, err.Error())
+		return
+	}
+	var id int64
+	err := a.pool.QueryRow(r.Context(), `INSERT INTO transfers
+		(from_uid, to_uid, amount, transfer_type, transfer_date, notes, product_id, product_name, product_type, confirmed_by_from)
+		VALUES ($1, $2, $3, 'internal', CURRENT_DATE, $4, $5, $6, $7, 1) RETURNING id`,
+		uid(r), req.ToUID, req.Amount, strings.TrimSpace(req.Notes), req.ProductID, req.ProductName, req.ProductType).Scan(&id)
+	if err != nil {
+		fail(w, 500, 500, "创建转让记录失败")
+		return
+	}
+	ok(w, map[string]any{"id": id})
+}
+
+func (a *App) confirmTransfer(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r, "id")
+	if err != nil {
+		fail(w, 400, 400, "记录 ID 不正确")
+		return
+	}
+	u := uid(r)
+	_, err = a.pool.Exec(r.Context(), `UPDATE transfers SET
+		confirmed_by_from = CASE WHEN from_uid = $2 THEN 1 ELSE confirmed_by_from END,
+		confirmed_by_to = CASE WHEN to_uid = $2 THEN 1 ELSE confirmed_by_to END,
+		confirmed = CASE WHEN (from_uid = $2 OR confirmed_by_from = 1) AND (to_uid = $2 OR confirmed_by_to = 1) THEN 1 ELSE confirmed END,
+		confirmed_at = CASE WHEN (from_uid = $2 OR confirmed_by_from = 1) AND (to_uid = $2 OR confirmed_by_to = 1) THEN NOW() ELSE confirmed_at END,
+		updated_at = NOW()
+		WHERE id = $1 AND (from_uid = $2 OR to_uid = $2)`, id, u)
+	if err != nil {
+		fail(w, 500, 500, "确认转让失败")
+		return
+	}
+	ok(w, map[string]any{"confirmed": true})
+}
+
+func (a *App) checkSecondPassword(ctx context.Context, u int64, password string) error {
+	var hash string
+	err := a.pool.QueryRow(ctx, `SELECT second_password_hash FROM member_profiles WHERE uid = $1`, u).Scan(&hash)
+	if errors.Is(err, pgx.ErrNoRows) || strings.TrimSpace(hash) == "" {
+		return errors.New("请先设置交易密码")
+	}
+	if err != nil {
+		return errors.New("交易密码校验失败")
+	}
+	if bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)) != nil {
+		return errors.New("交易密码不正确")
+	}
+	return nil
+}
+
+func (a *App) stocks(w http.ResponseWriter, r *http.Request) {
+	rows, err := a.queryMaps(r.Context(), `SELECT id, stock_code, stock_name, current_price::float8, prev_close::float8,
+		open_price::float8, high_price::float8, low_price::float8, change_percent::float8, change_amount::float8,
+		volume, amount::float8, last_update FROM stocks ORDER BY stock_code`)
+	if err != nil {
+		fail(w, 500, 500, "读取行情失败")
+		return
+	}
+	ok(w, rows)
+}
+
+func (a *App) myStocks(w http.ResponseWriter, r *http.Request) {
+	rows, err := a.queryMaps(r.Context(), `SELECT us.id, us.stock_code, us.stock_name, us.total_shares::float8,
+		us.avg_cost::float8, us.total_cost::float8, us.is_watchlist, s.current_price::float8, s.change_percent::float8
+		FROM user_stocks us LEFT JOIN stocks s ON s.stock_code = us.stock_code
+		WHERE us.uid = $1 ORDER BY us.is_watchlist, us.stock_code`, uid(r))
+	if err != nil {
+		fail(w, 500, 500, "读取持仓失败")
+		return
+	}
+	ok(w, rows)
+}
+
+func (a *App) stockIndices(w http.ResponseWriter, r *http.Request) {
+	rows, err := a.queryMaps(r.Context(), `SELECT id, index_date::text, shanghai_index::float8, shanghai_change::float8,
+		shenzhen_index::float8, shenzhen_change::float8, chinext_index::float8, chinext_change::float8
+		FROM stock_indices ORDER BY index_date DESC LIMIT 120`)
+	if err != nil {
+		fail(w, 500, 500, "读取指数失败")
+		return
+	}
+	ok(w, rows)
+}
+
+func (a *App) products(w http.ResponseWriter, r *http.Request) {
+	rows, err := a.queryMaps(r.Context(), `SELECT p.id, p.product_type, p.name, p.dividend_method, p.dividend_ratio::float8,
+		p.status, p.can_disable, p.remark, p.sort_order,
+		COALESCE(up.status, 0) AS owned, COALESCE(up.id, 0) AS user_product_id
+		FROM products p LEFT JOIN user_products up ON up.product_id = p.id AND up.uid = $1
+		ORDER BY p.sort_order, p.id`, uid(r))
+	if err != nil {
+		fail(w, 500, 500, "读取产品失败")
+		return
+	}
+	ok(w, rows)
+}
+
+func (a *App) notifications(w http.ResponseWriter, r *http.Request) {
+	page, size := pagination(r)
+	rows, err := a.queryMaps(r.Context(), `SELECT id, type, title, content, link, product_name, is_read, created_at
+		FROM notifications WHERE uid = $1 ORDER BY created_at DESC LIMIT $2 OFFSET $3`, uid(r), size, (page-1)*size)
+	if err != nil {
+		fail(w, 500, 500, "读取通知失败")
+		return
+	}
+	var total, unread int64
+	_ = a.pool.QueryRow(r.Context(), `SELECT COUNT(*) FROM notifications WHERE uid = $1`, uid(r)).Scan(&total)
+	_ = a.pool.QueryRow(r.Context(), `SELECT COUNT(*) FROM notifications WHERE uid = $1 AND is_read = 0`, uid(r)).Scan(&unread)
+	ok(w, map[string]any{"list": rows, "total": total, "unread": unread, "page": page, "size": size})
+}
+
+func (a *App) readNotification(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r, "id")
+	if err != nil {
+		fail(w, 400, 400, "通知 ID 不正确")
+		return
+	}
+	_, _ = a.pool.Exec(r.Context(), `UPDATE notifications SET is_read = 1 WHERE id = $1 AND uid = $2`, id, uid(r))
+	ok(w, map[string]any{"ok": true})
+}
+
+func (a *App) tradingNotes(w http.ResponseWriter, r *http.Request) {
+	rows, err := a.queryMaps(r.Context(), `SELECT id, stock_code, stock_name, title, content, tags, status, created_at, updated_at
+		FROM trading_notes WHERE uid = $1 ORDER BY created_at DESC LIMIT 500`, uid(r))
+	if err != nil {
+		fail(w, 500, 500, "读取笔记失败")
+		return
+	}
+	ok(w, rows)
+}
+
+func (a *App) createTradingNote(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		StockCode string `json:"stock_code"`
+		StockName string `json:"stock_name"`
+		Title     string `json:"title"`
+		Content   string `json:"content"`
+		Tags      string `json:"tags"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		fail(w, 400, 400, "参数格式不正确")
+		return
+	}
+	if strings.TrimSpace(req.Title) == "" {
+		fail(w, 400, 400, "请填写标题")
+		return
+	}
+	var id int64
+	err := a.pool.QueryRow(r.Context(), `INSERT INTO trading_notes (uid, stock_code, stock_name, title, content, tags)
+		VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`, uid(r), req.StockCode, req.StockName, req.Title, req.Content, req.Tags).Scan(&id)
+	if err != nil {
+		fail(w, 500, 500, "保存笔记失败")
+		return
+	}
+	ok(w, map[string]any{"id": id})
+}
+
+func (a *App) updateTradingNote(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r, "id")
+	if err != nil {
+		fail(w, 400, 400, "笔记 ID 不正确")
+		return
+	}
+	var req struct {
+		Title   string `json:"title"`
+		Content string `json:"content"`
+		Tags    string `json:"tags"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		fail(w, 400, 400, "参数格式不正确")
+		return
+	}
+	_, err = a.pool.Exec(r.Context(), `UPDATE trading_notes SET title = $1, content = $2, tags = $3, updated_at = NOW()
+		WHERE id = $4 AND uid = $5`, req.Title, req.Content, req.Tags, id, uid(r))
+	if err != nil {
+		fail(w, 500, 500, "更新笔记失败")
+		return
+	}
+	ok(w, map[string]any{"ok": true})
+}
+
+func (a *App) deleteTradingNote(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r, "id")
+	if err != nil {
+		fail(w, 400, 400, "笔记 ID 不正确")
+		return
+	}
+	_, _ = a.pool.Exec(r.Context(), `DELETE FROM trading_notes WHERE id = $1 AND uid = $2`, id, uid(r))
+	ok(w, map[string]any{"ok": true})
+}
+
+func (a *App) latestApp(w http.ResponseWriter, r *http.Request) {
+	platform := strings.TrimSpace(r.URL.Query().Get("platform"))
+	if platform == "" {
+		platform = "android"
+	}
+	row, err := a.queryOne(r.Context(), `SELECT id, version, version_code, platform, file_path, file_size, update_log, is_force, created_at
+		FROM app_versions WHERE status = 1 AND platform IN ($1, 'both') ORDER BY version_code DESC LIMIT 1`, platform)
+	if err != nil {
+		fail(w, 404, 404, "暂无版本")
+		return
+	}
+	ok(w, row)
+}
+
+func (a *App) adminOverview(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	count := func(sql string) int64 {
+		var n int64
+		_ = a.pool.QueryRow(ctx, sql).Scan(&n)
+		return n
+	}
+	ok(w, map[string]any{
+		"profiles":      count(`SELECT COUNT(*) FROM member_profiles`),
+		"daily_assets":  count(`SELECT COUNT(*) FROM daily_assets`),
+		"net_values":    count(`SELECT COUNT(*) FROM net_values`),
+		"transfers":     count(`SELECT COUNT(*) FROM transfers`),
+		"unconfirmed":   count(`SELECT COUNT(*) FROM transfers WHERE confirmed = 0`),
+		"notifications": count(`SELECT COUNT(*) FROM notifications`),
+		"feedback":      count(`SELECT COUNT(*) FROM feedback WHERE status IN ('pending','processing')`),
+	})
+}
+
+func (a *App) adminProfiles(w http.ResponseWriter, r *http.Request) {
+	page, size := pagination(r)
+	rows, err := a.queryMaps(r.Context(), `SELECT uid, real_name, push_group, status, created_at, updated_at
+		FROM member_profiles ORDER BY uid LIMIT $1 OFFSET $2`, size, (page-1)*size)
+	if err != nil {
+		fail(w, 500, 500, "读取会员失败")
+		return
+	}
+	var total int64
+	_ = a.pool.QueryRow(r.Context(), `SELECT COUNT(*) FROM member_profiles`).Scan(&total)
+	ok(w, map[string]any{"list": rows, "total": total, "page": page, "size": size})
+}
+
+func (a *App) adminTransfers(w http.ResponseWriter, r *http.Request) {
+	page, size := pagination(r)
+	rows, err := a.queryMaps(r.Context(), `SELECT id, from_uid, to_uid, amount::float8, transfer_type, transfer_date::text,
+		notes, product_name, confirmed, confirmed_by_from, confirmed_by_to, created_at
+		FROM transfers ORDER BY created_at DESC LIMIT $1 OFFSET $2`, size, (page-1)*size)
+	if err != nil {
+		fail(w, 500, 500, "读取转让记录失败")
+		return
+	}
+	var total int64
+	_ = a.pool.QueryRow(r.Context(), `SELECT COUNT(*) FROM transfers`).Scan(&total)
+	ok(w, map[string]any{"list": rows, "total": total, "page": page, "size": size})
+}
+
+func (a *App) adminConfirmTransfer(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r, "id")
+	if err != nil {
+		fail(w, 400, 400, "记录 ID 不正确")
+		return
+	}
+	_, _ = a.pool.Exec(r.Context(), `UPDATE transfers SET confirmed = 1, confirmed_by_from = 1, confirmed_by_to = 1,
+		confirmed_at = NOW(), updated_at = NOW() WHERE id = $1`, id)
+	ok(w, map[string]any{"ok": true})
+}
+
+func (a *App) adminNotifications(w http.ResponseWriter, r *http.Request) {
+	page, size := pagination(r)
+	rows, err := a.queryMaps(r.Context(), `SELECT id, uid, type, title, content, link, product_name, is_read, created_at
+		FROM notifications ORDER BY created_at DESC LIMIT $1 OFFSET $2`, size, (page-1)*size)
+	if err != nil {
+		fail(w, 500, 500, "读取通知失败")
+		return
+	}
+	var total int64
+	_ = a.pool.QueryRow(r.Context(), `SELECT COUNT(*) FROM notifications`).Scan(&total)
+	ok(w, map[string]any{"list": rows, "total": total, "page": page, "size": size})
+}
+
+func (a *App) adminCreateNotification(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		UID         int64  `json:"uid"`
+		Type        string `json:"type"`
+		Title       string `json:"title"`
+		Content     string `json:"content"`
+		Link        string `json:"link"`
+		ProductName string `json:"product_name"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		fail(w, 400, 400, "参数格式不正确")
+		return
+	}
+	if strings.TrimSpace(req.Title) == "" {
+		fail(w, 400, 400, "请填写标题")
+		return
+	}
+	if req.UID > 0 {
+		_, err := a.pool.Exec(r.Context(), `INSERT INTO notifications (uid, type, title, content, link, product_name)
+			VALUES ($1, $2, $3, $4, $5, $6)`, req.UID, req.Type, req.Title, req.Content, req.Link, req.ProductName)
+		if err != nil {
+			fail(w, 500, 500, "发送通知失败")
+			return
+		}
+	} else {
+		_, err := a.pool.Exec(r.Context(), `INSERT INTO notifications (uid, type, title, content, link, product_name)
+			SELECT uid, $1, $2, $3, $4, $5 FROM member_profiles WHERE status = 1`,
+			req.Type, req.Title, req.Content, req.Link, req.ProductName)
+		if err != nil {
+			fail(w, 500, 500, "发送通知失败")
+			return
+		}
+	}
+	ok(w, map[string]any{"ok": true})
+}
+
+func (a *App) adminStocks(w http.ResponseWriter, r *http.Request) {
+	rows, err := a.queryMaps(r.Context(), `SELECT id, stock_code, stock_name, current_price::float8, prev_close::float8,
+		open_price::float8, high_price::float8, low_price::float8, change_percent::float8, change_amount::float8,
+		volume, amount::float8, last_update FROM stocks ORDER BY stock_code`)
+	if err != nil {
+		fail(w, 500, 500, "读取行情失败")
+		return
+	}
+	ok(w, rows)
+}
+
+func (a *App) adminUpdateStock(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r, "id")
+	if err != nil {
+		fail(w, 400, 400, "行情 ID 不正确")
+		return
+	}
+	var req struct {
+		CurrentPrice  *float64 `json:"current_price"`
+		PrevClose     *float64 `json:"prev_close"`
+		OpenPrice     *float64 `json:"open_price"`
+		HighPrice     *float64 `json:"high_price"`
+		LowPrice      *float64 `json:"low_price"`
+		ChangePercent *float64 `json:"change_percent"`
+		ChangeAmount  *float64 `json:"change_amount"`
+		Volume        *int64   `json:"volume"`
+		Amount        *float64 `json:"amount"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		fail(w, 400, 400, "参数格式不正确")
+		return
+	}
+	_, err = a.pool.Exec(r.Context(), `UPDATE stocks SET
+		current_price = COALESCE($2, current_price),
+		prev_close = COALESCE($3, prev_close),
+		open_price = COALESCE($4, open_price),
+		high_price = COALESCE($5, high_price),
+		low_price = COALESCE($6, low_price),
+		change_percent = COALESCE($7, change_percent),
+		change_amount = COALESCE($8, change_amount),
+		volume = COALESCE($9, volume),
+		amount = COALESCE($10, amount),
+		last_update = NOW() WHERE id = $1`,
+		id, req.CurrentPrice, req.PrevClose, req.OpenPrice, req.HighPrice, req.LowPrice,
+		req.ChangePercent, req.ChangeAmount, req.Volume, req.Amount)
+	if err != nil {
+		fail(w, 500, 500, "更新行情失败")
+		return
+	}
+	ok(w, map[string]any{"ok": true})
+}
+
+func (a *App) adminAppVersions(w http.ResponseWriter, r *http.Request) {
+	rows, err := a.queryMaps(r.Context(), `SELECT id, version, version_code, platform, file_path, file_size, update_log,
+		is_force, status, push_test, push_early, push_formal, created_at FROM app_versions ORDER BY version_code DESC`)
+	if err != nil {
+		fail(w, 500, 500, "读取版本失败")
+		return
+	}
+	ok(w, rows)
+}
+
+func (a *App) adminCreateAppVersion(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Version     string `json:"version"`
+		VersionCode int    `json:"version_code"`
+		Platform    string `json:"platform"`
+		FilePath    string `json:"file_path"`
+		FileSize    int64  `json:"file_size"`
+		UpdateLog   string `json:"update_log"`
+		IsForce     int    `json:"is_force"`
+		Status      int    `json:"status"`
+		PushTest    int    `json:"push_test"`
+		PushEarly   int    `json:"push_early"`
+		PushFormal  int    `json:"push_formal"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		fail(w, 400, 400, "参数格式不正确")
+		return
+	}
+	if strings.TrimSpace(req.Version) == "" || req.VersionCode <= 0 {
+		fail(w, 400, 400, "请填写版本号和版本代码")
+		return
+	}
+	if req.Platform == "" {
+		req.Platform = "android"
+	}
+	var id int64
+	err := a.pool.QueryRow(r.Context(), `INSERT INTO app_versions
+		(version, version_code, platform, file_path, file_size, update_log, is_force, status, push_test, push_early, push_formal)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
+		req.Version, req.VersionCode, req.Platform, req.FilePath, req.FileSize, req.UpdateLog,
+		req.IsForce, req.Status, req.PushTest, req.PushEarly, req.PushFormal).Scan(&id)
+	if err != nil {
+		fail(w, 500, 500, "创建版本失败")
+		return
+	}
+	ok(w, map[string]any{"id": id})
+}
+
+func (a *App) adminFeedback(w http.ResponseWriter, r *http.Request) {
+	page, size := pagination(r)
+	rows, err := a.queryMaps(r.Context(), `SELECT id, uid, title, content, type, status, admin_reply, replied_at, created_at
+		FROM feedback ORDER BY created_at DESC LIMIT $1 OFFSET $2`, size, (page-1)*size)
+	if err != nil {
+		fail(w, 500, 500, "读取反馈失败")
+		return
+	}
+	var total int64
+	_ = a.pool.QueryRow(r.Context(), `SELECT COUNT(*) FROM feedback`).Scan(&total)
+	ok(w, map[string]any{"list": rows, "total": total, "page": page, "size": size})
+}
+
+func pagination(r *http.Request) (int, int) {
+	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+	size, _ := strconv.Atoi(r.URL.Query().Get("size"))
+	if page < 1 {
+		page = 1
+	}
+	if size < 1 || size > 200 {
+		size = 20
+	}
+	return page, size
+}
+
+var _ = time.Now

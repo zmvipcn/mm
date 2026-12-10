@@ -18,6 +18,7 @@
 		A00000000000000000000012 /* MainView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000011 /* MainView.swift */; };
 		A00000000000000000000014 /* ChatView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000013 /* ChatView.swift */; };
 		A00000000000000000000016 /* Sheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000015 /* Sheets.swift */; };
+		B00000000000000000000002 /* LocalCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000001 /* LocalCache.swift */; };
 		A00000000000000000000027 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000026 /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
@@ -33,6 +34,7 @@
 		A00000000000000000000011 /* MainView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainView.swift; sourceTree = "<group>"; };
 		A00000000000000000000013 /* ChatView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatView.swift; sourceTree = "<group>"; };
 		A00000000000000000000015 /* Sheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sheets.swift; sourceTree = "<group>"; };
+		B00000000000000000000001 /* LocalCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalCache.swift; sourceTree = "<group>"; };
 		A00000000000000000000026 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		A00000000000000000000028 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A0000000000000000000001B /* MM.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MM.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -79,6 +81,7 @@
 				A00000000000000000000011 /* MainView.swift */,
 				A00000000000000000000013 /* ChatView.swift */,
 				A00000000000000000000015 /* Sheets.swift */,
+				B00000000000000000000001 /* LocalCache.swift */,
 				A00000000000000000000026 /* Assets.xcassets */,
 				A00000000000000000000028 /* Info.plist */,
 			);
@@ -165,6 +168,7 @@
 				A00000000000000000000012 /* MainView.swift in Sources */,
 				A00000000000000000000014 /* ChatView.swift in Sources */,
 				A00000000000000000000016 /* Sheets.swift in Sources */,
+				B00000000000000000000002 /* LocalCache.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -261,6 +265,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0.0;
+				OTHER_LDFLAGS = "-lsqlite3";
 				PRODUCT_BUNDLE_IDENTIFIER = cn.zmvip.mm;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -285,6 +290,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0.0;
+				OTHER_LDFLAGS = "-lsqlite3";
 				PRODUCT_BUNDLE_IDENTIFIER = cn.zmvip.mm;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;

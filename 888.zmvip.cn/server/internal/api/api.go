@@ -3,21 +3,33 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"io"
 	"log"
 	"net/http"
+	"strconv"
+	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/zmvipcn/zmvip888/server/internal/auth"
 	"github.com/zmvipcn/zmvip888/server/internal/config"
+	"github.com/zmvipcn/zmvip888/server/internal/mm"
 )
 
 type App struct {
 	cfg  config.Config
 	pool *pgxpool.Pool
+	mm   *mm.Client
 }
 
 func New(cfg config.Config, pool *pgxpool.Pool) *App {
-	return &App{cfg: cfg, pool: pool}
+	return &App{
+		cfg:  cfg,
+		pool: pool,
+		mm:   mm.New(cfg.MMBaseURL, cfg.MMAPIKey, cfg.MMOrigin),
+	}
 }
 
 func (a *App) Router() http.Handler {
@@ -29,19 +41,48 @@ func (a *App) Router() http.Handler {
 	mux.HandleFunc("GET /api/readyz", a.readyz)
 	mux.HandleFunc("GET /api/site/config", a.siteConfig)
 	mux.HandleFunc("GET /api/stats", a.stats)
-	return a.cors(a.logRequests(mux))
+
+	mux.HandleFunc("POST /api/auth/login", a.login)
+	mux.HandleFunc("GET /api/auth/me", a.authed(a.me))
+
+	mux.HandleFunc("GET /api/overview", a.authed(a.overview))
+	mux.HandleFunc("GET /api/assets/daily", a.authed(a.dailyAssets))
+	mux.HandleFunc("GET /api/net-values", a.authed(a.netValues))
+	mux.HandleFunc("GET /api/transfers", a.authed(a.transfers))
+	mux.HandleFunc("POST /api/transfers", a.authed(a.createTransfer))
+	mux.HandleFunc("POST /api/transfers/{id}/confirm", a.authed(a.confirmTransfer))
+	mux.HandleFunc("GET /api/stocks", a.stocks)
+	mux.HandleFunc("GET /api/my/stocks", a.authed(a.myStocks))
+	mux.HandleFunc("GET /api/stocks/indices", a.stockIndices)
+	mux.HandleFunc("GET /api/products", a.authed(a.products))
+	mux.HandleFunc("GET /api/notifications", a.authed(a.notifications))
+	mux.HandleFunc("POST /api/notifications/{id}/read", a.authed(a.readNotification))
+	mux.HandleFunc("GET /api/trading-notes", a.authed(a.tradingNotes))
+	mux.HandleFunc("POST /api/trading-notes", a.authed(a.createTradingNote))
+	mux.HandleFunc("PUT /api/trading-notes/{id}", a.authed(a.updateTradingNote))
+	mux.HandleFunc("DELETE /api/trading-notes/{id}", a.authed(a.deleteTradingNote))
+	mux.HandleFunc("GET /api/app/latest", a.latestApp)
+
+	mux.HandleFunc("GET /api/admin/overview", a.admin(a.adminOverview))
+	mux.HandleFunc("GET /api/admin/profiles", a.admin(a.adminProfiles))
+	mux.HandleFunc("GET /api/admin/transfers", a.admin(a.adminTransfers))
+	mux.HandleFunc("POST /api/admin/transfers/{id}/confirm", a.admin(a.adminConfirmTransfer))
+	mux.HandleFunc("GET /api/admin/notifications", a.admin(a.adminNotifications))
+	mux.HandleFunc("POST /api/admin/notifications", a.admin(a.adminCreateNotification))
+	mux.HandleFunc("GET /api/admin/stocks", a.admin(a.adminStocks))
+	mux.HandleFunc("PUT /api/admin/stocks/{id}", a.admin(a.adminUpdateStock))
+	mux.HandleFunc("GET /api/admin/app-versions", a.admin(a.adminAppVersions))
+	mux.HandleFunc("POST /api/admin/app-versions", a.admin(a.adminCreateAppVersion))
+	mux.HandleFunc("GET /api/admin/feedback", a.admin(a.adminFeedback))
+	return a.cors(a.logRequests(a.recoverer(mux)))
 }
 
 func (a *App) healthz(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, envelope{
-		Code:    0,
-		Message: "ok",
-		Data: map[string]any{
-			"status":  "ok",
-			"service": "zmvip888",
-			"version": "0.1.0",
-			"time":    time.Now().Format(time.RFC3339),
-		},
+	ok(w, map[string]any{
+		"status":  "ok",
+		"service": "zmvip888",
+		"version": "1.0.0",
+		"time":    time.Now().Format(time.RFC3339),
 	})
 }
 
@@ -49,82 +90,96 @@ func (a *App) readyz(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 	defer cancel()
 	if err := a.pool.Ping(ctx); err != nil {
-		writeJSON(w, http.StatusServiceUnavailable, envelope{
-			Code:    503,
-			Message: "postgres unavailable",
-			Data:    map[string]any{"status": "degraded", "postgres": false},
-		})
+		fail(w, http.StatusServiceUnavailable, 503, "postgres unavailable")
 		return
 	}
-	writeJSON(w, http.StatusOK, envelope{
-		Code:    0,
-		Message: "ok",
-		Data:    map[string]any{"status": "ready", "postgres": true},
-	})
+	ok(w, map[string]any{"status": "ready", "postgres": true, "mm_configured": a.cfg.MMAPIKey != ""})
 }
 
 func (a *App) info(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, envelope{
-		Code:    0,
-		Message: "ok",
-		Data: map[string]any{
-			"name":       "888.zmvip.cn API",
-			"status":     "ok",
-			"public_url": a.cfg.PublicURL,
-			"health":     "/api/healthz",
-			"ready":      "/api/readyz",
-		},
+	ok(w, map[string]any{
+		"name":       "888.zmvip.cn API",
+		"status":     "ok",
+		"public_url": a.cfg.PublicURL,
+		"health":     "/api/healthz",
+		"ready":      "/api/readyz",
 	})
 }
 
 func (a *App) siteConfig(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, envelope{
-		Code:    0,
-		Message: "ok",
-		Data: map[string]any{
-			"name":        "888.zmvip.cn",
-			"domain":      "888.zmvip.cn",
-			"description": "面向原 888.zmvip.cn 迁移的新一代跨端平台",
-			"version":     "0.1.0",
-			"stack":       []string{"Vue 3", "Go", "ArkUI-X", "ArkTS", "PostgreSQL", "DuckDB"},
-		},
+	ok(w, map[string]any{
+		"name":        "888.zmvip.cn",
+		"domain":      "888.zmvip.cn",
+		"description": "投资记录与资产净值管理",
+		"version":     "1.0.0",
+		"chat":        false,
+		"auth":        "mm-open-api",
 	})
 }
 
 func (a *App) stats(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 	defer cancel()
-
-	count := func(query string) (int64, error) {
-		var n int64
-		err := a.pool.QueryRow(ctx, query).Scan(&n)
-		return n, err
-	}
-	users, err := count(`SELECT COUNT(*) FROM users`)
-	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, envelope{Code: 500, Message: "读取统计失败", Data: nil})
+	var profiles, assets, notifications int64
+	if err := a.pool.QueryRow(ctx, `SELECT COUNT(*) FROM member_profiles`).Scan(&profiles); err != nil {
+		fail(w, 500, 500, "读取统计失败")
 		return
 	}
-	conversations, err := count(`SELECT COUNT(*) FROM conversations`)
-	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, envelope{Code: 500, Message: "读取统计失败", Data: nil})
-		return
-	}
-	messages, err := count(`SELECT COUNT(*) FROM messages WHERE deleted = 0`)
-	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, envelope{Code: 500, Message: "读取统计失败", Data: nil})
-		return
-	}
-	writeJSON(w, http.StatusOK, envelope{
-		Code:    0,
-		Message: "ok",
-		Data: map[string]any{
-			"users":         users,
-			"conversations": conversations,
-			"messages":      messages,
-			"postgres":      true,
-		},
+	_ = a.pool.QueryRow(ctx, `SELECT COUNT(*) FROM daily_assets`).Scan(&assets)
+	_ = a.pool.QueryRow(ctx, `SELECT COUNT(*) FROM notifications`).Scan(&notifications)
+	ok(w, map[string]any{
+		"profiles":      profiles,
+		"daily_assets":  assets,
+		"notifications": notifications,
+		"postgres":      true,
 	})
+}
+
+func (a *App) authed(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		token := strings.TrimSpace(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
+		claims, err := auth.Parse(a.cfg.JWTSecret, token)
+		if err != nil {
+			fail(w, http.StatusUnauthorized, 401, err.Error())
+			return
+		}
+		ctx := context.WithValue(r.Context(), uidKey{}, claims.UID)
+		next(w, r.WithContext(ctx))
+	}
+}
+
+func (a *App) admin(next http.HandlerFunc) http.HandlerFunc {
+	return a.authed(func(w http.ResponseWriter, r *http.Request) {
+		user, err := a.mm.User(r.Context(), uid(r))
+		if err != nil {
+			fail(w, http.StatusBadGateway, 502, err.Error())
+			return
+		}
+		if user.Role != "admin" && user.Role != "super_admin" {
+			fail(w, http.StatusForbidden, 403, "需要管理员权限")
+			return
+		}
+		next(w, r)
+	})
+}
+
+type uidKey struct{}
+
+func uid(r *http.Request) int64 {
+	v, _ := r.Context().Value(uidKey{}).(int64)
+	return v
+}
+
+func pathID(r *http.Request, name string) (int64, error) {
+	return strconv.ParseInt(r.PathValue(name), 10, 64)
+}
+
+func ok(w http.ResponseWriter, data any) {
+	writeJSON(w, http.StatusOK, envelope{Code: 0, Message: "ok", Data: data})
+}
+
+func fail(w http.ResponseWriter, status, code int, message string) {
+	writeJSON(w, status, envelope{Code: code, Message: message, Data: nil})
 }
 
 type envelope struct {
@@ -137,6 +192,54 @@ func writeJSON(w http.ResponseWriter, status int, body envelope) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(body)
+}
+
+func decodeJSON(r *http.Request, out any) error {
+	defer r.Body.Close()
+	dec := json.NewDecoder(io.LimitReader(r.Body, 1<<20))
+	return dec.Decode(out)
+}
+
+func (a *App) queryMaps(ctx context.Context, sql string, args ...any) ([]map[string]any, error) {
+	rows, err := a.pool.Query(ctx, sql, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	fields := rows.FieldDescriptions()
+	result := make([]map[string]any, 0)
+	for rows.Next() {
+		values, err := rows.Values()
+		if err != nil {
+			return nil, err
+		}
+		item := make(map[string]any, len(fields))
+		for i, field := range fields {
+			item[string(field.Name)] = normalizeValue(values[i])
+		}
+		result = append(result, item)
+	}
+	return result, rows.Err()
+}
+
+func normalizeValue(v any) any {
+	switch value := v.(type) {
+	case [16]byte:
+		return strings.ReplaceAll(strings.TrimSpace(string(value[:])), "\x00", "")
+	default:
+		return value
+	}
+}
+
+func (a *App) queryOne(ctx context.Context, sql string, args ...any) (map[string]any, error) {
+	rows, err := a.queryMaps(ctx, sql, args...)
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, pgx.ErrNoRows
+	}
+	return rows[0], nil
 }
 
 func (a *App) cors(next http.Handler) http.Handler {
@@ -179,3 +282,17 @@ func (a *App) logRequests(next http.Handler) http.Handler {
 		log.Printf("%s %s %d %s", r.Method, r.URL.Path, sw.status, time.Since(started).Round(time.Millisecond))
 	})
 }
+
+func (a *App) recoverer(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer func() {
+			if rec := recover(); rec != nil {
+				log.Printf("panic: %v", rec)
+				fail(w, http.StatusInternalServerError, 500, "服务器内部错误")
+			}
+		}()
+		next.ServeHTTP(w, r)
+	})
+}
+
+var errNotFound = errors.New("记录不存在")

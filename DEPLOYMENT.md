@@ -7,7 +7,7 @@
 
 > **2026-12-10 生产变更：MM 已切换为 PostgreSQL `mm_zmvip_cn`（`DB_DRIVER=postgres`），
 > MySQL 库保留为回滚备份，不再作为生产写入库。** 新环境请优先按下文 PostgreSQL 段落配置；
-> 手机端本地缓存使用 SQLite（Android `mm_cache.db`）。迁移/回滚细节见
+> 手机端本地缓存使用 SQLite（Android/iOS/鸿蒙均为 `mm_cache.db` 或 `mm_cache` 本地库）。迁移/回滚细节见
 > [MIGRATION.md](MIGRATION.md) 的“PostgreSQL 切换”章节。
 
 ## 1. 系统架构

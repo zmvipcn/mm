@@ -24,6 +24,10 @@ keys/
 *.p12
 *.mobileprovision
 
+# python
+__pycache__/
+*.pyc
+
 # native artifacts
 app/entry/native/duckdb/third_party/
 *.so
