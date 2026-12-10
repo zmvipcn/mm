@@ -17,7 +17,7 @@
 
 - 已部署目录：`/www/wwwroot/mm.zmvip.cn/888.zmvip.cn`
 - 已启动服务：`zmvip888-server`，监听 `127.0.0.1:18081`
-- 已初始化数据库：本机 PostgreSQL 18，库/角色 `888_zmvip_cn`，连接串仅在 `server/.env`（600）
+- 已初始化数据库：本机 PostgreSQL 18，库/角色 `cn_zmvip_888`，连接串仅在 `server/.env`（600）
 - 已验证：`/api/healthz`、`/api/readyz`、`/api/site/config`、`/api/stats`
 - 未执行 `CUTOVER=1`，线上 `888.zmvip.cn` 仍指向旧站
 
@@ -46,14 +46,14 @@
 ### 1. 准备 PostgreSQL
 
 ```sql
-CREATE USER "888_zmvip_cn" WITH PASSWORD '<DB_PASSWORD>';
-CREATE DATABASE "888_zmvip_cn" OWNER "888_zmvip_cn" ENCODING 'UTF8';
+CREATE USER cn_zmvip_888 WITH PASSWORD '<DB_PASSWORD>';
+CREATE DATABASE cn_zmvip_888 OWNER cn_zmvip_888 ENCODING 'UTF8';
 ```
 
 如果是云数据库，确认服务器出口 IP 已加入白名单，并启用 TLS：
 
 ```text
-postgres://888_zmvip_cn:<PASSWORD>@<PG_HOST>:5432/888_zmvip_cn?sslmode=require
+postgres://cn_zmvip_888:<PASSWORD>@<PG_HOST>:5432/cn_zmvip_888?sslmode=require
 ```
 
 ### 2. 构建
@@ -81,7 +81,7 @@ rsync -a deploy/ root@<SERVER>:/www/wwwroot/mm.zmvip.cn/888.zmvip.cn/deploy/
 ```bash
 ssh root@<SERVER>
 cd /www/wwwroot/mm.zmvip.cn/888.zmvip.cn
-DATABASE_URL='postgres://888_zmvip_cn:<PASSWORD>@127.0.0.1:5432/888_zmvip_cn?sslmode=disable' \
+DATABASE_URL='postgres://cn_zmvip_888:<PASSWORD>@127.0.0.1:5432/cn_zmvip_888?sslmode=disable' \
   bash deploy/install.sh
 ```
 
@@ -133,7 +133,7 @@ systemctl stop zmvip888-server
 ```dotenv
 APP_ENV=production
 APP_ADDR=127.0.0.1:18081
-DATABASE_URL=postgres://888_zmvip_cn:<PASSWORD>@<PG_HOST>:5432/888_zmvip_cn?sslmode=require
+DATABASE_URL=postgres://cn_zmvip_888:<PASSWORD>@<PG_HOST>:5432/cn_zmvip_888?sslmode=require
 AUTO_MIGRATE=true
 PUBLIC_URL=https://888.zmvip.cn
 CORS_ORIGINS=https://888.zmvip.cn
