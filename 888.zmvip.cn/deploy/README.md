@@ -1,25 +1,24 @@
 # 部署说明
 
-## 重要：不要覆盖线上旧站
+## 域名状态（已切换）
 
-`888.zmvip.cn` 当前是线上 ThinkPHP 站点，根目录 `/www/wwwroot/888.zmvip.cn`。
-新项目默认部署到：
+`888.zmvip.cn` 已切换为新站（2026-12-11）。旧 ThinkPHP 站仍保留在
+`888x.zmvip.cn`，根目录 `/www/wwwroot/888.zmvip.cn` 只读、不要改动。
+
+新站部署位置：
 
 - 站点目录：`/www/wwwroot/mm.zmvip.cn/888.zmvip.cn`
-- 后端服务：`zmvip888-server`
-- 后端监听：`127.0.0.1:18081`
-- Nginx 模板：`deploy/nginx/888.zmvip.cn.new.conf`（默认不安装）
+- Nginx root：`/www/wwwroot/mm.zmvip.cn/888.zmvip.cn/web/dist`
+- 后端服务：`zmvip888-server`，监听 `127.0.0.1:18081`
+- Nginx 配置：`/www/server/panel/vhost/nginx/888.zmvip.cn.conf`
+- 配置模板：`deploy/nginx/888.zmvip.cn.new.conf`（与线上一致）
 
-只有执行 `CUTOVER=1 bash deploy/install.sh` 才会备份并替换
-`/www/server/panel/vhost/nginx/888.zmvip.cn.conf`。
+## 当前状态
 
-## 当前预发布状态
-
-- 已部署目录：`/www/wwwroot/mm.zmvip.cn/888.zmvip.cn`
-- 已启动服务：`zmvip888-server`，监听 `127.0.0.1:18081`
-- 已初始化数据库：本机 PostgreSQL 18，库/角色 `cn_zmvip_888`，连接串仅在 `server/.env`（600）
-- 已验证：`/api/healthz`、`/api/readyz`、`/api/site/config`、`/api/stats`
-- 未执行 `CUTOVER=1`，线上 `888.zmvip.cn` 仍指向旧站
+- 域名：`https://888.zmvip.cn/` → 新站；`https://888x.zmvip.cn/` → 旧站（未改）
+- 数据库：本机 PostgreSQL 18，库/角色 `cn_zmvip_888`，连接串仅在 `server/.env`（600）
+- 已验证：`/api/healthz`、登录 `1001/zmvip1001`、`/api/overview`、`/api/admin/overview`
+- 日常发布只需同步 `web/dist` 与 `server/bin/zmvip888-server` 并重启服务，不要重复执行 `CUTOVER=1`
 
 ## 目录
 
