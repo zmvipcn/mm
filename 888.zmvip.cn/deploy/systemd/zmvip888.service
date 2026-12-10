@@ -1,0 +1,20 @@
+[Unit]
+Description=888.zmvip.cn New Platform API
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=www
+Group=www
+WorkingDirectory=/www/wwwroot/888.zmvip.cn-new/server
+EnvironmentFile=/www/wwwroot/888.zmvip.cn-new/server/.env
+ExecStart=/www/wwwroot/888.zmvip.cn-new/server/bin/zmvip888-server
+Restart=always
+RestartSec=3
+LimitNOFILE=65535
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

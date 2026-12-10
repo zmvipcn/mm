@@ -1,0 +1,36 @@
+# dependencies / builds
+node_modules/
+dist/
+web/dist/
+server/bin/
+**/build/
+**/.gradle/
+**/.hvigor/
+**/oh_modules/
+**/.idea/
+**/.DS_Store
+**/local.properties
+**/xcuserdata/
+**/DerivedData/
+**/Pods/
+
+# secrets
+.env
+.env.*
+!.env.example
+keys/
+*.jks
+*.keystore
+*.p12
+*.mobileprovision
+
+# native artifacts
+app/entry/native/duckdb/third_party/
+*.so
+*.a
+*.dylib
+*.apk
+*.aab
+*.ipa
+*.hap
+*.har
