@@ -5,7 +5,7 @@
 - **Web**：Vue 3 + Vite + TypeScript
 - **后端**：Go + REST
 - **客户端**：ArkUI-X + ArkTS（Android / HarmonyOS / iOS 一套代码，待按新接口重建）
-- **云端数据库**：PostgreSQL（独立库 `zmvip888`，与 MM 库分离）
+- **云端数据库**：PostgreSQL（独立库 `888_zmvip_cn`，与 MM 库 `mm_zmvip_cn` 分离）
 - **用户体系**：MM Open API（888 不建用户表、不做用户/手机/邮箱管理）
 - **业务范围**：资产、净值、股票、转让、产品、通知、交易笔记、反馈；**无聊天**
 - **反向代理**：Nginx，后端只监听 `127.0.0.1:18081`
@@ -18,10 +18,10 @@
 
 - 代码、Web 构建、Go 二进制、PostgreSQL 迁移均已完成并通过本地验证。
 - 预发布环境已部署到 `/www/wwwroot/mm.zmvip.cn/888.zmvip.cn`，服务 `zmvip888-server`
-  监听 `127.0.0.1:18081`，使用本机 PostgreSQL 18（库/角色 `zmvip888`）。
+  监听 `127.0.0.1:18081`，使用本机 PostgreSQL 18（库/角色 `888_zmvip_cn`）。
 - `/api/healthz`、`/api/readyz`、`/api/site/config`、`/api/stats` 均返回正常。
 - MM Open API 登录已打通；888 自有 JWT 会话，用户资料实时取 MM。
-- 旧站业务数据已迁移到 `zmvip888`：会员 15、资产 505、净值 1612、转让 118、
+- 旧站业务数据已迁移到 `888_zmvip_cn`：会员 15、资产 505、净值 1612、转让 118、
   通知 424、股票 5、持仓 3、产品 11、指数 479、版本 32、文件 89、反馈 23；
   聊天/好友及操作日志按要求不迁移，旧库未删除。
 - **尚未切换 Nginx**：`https://888.zmvip.cn` 仍是旧 ThinkPHP 站点；新站仍在
@@ -61,9 +61,8 @@ npm run build
 先准备 PostgreSQL，并创建库/用户：
 
 ```sql
-CREATE DATABASE zmvip888;
-CREATE USER zmvip888 WITH PASSWORD '<DB_PASSWORD>';
-GRANT ALL PRIVILEGES ON DATABASE zmvip888 TO zmvip888;
+CREATE USER "888_zmvip_cn" WITH PASSWORD '<DB_PASSWORD>';
+CREATE DATABASE "888_zmvip_cn" OWNER "888_zmvip_cn" ENCODING 'UTF8';
 ```
 
 ```bash
@@ -103,7 +102,7 @@ cd server && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
   go build -trimpath -ldflags "-s -w" -o bin/zmvip888-server ./cmd/server && cd ..
 
 # 2) 部署到独立目录（不会改线上旧站）
-DATABASE_URL='postgres://zmvip888:<PASSWORD>@127.0.0.1:5432/zmvip888?sslmode=disable' \
+DATABASE_URL='postgres://888_zmvip_cn:<PASSWORD>@127.0.0.1:5432/888_zmvip_cn?sslmode=disable' \
   bash deploy/install.sh
 
 # 3) 旧站验收完成后，才执行切换

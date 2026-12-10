@@ -7,14 +7,14 @@
 在 PostgreSQL 实例上创建独立库与账号（示例，密码请自行替换）：
 
 ```sql
-CREATE USER zmvip888 WITH PASSWORD '<strong-password>';
-CREATE DATABASE zmvip888 OWNER zmvip888 ENCODING 'UTF8';
+CREATE USER "888_zmvip_cn" WITH PASSWORD '<strong-password>';
+CREATE DATABASE "888_zmvip_cn" OWNER "888_zmvip_cn" ENCODING 'UTF8';
 ```
 
 然后把连接串写入服务端 `.env`（权限 600）：
 
 ```env
-DATABASE_URL=postgres://zmvip888:<strong-password>@127.0.0.1:5432/zmvip888?sslmode=disable
+DATABASE_URL=postgres://888_zmvip_cn:<strong-password>@127.0.0.1:5432/888_zmvip_cn?sslmode=disable
 AUTO_MIGRATE=true
 ```
 
@@ -42,8 +42,8 @@ curl -s http://127.0.0.1:18081/api/site/config
 ## 备份
 
 ```bash
-PGPASSWORD='<password>' pg_dump -h 127.0.0.1 -U zmvip888 -d zmvip888 -Fc \
-  -f /www/backup/zmvip888-$(date +%Y%m%d%H%M%S).dump
+PGPASSWORD='<password>' pg_dump -h 127.0.0.1 -U "888_zmvip_cn" -d "888_zmvip_cn" -Fc \
+  -f /www/backup/888_zmvip_cn-$(date +%Y%m%d%H%M%S).dump
 ```
 
 恢复前先停 `zmvip888-server`，恢复后重启并检查 `/api/readyz`。

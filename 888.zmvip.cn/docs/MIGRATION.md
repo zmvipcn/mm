@@ -85,7 +85,7 @@ cp -a /www/wwwroot/888.zmvip.cn/.env /root/migrate888/ 2>/dev/null || true
 ## 4. 新环境准备
 
 1. 部署新项目到独立目录（见 `deploy/README.md`），后端 `18081`。
-2. 创建 PostgreSQL 库 `zmvip888` 与独立账号。
+2. 创建 PostgreSQL 库 `888_zmvip_cn` 与同名独立账号。
 3. 新站先只开内测入口（可临时用 `Host` 或内网访问），不切 DNS。
 4. 确认新站 `/api/healthz`、`/api/readyz`、Web 首页正常。
 
@@ -228,7 +228,7 @@ systemctl stop zmvip888-server
 如果新站已写入新数据，先保存新库：
 
 ```bash
-pg_dump ... zmvip888 > /root/migrate888/new_before_rollback.sql
+pg_dump ... 888_zmvip_cn > /root/migrate888/new_before_rollback.sql
 ```
 
 再决定：
