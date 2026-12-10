@@ -29,22 +29,26 @@ type ViewId =
   | 'net'
   | 'notes'
   | 'stocks'
+  | 'ttrading'
   | 'transfers'
   | 'products'
   | 'notifications'
   | 'settings'
+  | 'feedback'
   | 'admin'
 
 const nav = [
-  { id: 'dashboard' as ViewId, label: '首页', section: '交易管理' },
+  { id: 'dashboard' as ViewId, label: '总览', section: '交易管理' },
   { id: 'assets' as ViewId, label: '资产总额', section: '交易管理' },
   { id: 'net' as ViewId, label: '净值管理', section: '交易管理' },
   { id: 'notes' as ViewId, label: '炒股笔记', section: '交易管理' },
-  { id: 'stocks' as ViewId, label: '股票行情', section: '交易管理' },
-  { id: 'transfers' as ViewId, label: '资金划转', section: '资金管理' },
-  { id: 'products' as ViewId, label: '个人投资', section: '资金管理' },
+  { id: 'stocks' as ViewId, label: '交易持仓', section: '交易管理' },
+  { id: 'ttrading' as ViewId, label: '做T记录', section: '交易管理' },
+  { id: 'transfers' as ViewId, label: '基金管理', section: '资金管理' },
+  { id: 'products' as ViewId, label: '对外投资', section: '资金管理' },
   { id: 'notifications' as ViewId, label: '通知中心', section: '消息' },
   { id: 'settings' as ViewId, label: '个人设置', section: '个人中心' },
+  { id: 'feedback' as ViewId, label: '帮助与反馈', section: '个人中心' },
   { id: 'admin' as ViewId, label: '管理后台', section: '管理' },
 ]
 
@@ -62,7 +66,8 @@ const loginBusy = ref(false)
 const loginError = ref('')
 
 const overview = ref<Overview | null>(null)
-const netSeries = ref<NetValueRow[]>([])
+const chartAssets = ref<AssetRow[]>([])
+const chartPeriod = ref<'1m' | '3m' | '6m' | '1y' | 'all'>('6m')
 const assets = ref<AssetRow[]>([])
 const netValues = ref<NetValueRow[]>([])
 const transfers = ref<TransferRow[]>([])
@@ -95,6 +100,11 @@ const adminFeedback = ref<FeedbackRow[]>([])
 const adminMessage = ref('')
 const noticeForm = reactive({ uid: '0', type: 'system', title: '', content: '', link: '' })
 
+const feedbackList = ref<FeedbackRow[]>([])
+const feedbackForm = reactive({ type: 'bug', title: '', content: '' })
+const feedbackBusy = ref(false)
+const feedbackMessage = ref('')
+
 const isAdmin = computed(() => user.value?.role === 'admin' || user.value?.role === 'super_admin')
 const visibleNav = computed(() => nav.filter((item) => item.id !== 'admin' || isAdmin.value))
 const sections = computed(() => {
@@ -108,10 +118,11 @@ const sections = computed(() => {
 })
 
 const netChart = computed(() =>
-  netSeries.value.map((row) => ({ label: row.value_date.slice(5), value: Number(row.net_value) })),
+  chartAssets.value.map((row) => ({ label: row.asset_date.slice(5), value: Number(row.net_value) })),
 )
 
 const latestAsset = computed(() => overview.value?.latest_asset || null)
+const latestNet = computed(() => overview.value?.latest_net || null)
 
 function today() {
   return new Date().toISOString().slice(0, 10)
@@ -220,18 +231,36 @@ async function loadView(id: ViewId) {
   error.value = ''
   try {
     if (id === 'dashboard') {
-      const [info, series] = await Promise.all([api.overview(), api.netValues(monthsAgo(6), today())])
+      const info = await api.overview()
       overview.value = info
-      netSeries.value = series
+      await loadDashboardChart()
     } else if (id === 'assets') {
-      assets.value = await api.dailyAssets(dateFrom.value, dateTo.value)
+      let rows = await api.dailyAssets(dateFrom.value, dateTo.value)
+      if (!rows.length) {
+        rows = await api.dailyAssets('2000-01-01', today())
+        if (rows.length) {
+          dateFrom.value = rows[0].asset_date
+          dateTo.value = rows[rows.length - 1].asset_date
+        }
+      }
+      assets.value = rows
     } else if (id === 'net') {
-      netValues.value = await api.netValues(dateFrom.value, dateTo.value)
+      let rows = await api.netValues(dateFrom.value, dateTo.value)
+      if (!rows.length) {
+        rows = await api.netValues('2000-01-01', today())
+        if (rows.length) {
+          dateFrom.value = rows[0].value_date
+          dateTo.value = rows[rows.length - 1].value_date
+        }
+      }
+      netValues.value = rows
     } else if (id === 'stocks') {
       const [market, mine, indexRows] = await Promise.all([api.stocks(), api.myStocks(), api.indices()])
       stocks.value = market
       myStocks.value = mine
       indices.value = indexRows
+    } else if (id === 'ttrading') {
+      // 旧站该页为「功能开发中」占位，这里保持一致
     } else if (id === 'transfers') {
       const page = await api.transfers()
       transfers.value = page.list
@@ -244,6 +273,8 @@ async function loadView(id: ViewId) {
       notificationUnread.value = page.unread
     } else if (id === 'notes') {
       notes.value = await api.notes()
+    } else if (id === 'feedback') {
+      feedbackList.value = await api.feedback()
     } else if (id === 'admin') {
       await loadAdmin()
     }
@@ -264,6 +295,71 @@ async function selectView(id: ViewId) {
 
 async function reloadDates() {
   await loadView(active.value)
+}
+
+function periodMonths(period: string) {
+  if (period === '1m') return 1
+  if (period === '3m') return 3
+  if (period === '1y') return 12
+  return 6
+}
+
+async function loadDashboardChart() {
+  const from = chartPeriod.value === 'all' ? '2000-01-01' : monthsAgo(periodMonths(chartPeriod.value))
+  let rows = await api.dailyAssets(from, today())
+  if (!rows.length) rows = await api.dailyAssets('2000-01-01', today())
+  chartAssets.value = rows
+}
+
+async function setChartPeriod(period: '1m' | '3m' | '6m' | '1y' | 'all') {
+  chartPeriod.value = period
+  try {
+    await loadDashboardChart()
+  } catch (err) {
+    error.value = messageOf(err)
+  }
+}
+
+async function submitFeedback() {
+  if (!feedbackForm.title.trim()) {
+    feedbackMessage.value = '请填写反馈标题'
+    return
+  }
+  if (!feedbackForm.content.trim()) {
+    feedbackMessage.value = '请填写反馈内容'
+    return
+  }
+  feedbackBusy.value = true
+  feedbackMessage.value = ''
+  try {
+    await api.createFeedback({
+      title: feedbackForm.title.trim(),
+      content: feedbackForm.content.trim(),
+      type: feedbackForm.type,
+    })
+    feedbackForm.title = ''
+    feedbackForm.content = ''
+    feedbackMessage.value = '反馈已提交，我们会尽快处理'
+    feedbackList.value = await api.feedback()
+  } catch (err) {
+    feedbackMessage.value = messageOf(err)
+  } finally {
+    feedbackBusy.value = false
+  }
+}
+
+function feedbackType(type: string) {
+  if (type === 'bug') return '问题反馈'
+  if (type === 'suggestion') return '功能建议'
+  if (type === 'question') return '使用疑问'
+  return '其他'
+}
+
+function feedbackStatus(status: string) {
+  if (status === 'pending') return '待处理'
+  if (status === 'replied') return '已回复'
+  if (status === 'closed') return '已关闭'
+  return status
 }
 
 async function submitTransfer() {
@@ -502,11 +598,22 @@ onMounted(loadMe)
       <div v-if="loading" class="loading">加载中…</div>
 
       <section v-if="active === 'dashboard'" class="view">
+        <div class="quick-actions">
+          <button class="button" type="button" @click="selectView('assets')">记录资产</button>
+          <button class="button" type="button" @click="selectView('transfers')">资金划转</button>
+          <button class="button" type="button" @click="selectView('stocks')">添加交易</button>
+        </div>
+
         <div class="stat-grid">
           <article class="stat-card accent">
             <span>总资产</span>
             <strong>¥{{ money(latestAsset?.total_asset) }}</strong>
-            <small>{{ latestAsset ? dateText(latestAsset.asset_date) : '暂无资产记录' }}</small>
+            <small>{{ latestAsset ? '截至 ' + dateText(latestAsset.asset_date) : '暂无资产记录' }}</small>
+          </article>
+          <article class="stat-card">
+            <span>当前净值</span>
+            <strong>{{ latestNet ? Number(latestNet.net_value).toFixed(4) : '—' }}</strong>
+            <small>{{ latestNet ? '截至 ' + dateText(latestNet.value_date) : '暂无净值记录' }}</small>
           </article>
           <article class="stat-card">
             <span>今日盈亏</span>
@@ -516,19 +623,21 @@ onMounted(loadMe)
           <article class="stat-card">
             <span>本周盈亏</span>
             <strong :class="tone(latestAsset?.weekly_profit)">{{ signedMoney(latestAsset?.weekly_profit) }}</strong>
-            <small>最近一次记录</small>
+            <small>截至 {{ latestAsset ? dateText(latestAsset.asset_date) : '—' }}</small>
           </article>
           <article class="stat-card">
             <span>本月盈亏</span>
             <strong :class="tone(latestAsset?.monthly_profit)">{{ signedMoney(latestAsset?.monthly_profit) }}</strong>
-            <small>最近一次记录</small>
+            <small>截至 {{ latestAsset ? dateText(latestAsset.asset_date) : '—' }}</small>
           </article>
         </div>
 
         <div class="panel chart-panel">
           <div class="panel-head">
             <div><p class="eyebrow">NET VALUE</p><h2>净值走势</h2></div>
-            <span class="muted">近 6 个月</span>
+            <div class="period-tabs">
+              <button v-for="p in ([['1m','近1月'],['3m','近3月'],['6m','近6月'],['1y','近1年'],['all','全部']] as const)" :key="p[0]" class="button tiny" :class="{ primary: chartPeriod === p[0] }" type="button" @click="setChartPeriod(p[0])">{{ p[1] }}</button>
+            </div>
           </div>
           <LineChart :points="netChart" :height="280" />
         </div>
@@ -656,6 +765,14 @@ onMounted(loadMe)
         </div>
       </section>
 
+      <section v-else-if="active === 'ttrading'" class="view">
+        <div class="panel placeholder">
+          <p class="eyebrow">T-TRADING</p>
+          <h2>做T记录</h2>
+          <p class="muted">功能正在开发中，敬请期待…</p>
+        </div>
+      </section>
+
       <section v-else-if="active === 'transfers'" class="view">
         <div class="two-col">
           <div class="panel">
@@ -769,6 +886,40 @@ onMounted(loadMe)
             <h2>账号由 MM 管理</h2>
             <p class="muted">888 新站不提供独立注册、手机号或邮箱修改。昵称、头像、密码与好友关系请在 MM 客户端维护，888 登录时实时读取。</p>
             <button class="button primary" type="button" @click="logout">退出当前账号</button>
+          </div>
+        </div>
+      </section>
+
+      <section v-else-if="active === 'feedback'" class="view">
+        <div class="two-col">
+          <div class="panel">
+            <div class="panel-head"><div><p class="eyebrow">NEW FEEDBACK</p><h2>提交反馈</h2></div></div>
+            <div class="form-grid">
+              <label class="full"><span>反馈类型</span>
+                <select v-model="feedbackForm.type">
+                  <option value="bug">问题反馈</option>
+                  <option value="suggestion">功能建议</option>
+                  <option value="question">使用疑问</option>
+                  <option value="other">其他</option>
+                </select>
+              </label>
+              <label class="full"><span>标题</span><input v-model="feedbackForm.title" placeholder="简要描述问题" /></label>
+              <label class="full"><span>内容</span><textarea v-model="feedbackForm.content" rows="7" placeholder="请详细描述，便于我们定位处理"></textarea></label>
+              <button class="button primary" type="button" :disabled="feedbackBusy" @click="submitFeedback">{{ feedbackBusy ? '提交中…' : '提交反馈' }}</button>
+            </div>
+            <p v-if="feedbackMessage" class="form-message">{{ feedbackMessage }}</p>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><div><p class="eyebrow">HISTORY</p><h2>我的反馈</h2></div><span class="pill">{{ feedbackList.length }} 条</span></div>
+            <div class="notice-list large">
+              <div v-for="row in feedbackList" :key="row.id" class="notice">
+                <strong>{{ row.title }}</strong>
+                <span>{{ row.content }}</span>
+                <small>{{ feedbackType(row.type) }} · {{ feedbackStatus(row.status) }} · {{ dateTime(row.created_at) }}</small>
+                <p v-if="row.admin_reply" class="reply"><em>管理员回复：</em>{{ row.admin_reply }}</p>
+              </div>
+              <p v-if="!feedbackList.length" class="empty">暂无反馈记录</p>
+            </div>
           </div>
         </div>
       </section>

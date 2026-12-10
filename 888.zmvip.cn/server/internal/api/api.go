@@ -61,6 +61,8 @@ func (a *App) Router() http.Handler {
 	mux.HandleFunc("POST /api/trading-notes", a.authed(a.createTradingNote))
 	mux.HandleFunc("PUT /api/trading-notes/{id}", a.authed(a.updateTradingNote))
 	mux.HandleFunc("DELETE /api/trading-notes/{id}", a.authed(a.deleteTradingNote))
+	mux.HandleFunc("GET /api/feedback", a.authed(a.feedbackList))
+	mux.HandleFunc("POST /api/feedback", a.authed(a.createFeedback))
 	mux.HandleFunc("GET /api/app/latest", a.latestApp)
 
 	mux.HandleFunc("GET /api/admin/overview", a.admin(a.adminOverview))

@@ -20,8 +20,11 @@ const bounds = computed(() => {
   if (!values.length) return { min: 0, max: 1 }
   const min = Math.min(...values)
   const max = Math.max(...values)
-  const span = max - min || Math.abs(max) || 1
-  return { min: min - span * 0.08, max: max + span * 0.08 }
+  const mid = (min + max) / 2
+  const raw = max - min
+  const floor = Math.max(Math.abs(mid) * 0.02, 0.02)
+  const span = Math.max(raw, floor)
+  return { min: mid - span / 2 - span * 0.08, max: mid + span / 2 + span * 0.08 }
 })
 
 const shape = computed(() => {
@@ -53,6 +56,7 @@ function format(value: number) {
 
 <template>
   <div class="chart" :style="{ height: `${height}px` }">
+    <div class="chart-plot">
     <svg v-if="points.length > 1" :viewBox="`0 0 ${width} ${height}`" preserveAspectRatio="none" role="img">
       <defs>
         <linearGradient id="chartFill" x1="0" y1="0" x2="0" y2="1">
@@ -73,6 +77,7 @@ function format(value: number) {
       />
     </svg>
     <div v-else class="chart-empty">暂无数据</div>
+    </div>
     <div v-if="points.length" class="chart-axis">
       <span v-for="item in labels" :key="item.label">{{ item.label }}</span>
     </div>

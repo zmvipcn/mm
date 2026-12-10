@@ -581,6 +581,52 @@ func (a *App) adminCreateAppVersion(w http.ResponseWriter, r *http.Request) {
 	ok(w, map[string]any{"id": id})
 }
 
+func (a *App) feedbackList(w http.ResponseWriter, r *http.Request) {
+	u := uid(r)
+	rows, err := a.queryMaps(r.Context(), `SELECT id, uid, title, content, type, status, admin_reply, replied_at, created_at
+		FROM feedback WHERE uid = $1 ORDER BY created_at DESC LIMIT 100`, u)
+	if err != nil {
+		fail(w, 500, 500, "读取反馈失败")
+		return
+	}
+	ok(w, rows)
+}
+
+func (a *App) createFeedback(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Title   string `json:"title"`
+		Content string `json:"content"`
+		Type    string `json:"type"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		fail(w, 400, 400, "参数错误")
+		return
+	}
+	req.Title = strings.TrimSpace(req.Title)
+	req.Content = strings.TrimSpace(req.Content)
+	if req.Title == "" {
+		fail(w, 400, 400, "请填写反馈标题")
+		return
+	}
+	if req.Content == "" {
+		fail(w, 400, 400, "请填写反馈内容")
+		return
+	}
+	switch req.Type {
+	case "bug", "suggestion", "question", "other":
+	default:
+		req.Type = "other"
+	}
+	u := uid(r)
+	var id int64
+	if err := a.pool.QueryRow(r.Context(), `INSERT INTO feedback (uid, title, content, type, status)
+		VALUES ($1, $2, $3, $4, 'pending') RETURNING id`, u, req.Title, req.Content, req.Type).Scan(&id); err != nil {
+		fail(w, 500, 500, "提交失败")
+		return
+	}
+	ok(w, map[string]any{"id": id})
+}
+
 func (a *App) adminFeedback(w http.ResponseWriter, r *http.Request) {
 	page, size := pagination(r)
 	rows, err := a.queryMaps(r.Context(), `SELECT id, uid, title, content, type, status, admin_reply, replied_at, created_at

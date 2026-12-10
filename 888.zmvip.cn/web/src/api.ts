@@ -312,6 +312,12 @@ export const api = {
   latestApp(platform = 'android') {
     return request<AppVersionRow>(`/api/app/latest${query({ platform })}`)
   },
+  feedback() {
+    return request<FeedbackRow[]>('/api/feedback')
+  },
+  createFeedback(payload: { title: string; content: string; type: string }) {
+    return request<{ id: number }>('/api/feedback', { method: 'POST', body: JSON.stringify(payload) })
+  },
   adminOverview() {
     return request<Record<string, number>>('/api/admin/overview')
   },
