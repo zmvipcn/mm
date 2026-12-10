@@ -902,8 +902,8 @@ cd /workspace/app/android && /opt/gradle-8.7/bin/gradle assembleRelease --no-dae
 
 ## PostgreSQL 生产配置（2026-12-10 起）
 
-- `DB_DRIVER=postgres`，`DATABASE_URL=postgres://mm_zmvip_cn:<PASSWORD>@127.0.0.1:5432/mm_zmvip_cn?sslmode=disable`。
+- 源码仅支持 PostgreSQL：`DATABASE_URL=postgres://mm_zmvip_cn:<PASSWORD>@127.0.0.1:5432/mm_zmvip_cn?sslmode=disable`。
 - PostgreSQL 18.7，客户端 `/www/server/pgsql/bin/psql`（默认不在 `PATH`）。
 - 建库示例：`CREATE ROLE mm_zmvip_cn LOGIN PASSWORD '<PASSWORD>'; CREATE DATABASE mm_zmvip_cn OWNER mm_zmvip_cn;`
 - 后端首次启动自动建表；systemd 需 `After=network-online.target postgresql.service redis.service`。
-- MySQL 仅保留为回滚备份，不再作为生产库；备份见 `/root/migrate-mm/`。
+- 旧 MySQL 库仅作为历史备份保留，源码不再支持 MySQL；备份见 `/root/migrate-mm/`。

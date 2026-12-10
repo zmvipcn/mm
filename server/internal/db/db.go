@@ -11,33 +11,17 @@ import (
 	"github.com/zmvipcn/mm/server/internal/config"
 	"golang.org/x/crypto/bcrypt"
 
-	_ "github.com/go-sql-driver/mysql"
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
-
-//go:embed migrations/*.sql
-var migrationFS embed.FS
 
 //go:embed migrations_pg/*.sql
 var migrationPGFS embed.FS
 
 func Open(cfg *config.Config) (*DB, error) {
-	driver := strings.ToLower(strings.TrimSpace(cfg.DBDriver))
-	if driver == "" {
-		driver = "mysql"
+	if strings.TrimSpace(cfg.PostgresURL) == "" {
+		return nil, fmt.Errorf("DATABASE_URL is required")
 	}
-	var (
-		pool *sql.DB
-		err  error
-	)
-	switch driver {
-	case "postgres", "postgresql", "pg":
-		driver = "postgres"
-		pool, err = sql.Open("pgx", cfg.PostgresURL)
-	default:
-		driver = "mysql"
-		pool, err = sql.Open("mysql", cfg.MySQLDSN)
-	}
+	pool, err := sql.Open("pgx", cfg.PostgresURL)
 	if err != nil {
 		return nil, err
 	}
@@ -48,36 +32,11 @@ func Open(cfg *config.Config) (*DB, error) {
 		pool.Close()
 		return nil, err
 	}
-	return &DB{DB: pool, driver: driver}, nil
+	return &DB{DB: pool}, nil
 }
 
 func Migrate(pool *DB) error {
-	if pool.Dialect() == "postgres" {
-		return migratePostgres(pool)
-	}
-	entries, err := migrationFS.ReadDir("migrations")
-	if err != nil {
-		return err
-	}
-	for _, entry := range entries {
-		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".sql") {
-			continue
-		}
-		raw, err := migrationFS.ReadFile("migrations/" + entry.Name())
-		if err != nil {
-			return err
-		}
-		for _, stmt := range strings.Split(string(raw), ";") {
-			stmt = strings.TrimSpace(stmt)
-			if stmt == "" {
-				continue
-			}
-			if _, err := pool.Exec(stmt); err != nil {
-				return fmt.Errorf("migration %s: %w", entry.Name(), err)
-			}
-		}
-	}
-	return nil
+	return migratePostgres(pool)
 }
 
 func migratePostgres(pool *DB) error {
@@ -225,11 +184,7 @@ func SeedAdmin(pool *DB, cfg *config.Config) error {
 	if err != nil {
 		return err
 	}
-	seqSQL := "INSERT INTO settings (k, v) VALUES ('uid_seq', '1000') ON DUPLICATE KEY UPDATE v = GREATEST(v, '1000')"
-	if pool.Dialect() == "postgres" {
-		seqSQL = "INSERT INTO settings (k, v) VALUES ('uid_seq', '1000') ON CONFLICT (k) DO UPDATE SET v = GREATEST(settings.v::int, 1000)::text"
-	}
-	if _, err := pool.Exec(seqSQL); err != nil {
+	if _, err := pool.Exec("INSERT INTO settings (k, v) VALUES ('uid_seq', '1000') ON CONFLICT (k) DO UPDATE SET v = GREATEST(settings.v::int, 1000)::text"); err != nil {
 		return err
 	}
 	log.Printf("seeded super admin uid=1000 username=%s", cfg.AdminUsername)

@@ -550,10 +550,9 @@ mysqldump ... mm_zmvip_cn | gzip > /root/migrate/mm_db_new_before_rollback.sql.g
 
 ## PostgreSQL 切换（2026-12-10）
 
-生产已从 MySQL 切到本机 PostgreSQL 18.7，`server/.env` 关键配置：
+生产已从 MySQL 切到本机 PostgreSQL 18.7，源码现仅支持 PostgreSQL。`server/.env` 关键配置：
 
 ```bash
-DB_DRIVER=postgres
 DATABASE_URL=postgres://mm_zmvip_cn:<PASSWORD>@127.0.0.1:5432/mm_zmvip_cn?sslmode=disable
 ```
 
@@ -563,5 +562,5 @@ DATABASE_URL=postgres://mm_zmvip_cn:<PASSWORD>@127.0.0.1:5432/mm_zmvip_cn?sslmod
 2. 后端启动时自动执行 `server/internal/db/migrations_pg/001_schema.sql`；数据由 `cmd/migrate-pg` 从 MySQL 一次性复制。
 3. `mm-server.service` 的 `After=` 已加入 `postgresql.service`。
 4. 切换前备份在 `/root/migrate-mm/`（MySQL dump、旧 `.env`、旧二进制）；旧 MySQL 库未删除，可回滚。
-5. 回滚：恢复备份 `.env`（`DB_DRIVER=mysql`）和旧二进制，重启 `mm-server`。
+5. 回滚：恢复 cutover 前的旧二进制与对应 `.env`，重启 `mm-server`；当前源码已不再编译 MySQL 驱动。
 6. 手机端本地缓存改为 SQLite：Android/iOS 使用 `mm_cache.db`、鸿蒙使用 `mm_cache` 关系库（`cache_entries` 表），不再写 JSON 文件。

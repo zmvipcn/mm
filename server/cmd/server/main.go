@@ -13,37 +13,30 @@ import (
 	"github.com/zmvipcn/mm/server/internal/api"
 	"github.com/zmvipcn/mm/server/internal/cache"
 	"github.com/zmvipcn/mm/server/internal/config"
-	mysqldb "github.com/zmvipcn/mm/server/internal/db"
+	mmdb "github.com/zmvipcn/mm/server/internal/db"
 	"github.com/zmvipcn/mm/server/internal/ws"
 )
 
 func main() {
 	cfg := config.Load()
-	switch cfg.DBDriver {
-	case "postgres", "postgresql", "pg":
-		if cfg.PostgresURL == "" {
-			log.Fatal("DATABASE_URL is required when DB_DRIVER=postgres")
-		}
-	default:
-		if cfg.MySQLDSN == "" {
-			log.Fatal("MYSQL_DSN is required")
-		}
+	if cfg.PostgresURL == "" {
+		log.Fatal("DATABASE_URL is required")
 	}
 
 	if err := os.MkdirAll(cfg.UploadDir, 0755); err != nil {
 		log.Fatalf("create upload dir: %v", err)
 	}
 
-	pool, err := mysqldb.Open(cfg)
+	pool, err := mmdb.Open(cfg)
 	if err != nil {
 		log.Fatalf("connect database: %v", err)
 	}
 	defer pool.Close()
 
-	if err := mysqldb.Migrate(pool); err != nil {
+	if err := mmdb.Migrate(pool); err != nil {
 		log.Fatalf("migrate: %v", err)
 	}
-	if err := mysqldb.SeedAdmin(pool, cfg); err != nil {
+	if err := mmdb.SeedAdmin(pool, cfg); err != nil {
 		log.Fatalf("seed admin: %v", err)
 	}
 

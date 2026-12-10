@@ -8,26 +8,19 @@ import (
 	"strings"
 )
 
-// DB wraps *sql.DB and rewrites MySQL-style placeholders for PostgreSQL.
+// DB wraps *sql.DB and rewrites ? placeholders for PostgreSQL.
 type DB struct {
 	*sql.DB
-	driver string
 }
 
-// Tx wraps *sql.Tx and rewrites MySQL-style placeholders for PostgreSQL.
+// Tx wraps *sql.Tx and rewrites ? placeholders for PostgreSQL.
 type Tx struct {
 	*sql.Tx
-	driver string
 }
 
-func (d *DB) Dialect() string { return d.driver }
+func (d *DB) Dialect() string { return "postgres" }
 
-func (d *DB) bind(query string) string {
-	if d.driver == "postgres" {
-		return Rebind(query)
-	}
-	return query
-}
+func (d *DB) bind(query string) string { return Rebind(query) }
 
 func (d *DB) Exec(query string, args ...any) (sql.Result, error) {
 	return d.DB.Exec(d.bind(query), args...)
@@ -58,7 +51,7 @@ func (d *DB) Begin() (*Tx, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Tx{Tx: tx, driver: d.driver}, nil
+	return &Tx{Tx: tx}, nil
 }
 
 func (d *DB) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) {
@@ -66,22 +59,17 @@ func (d *DB) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Tx{Tx: tx, driver: d.driver}, nil
+	return &Tx{Tx: tx}, nil
 }
 
 // InsertReturningID inserts a row and returns its auto-increment/identity id.
 func (d *DB) InsertReturningID(query string, args ...any) (int64, error) {
-	return insertReturningID(d, d.driver, query, args...)
+	return insertReturningID(d, query, args...)
 }
 
-func (t *Tx) Dialect() string { return t.driver }
+func (t *Tx) Dialect() string { return "postgres" }
 
-func (t *Tx) bind(query string) string {
-	if t.driver == "postgres" {
-		return Rebind(query)
-	}
-	return query
-}
+func (t *Tx) bind(query string) string { return Rebind(query) }
 
 func (t *Tx) Exec(query string, args ...any) (sql.Result, error) {
 	return t.Tx.Exec(t.bind(query), args...)
@@ -108,7 +96,7 @@ func (t *Tx) QueryRowContext(ctx context.Context, query string, args ...any) *sq
 }
 
 func (t *Tx) InsertReturningID(query string, args ...any) (int64, error) {
-	return insertReturningID(t, t.driver, query, args...)
+	return insertReturningID(t, query, args...)
 }
 
 type execQueryRower interface {
@@ -116,14 +104,7 @@ type execQueryRower interface {
 	QueryRow(query string, args ...any) *sql.Row
 }
 
-func insertReturningID(q execQueryRower, driver, query string, args ...any) (int64, error) {
-	if driver != "postgres" {
-		res, err := q.Exec(query, args...)
-		if err != nil {
-			return 0, err
-		}
-		return res.LastInsertId()
-	}
+func insertReturningID(q execQueryRower, query string, args ...any) (int64, error) {
 	var id int64
 	if err := q.QueryRow(strings.TrimSpace(query)+" RETURNING id", args...).Scan(&id); err != nil {
 		return 0, err
@@ -131,7 +112,7 @@ func insertReturningID(q execQueryRower, driver, query string, args ...any) (int
 	return id, nil
 }
 
-// Rebind converts MySQL-style ? placeholders to PostgreSQL $1, $2 ... while
+// Rebind converts ? placeholders to PostgreSQL $1, $2 ... while
 // leaving quoted strings and comments untouched.
 func Rebind(query string) string {
 	if !strings.Contains(query, "?") {
@@ -219,10 +200,6 @@ func (d *DB) InsertIgnore(table string, columns []string, values ...any) (sql.Re
 	}
 	q := fmt.Sprintf("INSERT INTO %s (%s) VALUES (%s)",
 		table, strings.Join(columns, ", "), strings.Join(placeholders, ", "))
-	if d.driver == "postgres" {
-		q += " ON CONFLICT DO NOTHING"
-	} else {
-		q = "INSERT IGNORE" + strings.TrimPrefix(q, "INSERT")
-	}
+	q += " ON CONFLICT DO NOTHING"
 	return d.Exec(q, values...)
 }
