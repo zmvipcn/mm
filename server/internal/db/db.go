@@ -65,6 +65,9 @@ func SeedAdmin(pool *sql.DB, cfg *config.Config) error {
 	if count > 0 {
 		return nil
 	}
+	if cfg.AdminPassword == "" {
+		return fmt.Errorf("ADMIN_PASSWORD is required for initial admin seed")
+	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(cfg.AdminPassword), bcrypt.DefaultCost)
 	if err != nil {
 		return err

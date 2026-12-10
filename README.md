@@ -20,7 +20,9 @@ mm/
 └── docs/                架构与 API 文档
 ```
 
-- 部署：[deploy/README.md](deploy/README.md)
+- 部署与运维：[DEPLOYMENT.md](DEPLOYMENT.md)
+- 迁移手册：[MIGRATION.md](MIGRATION.md)
+- 快速部署：[deploy/README.md](deploy/README.md)
 - 架构：[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - 接口：[docs/API.md](docs/API.md)
 
@@ -61,7 +63,7 @@ DB_PASS='MySQL密码' REDIS_PASSWORD='Redis密码' \
   ADMIN_PASSWORD='管理员密码' bash deploy/install.sh
 ```
 
-后端默认监听 `18080`，Nginx 负责 HTTPS、静态资源与 `/api` 反向代理。
+后端默认只监听 `127.0.0.1:18080`（`APP_HOST`），Nginx 负责 HTTPS、静态资源与 `/api` 反向代理；详情见 [DEPLOYMENT.md](DEPLOYMENT.md)。
 
 ## 原生客户端
 

@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ENV_FILE="$ROOT/server/.env"
 
-mkdir -p "$ROOT/uploads" "$ROOT/downloads" "$ROOT/server/bin" "$ROOT/logs"
+mkdir -p "$ROOT/uploads" "$ROOT/downloads" "$ROOT/server/bin" "$ROOT/server/private" "$ROOT/logs"
 
 if [ ! -f "$ENV_FILE" ]; then
   : "${DB_PASS:?请先设置 DB_PASS 环境变量（MySQL 密码）}"
@@ -15,9 +15,11 @@ if [ ! -f "$ENV_FILE" ]; then
   fi
   JWT_SECRET="${JWT_SECRET:-$(openssl rand -hex 32)}"
   REDIS_PASSWORD="${REDIS_PASSWORD:-}"
+  APP_HOST="${APP_HOST:-127.0.0.1}"
   APP_PORT="${APP_PORT:-18080}"
   cat > "$ENV_FILE" <<EOF
 APP_ENV=production
+APP_HOST=${APP_HOST}
 APP_PORT=${APP_PORT}
 MYSQL_DSN=mm_zmvip_cn:${DB_PASS}@tcp(127.0.0.1:3306)/mm_zmvip_cn?charset=utf8mb4&parseTime=true&loc=Local
 REDIS_ADDR=127.0.0.1:6379
@@ -26,6 +28,8 @@ REDIS_DB=0
 JWT_SECRET=${JWT_SECRET}
 JWT_HOURS=168
 UPLOAD_DIR=${ROOT}/uploads
+DOWNLOAD_DIR=${ROOT}/downloads
+PRIVATE_DIR=${ROOT}/server/private
 PUBLIC_BASE_URL=https://mm.zmvip.cn
 ADMIN_USERNAME=admin
 ADMIN_PASSWORD=${ADMIN_PASSWORD}

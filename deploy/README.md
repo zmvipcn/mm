@@ -1,5 +1,7 @@
 # 部署说明
 
+> 完整部署/运维手册见 [../DEPLOYMENT.md](../DEPLOYMENT.md)，迁移见 [../MIGRATION.md](../MIGRATION.md)。
+
 生产环境：AlmaLinux 9 + 宝塔面板（Nginx / MySQL / Redis），站点目录
 `/www/wwwroot/mm.zmvip.cn/`，域名 <https://mm.zmvip.cn>。
 
@@ -23,7 +25,7 @@
 - 默认复用 `888.zmvip.cn` 的证书：
   `/www/server/panel/vhost/cert/888.zmvip.cn/{fullchain.pem,privkey.pem}`
   若证书路径不同，修改 `deploy/nginx/mm.zmvip.cn.conf` 后重新部署。
-- 后端端口默认 `18080`（服务器 `8080` 已被其他站点占用，勿混用）。
+- 后端默认只监听 `127.0.0.1:18080`（`APP_HOST=127.0.0.1`，服务器 `8080` 已被其他站点占用，勿混用）。
 
 ## 3. 构建
 
@@ -62,7 +64,7 @@ bash deploy/install.sh
 4. 覆盖宝塔站点配置 `/www/server/panel/vhost/nginx/mm.zmvip.cn.conf`。
 5. `nginx -t` -> 重启后端 -> reload Nginx。
 
-可选环境变量：`APP_PORT`（默认 18080）、`JWT_SECRET`、`REDIS_DB`。
+可选环境变量：`APP_HOST`（默认 127.0.0.1）、`APP_PORT`（默认 18080）、`JWT_SECRET`、`REDIS_DB`。
 已有 `.env` 时，上述变量不会再生效，请直接编辑 `server/.env` 并重启服务。
 
 ## 5. 验证

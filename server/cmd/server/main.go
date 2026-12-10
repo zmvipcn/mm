@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -18,6 +19,9 @@ import (
 
 func main() {
 	cfg := config.Load()
+	if cfg.MySQLDSN == "" {
+		log.Fatal("MYSQL_DSN is required")
+	}
 
 	if err := os.MkdirAll(cfg.UploadDir, 0755); err != nil {
 		log.Fatalf("create upload dir: %v", err)
@@ -44,14 +48,15 @@ func main() {
 	hub := ws.NewHub(redisCache)
 	app := api.New(cfg, pool, redisCache, hub)
 
+	addr := net.JoinHostPort(cfg.Host, cfg.Port)
 	srv := &http.Server{
-		Addr:              ":" + cfg.Port,
+		Addr:              addr,
 		Handler:           app.Router(),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
 	go func() {
-		log.Printf("mm server listening on :%s (env=%s)", cfg.Port, cfg.AppEnv)
+		log.Printf("mm server listening on %s (env=%s)", addr, cfg.AppEnv)
 		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Fatalf("listen: %v", err)
 		}
