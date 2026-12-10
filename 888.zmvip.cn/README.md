@@ -11,13 +11,13 @@
 - **反向代理**：Nginx，后端只监听 `127.0.0.1:18081`
 
 > 当前是独立新项目：旧站 `https://888.zmvip.cn`（ThinkPHP）仍在线上运行，
-> 新项目部署到 `/www/wwwroot/888.zmvip.cn-new`，不会覆盖旧站。
+> 新项目部署到 `/www/wwwroot/mm.zmvip.cn/888.zmvip.cn`，不会覆盖旧站。
 > 正式切换必须单独执行备份、数据迁移、验收与回滚流程，见 `docs/MIGRATION.md`。
 
 ## 当前状态
 
 - 代码、Web 构建、Go 二进制、PostgreSQL 迁移均已完成并通过本地验证。
-- 预发布环境已部署到 `/www/wwwroot/888.zmvip.cn-new`，服务 `zmvip888-server`
+- 预发布环境已部署到 `/www/wwwroot/mm.zmvip.cn/888.zmvip.cn`，服务 `zmvip888-server`
   监听 `127.0.0.1:18081`，使用本机 PostgreSQL 18（库/角色 `zmvip888`）。
 - `/api/healthz`、`/api/readyz`、`/api/site/config`、`/api/stats` 均返回正常。
 - MM Open API 登录已打通；888 自有 JWT 会话，用户资料实时取 MM。
@@ -25,7 +25,7 @@
   通知 424、股票 5、持仓 3、产品 11、指数 479、版本 32、文件 89、反馈 23；
   聊天/好友及操作日志按要求不迁移，旧库未删除。
 - **尚未切换 Nginx**：`https://888.zmvip.cn` 仍是旧 ThinkPHP 站点；新站仍在
-  `/www/wwwroot/888.zmvip.cn-new`、`127.0.0.1:18081`。
+  `/www/wwwroot/mm.zmvip.cn/888.zmvip.cn`、`127.0.0.1:18081`。
 - Web 业务页与 APP 仍待重建；当前 Web 为项目状态页。
 - ArkUI-X 客户端源码完整，但当前开发机无 ArkUI-X SDK，尚未产出 APK/IPA/HAP。
 

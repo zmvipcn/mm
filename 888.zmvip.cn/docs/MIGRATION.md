@@ -3,7 +3,7 @@
 > 旧站 `https://888.zmvip.cn` 当前是线上 ThinkPHP 站点，根目录
 > `/www/wwwroot/888.zmvip.cn`，Nginx 配置
 > `/www/server/panel/vhost/nginx/888.zmvip.cn.conf`。
-> 新项目位于 `/www/wwwroot/888.zmvip.cn-new`，默认不接管域名。
+> 新项目位于 `/www/wwwroot/mm.zmvip.cn/888.zmvip.cn`，默认不接管域名。
 > **本文是执行清单，不代表已经迁移。**
 
 ## 1. 迁移原则
@@ -190,7 +190,7 @@ systemctl stop <旧站 PHP-FPM 或维护模式>
 ### 7.4 切换
 
 ```bash
-cd /www/wwwroot/888.zmvip.cn-new
+cd /www/wwwroot/mm.zmvip.cn/888.zmvip.cn
 CUTOVER=1 bash deploy/install.sh
 ```
 

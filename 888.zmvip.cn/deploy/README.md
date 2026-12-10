@@ -5,7 +5,7 @@
 `888.zmvip.cn` 当前是线上 ThinkPHP 站点，根目录 `/www/wwwroot/888.zmvip.cn`。
 新项目默认部署到：
 
-- 站点目录：`/www/wwwroot/888.zmvip.cn-new`
+- 站点目录：`/www/wwwroot/mm.zmvip.cn/888.zmvip.cn`
 - 后端服务：`zmvip888-server`
 - 后端监听：`127.0.0.1:18081`
 - Nginx 模板：`deploy/nginx/888.zmvip.cn.new.conf`（默认不安装）
@@ -15,7 +15,7 @@
 
 ## 当前预发布状态
 
-- 已部署目录：`/www/wwwroot/888.zmvip.cn-new`
+- 已部署目录：`/www/wwwroot/mm.zmvip.cn/888.zmvip.cn`
 - 已启动服务：`zmvip888-server`，监听 `127.0.0.1:18081`
 - 已初始化数据库：本机 PostgreSQL 18，库/角色 `zmvip888`，连接串仅在 `server/.env`（600）
 - 已验证：`/api/healthz`、`/api/readyz`、`/api/site/config`、`/api/stats`
@@ -24,7 +24,7 @@
 ## 目录
 
 ```text
-/www/wwwroot/888.zmvip.cn-new/
+/www/wwwroot/mm.zmvip.cn/888.zmvip.cn/
 ├── web/dist/                         Nginx root
 ├── server/bin/zmvip888-server        Go 二进制
 ├── server/.env                       PostgreSQL 连接串等，600
@@ -72,16 +72,16 @@ CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
 ### 3. 上传到独立目录
 
 ```bash
-rsync -a web/dist/ root@<SERVER>:/www/wwwroot/888.zmvip.cn-new/web/dist/
-rsync -a server/bin/zmvip888-server root@<SERVER>:/www/wwwroot/888.zmvip.cn-new/server/bin/
-rsync -a deploy/ root@<SERVER>:/www/wwwroot/888.zmvip.cn-new/deploy/
+rsync -a web/dist/ root@<SERVER>:/www/wwwroot/mm.zmvip.cn/888.zmvip.cn/web/dist/
+rsync -a server/bin/zmvip888-server root@<SERVER>:/www/wwwroot/mm.zmvip.cn/888.zmvip.cn/server/bin/
+rsync -a deploy/ root@<SERVER>:/www/wwwroot/mm.zmvip.cn/888.zmvip.cn/deploy/
 ```
 
 ### 4. 安装（不切换域名）
 
 ```bash
 ssh root@<SERVER>
-cd /www/wwwroot/888.zmvip.cn-new
+cd /www/wwwroot/mm.zmvip.cn/888.zmvip.cn
 DATABASE_URL='postgres://zmvip888:<PASSWORD>@127.0.0.1:5432/zmvip888?sslmode=disable' \
   bash deploy/install.sh
 ```
@@ -110,7 +110,7 @@ curl -s http://127.0.0.1:18081/api/site/config
 确认旧站已完整备份、数据迁移已验收后：
 
 ```bash
-cd /www/wwwroot/888.zmvip.cn-new
+cd /www/wwwroot/mm.zmvip.cn/888.zmvip.cn
 CUTOVER=1 bash deploy/install.sh
 ```
 
@@ -150,7 +150,7 @@ WRITE_TIMEOUT_SECONDS=30
 ## Nginx 要点
 
 - `server_name 888.zmvip.cn;`
-- `root /www/wwwroot/888.zmvip.cn-new/web/dist;`
+- `root /www/wwwroot/mm.zmvip.cn/888.zmvip.cn/web/dist;`
 - `/api/` 代理到 `127.0.0.1:18081`
 - SPA 回退 `try_files $uri $uri/ /index.html;`
 - 证书复用 `888.zmvip.cn` 目录

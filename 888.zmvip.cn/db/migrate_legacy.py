@@ -94,7 +94,7 @@ def sql_literal(value, is_date=False):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--legacy-env", default="/www/wwwroot/888.zmvip.cn/.env")
-    parser.add_argument("--target-env", default="/www/wwwroot/888.zmvip.cn-new/server/.env")
+    parser.add_argument("--target-env", default="/www/wwwroot/mm.zmvip.cn/888.zmvip.cn/server/.env")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
 

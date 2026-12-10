@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # 默认部署到独立目录，绝不覆盖线上 /www/wwwroot/888.zmvip.cn。
-ROOT="${ROOT:-/www/wwwroot/888.zmvip.cn-new}"
+ROOT="${ROOT:-/www/wwwroot/mm.zmvip.cn/888.zmvip.cn}"
 SERVICE="zmvip888-server"
 NGINX_CONF="/www/server/panel/vhost/nginx/888.zmvip.cn.conf"
 NEW_NGINX="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/nginx/888.zmvip.cn.new.conf"
