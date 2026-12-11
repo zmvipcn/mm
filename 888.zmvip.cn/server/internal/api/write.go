@@ -83,8 +83,8 @@ func (a *App) addAsset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	a.recalcDailyProfits(r.Context(), u)
 	a.generateNetValues(r.Context(), u)
+	a.recalcDailyProfits(r.Context(), u)
 	ok(w, map[string]any{"success": true, "message": message})
 }
 
@@ -112,40 +112,105 @@ func (a *App) deleteAsset(w http.ResponseWriter, r *http.Request) {
 		fail(w, 404, 404, "资产记录不存在")
 		return
 	}
-	a.recalcDailyProfits(r.Context(), u)
 	a.generateNetValues(r.Context(), u)
+	a.recalcDailyProfits(r.Context(), u)
 	ok(w, map[string]any{"success": true, "message": "资产记录删除成功！"})
 }
 
 func (a *App) recalcDailyProfits(ctx context.Context, u int64) {
-	rows, err := a.pool.Query(ctx, `SELECT id, total_asset::float8 FROM daily_assets
-		WHERE uid = $1 ORDER BY asset_date ASC`, u)
-	if err != nil {
-		return
+	transferMap := map[string]float64{}
+	if rows, err := a.pool.Query(ctx, `SELECT transfer_date::text,
+		COALESCE(SUM(CASE WHEN transfer_type = 'in' THEN amount ELSE -amount END), 0)::float8 AS net_amount
+		FROM transfers WHERE from_uid = $1 AND confirmed = 1
+		GROUP BY transfer_date`, u); err == nil {
+		for rows.Next() {
+			var d string
+			var v float64
+			if rows.Scan(&d, &v) == nil {
+				transferMap[d] = v
+			}
+		}
+		rows.Close()
 	}
+
+	netMap := map[string]float64{}
+	rateMap := map[string]float64{}
+	type nvRec struct {
+		date  string
+		value float64
+	}
+	nvs := []nvRec{}
+	if rows, err := a.pool.Query(ctx, `SELECT value_date::text, net_value::float8 FROM net_values
+		WHERE uid = $1 ORDER BY value_date ASC`, u); err == nil {
+		for rows.Next() {
+			var d string
+			var v float64
+			if rows.Scan(&d, &v) == nil {
+				nvs = append(nvs, nvRec{date: d, value: v})
+				netMap[d] = v
+			}
+		}
+		rows.Close()
+	}
+	for i := 1; i < len(nvs); i++ {
+		if nvs[i-1].value > 0 {
+			rateMap[nvs[i].date] = (nvs[i].value/nvs[i-1].value - 1) * 100
+		}
+	}
+
 	type rec struct {
 		id    int64
+		date  string
 		total float64
 	}
 	list := []rec{}
-	for rows.Next() {
-		var row rec
-		if err := rows.Scan(&row.id, &row.total); err == nil {
-			list = append(list, row)
+	if rows, err := a.pool.Query(ctx, `SELECT id, asset_date::text, total_asset::float8 FROM daily_assets
+		WHERE uid = $1 ORDER BY asset_date ASC`, u); err == nil {
+		for rows.Next() {
+			var row rec
+			if rows.Scan(&row.id, &row.date, &row.total) == nil {
+				list = append(list, row)
+			}
 		}
+		rows.Close()
 	}
-	rows.Close()
+
+	type dpRec struct {
+		date   string
+		profit float64
+	}
+	profits := []dpRec{}
+	monthSums := map[string]float64{}
 	var prev float64
 	for i, row := range list {
 		profit, rate := 0.0, 0.0
 		if i > 0 {
-			profit = row.total - prev
-			if prev > 0 {
+			profit = row.total - prev - transferMap[row.date]
+			if r, exists := rateMap[row.date]; exists {
+				rate = r
+			} else if prev > 0 {
 				rate = profit / prev * 100
 			}
 		}
-		_, _ = a.pool.Exec(ctx, `UPDATE daily_assets SET daily_profit = $2, daily_rate = $3, updated_at = NOW() WHERE id = $1`,
-			row.id, round2(profit), round2(rate))
+		profits = append(profits, dpRec{date: row.date, profit: profit})
+		monthSums[row.date[:7]] += profit
+
+		week := 0.0
+		cur, _ := time.ParseInLocation("2006-01-02", row.date, shanghaiLoc)
+		for _, p := range profits {
+			pt, err := time.ParseInLocation("2006-01-02", p.date, shanghaiLoc)
+			if err != nil {
+				continue
+			}
+			diffDays := cur.Sub(pt).Hours() / 24
+			if diffDays >= 0 && diffDays < 7 {
+				week += p.profit
+			}
+		}
+		month := monthSums[row.date[:7]]
+		_, _ = a.pool.Exec(ctx, `UPDATE daily_assets SET daily_profit = $2, daily_rate = $3,
+			weekly_profit = $4, monthly_profit = $5, net_value = $6, updated_at = NOW() WHERE id = $1`,
+			row.id, round2(profit), math.Round(rate*1e4)/1e4, round2(week), round2(month), math.Round(netMap[row.date]*1e6)/1e6)
 		prev = row.total
 	}
 }
@@ -440,30 +505,30 @@ func (a *App) stockSettings(w http.ResponseWriter, r *http.Request) {
 		stampDutyRate, transferFeeRate, shRate, szRate = 0.001, 0.00002, 0.00001, 0
 	}
 	ok(w, map[string]any{
-		"default_commission":      defaultCommission,
-		"commission_rate":         commissionRate,
-		"min_commission":          minCommission,
-		"stamp_duty_rate":         stampDutyRate,
-		"transfer_fee_rate":       transferFeeRate,
-		"sh_transfer_fee_rate":    shRate,
-		"sz_transfer_fee_rate":    szRate,
-		"commission_rate_bp":      commissionRate * 10000,
+		"default_commission":       defaultCommission,
+		"commission_rate":          commissionRate,
+		"min_commission":           minCommission,
+		"stamp_duty_rate":          stampDutyRate,
+		"transfer_fee_rate":        transferFeeRate,
+		"sh_transfer_fee_rate":     shRate,
+		"sz_transfer_fee_rate":     szRate,
+		"commission_rate_bp":       commissionRate * 10000,
 		"stamp_duty_rate_permille": stampDutyRate * 1000,
-		"sh_transfer_fee_rate_bp": shRate * 10000,
-		"sz_transfer_fee_rate_bp": szRate * 10000,
-		"transfer_fee_rate_bp":    transferFeeRate * 10000,
+		"sh_transfer_fee_rate_bp":  shRate * 10000,
+		"sz_transfer_fee_rate_bp":  szRate * 10000,
+		"transfer_fee_rate_bp":     transferFeeRate * 10000,
 	})
 }
 
 func (a *App) saveStockSettings(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		DefaultCommission    *float64 `json:"default_commission"`
-		CommissionRateBP     *float64 `json:"commission_rate_bp"`
-		MinCommission        *float64 `json:"min_commission"`
-		StampDutyPermille    *float64 `json:"stamp_duty_rate_permille"`
-		TransferFeeRateBP    *float64 `json:"transfer_fee_rate_bp"`
-		SHTransferFeeRateBP  *float64 `json:"sh_transfer_fee_rate_bp"`
-		SZTransferFeeRateBP  *float64 `json:"sz_transfer_fee_rate_bp"`
+		DefaultCommission   *float64 `json:"default_commission"`
+		CommissionRateBP    *float64 `json:"commission_rate_bp"`
+		MinCommission       *float64 `json:"min_commission"`
+		StampDutyPermille   *float64 `json:"stamp_duty_rate_permille"`
+		TransferFeeRateBP   *float64 `json:"transfer_fee_rate_bp"`
+		SHTransferFeeRateBP *float64 `json:"sh_transfer_fee_rate_bp"`
+		SZTransferFeeRateBP *float64 `json:"sz_transfer_fee_rate_bp"`
 	}
 	if err := decodeJSON(r, &req); err != nil {
 		fail(w, 400, 400, "参数格式不正确")
@@ -472,7 +537,7 @@ func (a *App) saveStockSettings(w http.ResponseWriter, r *http.Request) {
 	u := uid(r)
 	_, err := a.pool.Exec(r.Context(), `INSERT INTO user_settings
 		(user_id, default_commission, commission_rate, min_commission, stamp_duty_rate, transfer_fee_rate, sh_transfer_fee_rate, sz_transfer_fee_rate)
-		VALUES ($1, COALESCE($2,5), COALESCE($3,0.0003), COALESCE($4,5), COALESCE($5,0.001), COALESCE($6,0.00002), COALESCE($7,0.00001), COALESCE($8,0))
+		VALUES ($1, COALESCE($2,5.0), COALESCE($3,0.0003), COALESCE($4,5.0), COALESCE($5,0.001), COALESCE($6,0.00002), COALESCE($7,0.00001), COALESCE($8,0.0))
 		ON CONFLICT (user_id) DO UPDATE SET
 			default_commission = COALESCE($2, user_settings.default_commission),
 			commission_rate = COALESCE($3, user_settings.commission_rate),
