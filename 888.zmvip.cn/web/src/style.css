@@ -631,6 +631,60 @@ code {
   width: 100%;
 }
 
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-bottom: 8px;
+  color: #6f8498;
+  font-size: 11.5px;
+}
+
+.chart-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.chart-legend i {
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+}
+
+.chart-body {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.chart-yaxis {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  width: 58px;
+  flex: none;
+  padding: 2px 0;
+  color: #6f8498;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.chart-yaxis.left {
+  text-align: right;
+  padding-right: 8px;
+}
+
+.chart-yaxis.right {
+  text-align: left;
+  padding-left: 8px;
+}
+
+.chart-yaxis span {
+  line-height: 1;
+}
+
 .chart-plot {
   position: relative;
   flex: 1;
@@ -642,6 +696,12 @@ code {
   width: 100%;
   height: 100%;
   overflow: visible;
+}
+
+.chart-grid {
+  stroke: rgba(120, 148, 174, 0.16);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
 }
 
 .chart-axis {
@@ -1187,4 +1247,280 @@ input[type="date"] {
 
 .pager .muted {
   margin-left: 6px;
+}
+
+/* ---------- assets calendar / return ---------- */
+.stat-grid.assets-stats {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.stat-grid.net-stats {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.calendar-table {
+  width: 100%;
+  table-layout: fixed;
+}
+
+.calendar-table th,
+.calendar-table td {
+  padding: 10px 6px;
+  text-align: center;
+  vertical-align: middle;
+}
+
+.calendar-table td {
+  border-bottom: 1px solid var(--line);
+}
+
+.calendar-table td small {
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+  margin-bottom: 4px;
+}
+
+.calendar-table td strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.calendar-table .week-total {
+  background: rgba(255, 255, 255, 0.035);
+  border-left: 1px solid var(--line);
+  font-weight: 700;
+}
+
+.month-calendar td {
+  padding: 14px 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.month-calendar {
+  border-collapse: separate;
+  border-spacing: 8px 8px;
+}
+
+.month-calendar td small {
+  font-size: 12px;
+}
+
+.month-calendar td strong {
+  font-size: 14px;
+}
+
+.year-profit-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+}
+
+.year-profit {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.year-profit strong {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.year-profit span {
+  font-size: 20px;
+  font-weight: 800;
+}
+
+.return-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 8px 0 14px;
+}
+
+.return-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.return-box > strong {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.return-box div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.return-box div span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.return-box b {
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.return-box .outperform {
+  justify-content: center;
+}
+
+.return-box .outperform b {
+  font-size: 22px;
+}
+
+/* ---------- fund dividend ---------- */
+.dividend-card {
+  padding: 22px;
+  border: 1px solid rgba(157, 255, 90, 0.35);
+  border-radius: var(--radius);
+  background: linear-gradient(160deg, rgba(157, 255, 90, 0.12), rgba(255, 255, 255, 0.02));
+}
+
+.dividend-head h2 {
+  font-size: 18px;
+  font-weight: 700;
+  margin-bottom: 16px;
+}
+
+.dividend-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.dividend-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(6, 13, 24, 0.35);
+}
+
+.dividend-item > span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.dividend-item > strong {
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.dividend-item > small {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.dividend-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dividend-detail small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.dividend-detail b {
+  color: var(--text);
+}
+
+/* ---------- detail panel ---------- */
+.detail-panel {
+  border-color: rgba(68, 217, 255, 0.4);
+  background: linear-gradient(160deg, rgba(68, 217, 255, 0.07), rgba(255, 255, 255, 0.015));
+}
+
+.detail-meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.detail-meta > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.detail-meta span {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.detail-meta strong {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.panel-head.inner {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.mini-input {
+  width: 92px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(6, 13, 24, 0.5);
+  color: var(--text);
+  font-size: 12.5px;
+}
+
+@media (max-width: 960px) {
+  .stat-grid.assets-stats,
+  .stat-grid.net-stats,
+  .return-stats,
+  .dividend-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .stat-grid.assets-stats,
+  .stat-grid.net-stats,
+  .return-stats,
+  .dividend-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .calendar-table th,
+  .calendar-table td {
+    padding: 8px 3px;
+  }
+
+  .calendar-table td strong {
+    font-size: 11px;
+  }
 }

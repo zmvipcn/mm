@@ -6,13 +6,20 @@ import {
   ApiError,
   getToken,
   setToken,
+  type AdminFileRow,
+  type AdminIndexRow,
+  type AdminNoteRow,
+  type AdminProduct,
   type AdminProfile,
+  type AdminSystemInfo,
   type AppVersionRow,
   type AssetRow,
   type ChangeRequest,
   type FeedbackRow,
+  type FundDetail,
   type FundSummary,
   type IndexRow,
+  type InvestOptions,
   type InvestSummary,
   type MMUser,
   type MyStockRow,
@@ -21,10 +28,12 @@ import {
   type NotificationRow,
   type Overview,
   type Profile,
+  type ReturnChart,
   type StockRow,
   type StockSettings,
   type TransactionRow,
   type TransferRow,
+  type TransferStatRow,
 } from './api'
 
 type ViewId =
@@ -82,6 +91,8 @@ const notificationUnread = ref(0)
 const notes = ref<NoteRow[]>([])
 const dateFrom = ref(monthsAgo(6))
 const dateTo = ref(today())
+const netFrom = ref(monthsAgo(6))
+const netTo = ref(today())
 
 const assetForm = reactive({ asset_date: today(), total_asset: '', cash: '', stock_value: '' })
 const assetBusy = ref(false)
@@ -114,15 +125,41 @@ const noteForm = reactive({ id: 0, stock_code: '', stock_name: '', title: '', co
 const noteBusy = ref(false)
 const noteMessage = ref('')
 
-const adminTab = ref<'overview' | 'profiles' | 'transfers' | 'notifications' | 'versions' | 'feedback'>('overview')
+const adminTab = ref<
+  'overview' | 'users' | 'products' | 'indices' | 'settings' | 'files' | 'stocks' | 'notes' | 'transfers' | 'notifications' | 'versions' | 'feedback'
+>('overview')
 const adminOverview = ref<Record<string, number>>({})
-const adminProfiles = ref<AdminProfile[]>([])
+const adminSystem = ref<AdminSystemInfo | null>(null)
+const adminUsers = ref<AdminProfile[]>([])
+const adminUserKeyword = ref('')
+const adminProducts = ref<AdminProduct[]>([])
+const adminIndices = ref<AdminIndexRow[]>([])
+const adminFiles = ref<AdminFileRow[]>([])
+const adminNotes = ref<AdminNoteRow[]>([])
 const adminTransfers = ref<TransferRow[]>([])
 const adminNotifications = ref<NotificationRow[]>([])
 const adminVersions = ref<AppVersionRow[]>([])
+const adminStocksList = ref<StockRow[]>([])
 const adminFeedback = ref<FeedbackRow[]>([])
 const adminMessage = ref('')
 const noticeForm = reactive({ uid: '0', type: 'system', title: '', content: '', link: '' })
+const productForm = reactive({ product_type: 'A', name: '', dividend_method: '分红', dividend_ratio: '50', remark: '', sort_order: '0' })
+const settingsFields = reactive({
+  name: '',
+  description: '',
+  version: '',
+  site_url: '',
+  stock_refresh_interval: '',
+  allow_register: '',
+  default_role: '',
+  login_page_title: '',
+  login_page_subtitle: '',
+  icp_start_year: '',
+  icp_number: '',
+  police_icp_number: '',
+  copyright_owner: '',
+})
+
 
 const feedbackList = ref<FeedbackRow[]>([])
 const feedbackForm = reactive({ type: 'bug', title: '', content: '' })
@@ -141,9 +178,172 @@ const sections = computed(() => {
   return [...map.entries()]
 })
 
-const netChart = computed(() =>
-  chartAssets.value.map((row) => ({ label: row.asset_date.slice(5), value: Number(row.net_value) })),
-)
+const netChartSeries = computed(() => {
+  let cumulative = 0
+  const netPoints = chartAssets.value.map((row) => ({ label: row.asset_date.slice(5), value: Number(row.net_value) }))
+  const profitPoints = chartAssets.value.map((row) => {
+    cumulative += Number(row.daily_profit || 0)
+    return { label: row.asset_date.slice(5), value: Math.round(cumulative * 100) / 100 }
+  })
+  return [
+    {
+      name: '净值',
+      points: netPoints,
+      color: '#4dabf7',
+      axis: 'left' as const,
+      fill: false,
+      valueFormatter: (value: number) => value.toFixed(4),
+    },
+    {
+      name: '总收益',
+      points: profitPoints,
+      color: '#ff69b4',
+      axis: 'right' as const,
+      fill: false,
+      valueFormatter: (value: number) => `${value >= 0 ? '+' : ''}${value.toFixed(0)}`,
+    },
+  ]
+})
+
+const netValueSeries = computed(() => {
+  const rows = netValues.value
+  const base = rows.length ? Number(rows[0].net_value) : 0
+  return [
+    {
+      name: '净值',
+      points: rows.map((row) => ({ label: row.value_date.slice(5), value: Number(row.net_value) })),
+      color: '#4dabf7',
+      axis: 'left' as const,
+      fill: false,
+      valueFormatter: (value: number) => value.toFixed(4),
+    },
+    {
+      name: '收益率(%)',
+      points: rows.map((row) => ({
+        label: row.value_date.slice(5),
+        value: base > 0 ? Math.round((Number(row.net_value) / base - 1) * 10000) / 100 : 0,
+      })),
+      color: '#ff69b4',
+      axis: 'right' as const,
+      fill: false,
+      valueFormatter: (value: number) => `${value >= 0 ? '+' : ''}${value.toFixed(2)}%`,
+    },
+  ]
+})
+
+const latestAssetAll = computed(() => {
+  const rows = assetHistory.value
+  return rows.length ? rows[rows.length - 1] : latestAsset.value
+})
+
+const latestNetRow = computed(() => (netValues.value.length ? netValues.value[netValues.value.length - 1] : latestNet.value))
+
+const profitTab = ref<'day' | 'month' | 'year'>('day')
+const calendarMonth = ref('')
+const calendarYear = ref('')
+const calendarMonthOptions = computed(() => {
+  const months = [...new Set(assetHistory.value.map((row) => row.asset_date.slice(0, 7)))]
+  return months.sort().reverse()
+})
+const calendarYearOptions = computed(() => {
+  const years = [...new Set(assetHistory.value.map((row) => row.asset_date.slice(0, 4)))]
+  return years.sort().reverse()
+})
+const activeCalendarMonth = computed(() => calendarMonth.value || calendarMonthOptions.value[0] || '')
+const activeCalendarYear = computed(() => calendarYear.value || calendarYearOptions.value[0] || '')
+const dayCalendar = computed(() => {
+  const month = activeCalendarMonth.value
+  if (!month) return []
+  const [year, mon] = month.split('-').map(Number)
+  const byDate = new Map(assetHistory.value.map((row) => [row.asset_date.slice(0, 10), row]))
+  const days = new Date(year, mon, 0).getDate()
+  const rows: { cells: ({ day: number; profit: number } | null)[]; weekly: number }[] = []
+  let current: { cells: ({ day: number; profit: number } | null)[]; weekly: number } | null = null
+  const firstDow = new Date(year, mon - 1, 1).getDay()
+  const leading = (firstDow + 6) % 7
+  if (leading) {
+    current = { cells: [null, null, null, null, null], weekly: 0 }
+    for (let i = 0; i < leading; i++) current.cells[i] = null
+  }
+  for (let day = 1; day <= days; day++) {
+    const date = new Date(year, mon - 1, day)
+    const dow = date.getDay()
+    if (dow === 0 || dow === 6) continue
+    if (!current) current = { cells: [null, null, null, null, null], weekly: 0 }
+    const key = `${month}-${String(day).padStart(2, '0')}`
+    const row = byDate.get(key)
+    const profit = row ? Number(row.daily_profit || 0) : 0
+    current.cells[dow - 1] = { day, profit }
+    current.weekly += profit
+    if (dow === 5) {
+      rows.push(current)
+      current = null
+    }
+  }
+  if (current && current.cells.some((cell) => cell)) rows.push(current)
+  return rows
+})
+const monthCalendar = computed(() => {
+  const year = activeCalendarYear.value
+  if (!year) return []
+  const cells = Array.from({ length: 12 }, (_, index) => {
+    const month = String(index + 1).padStart(2, '0')
+    const list = assetHistory.value.filter((row) => row.asset_date.slice(0, 7) === `${year}-${month}`)
+    const profit = list.reduce((sum, row) => sum + Number(row.daily_profit || 0), 0)
+    return { month: Number(month), profit, hasData: list.length > 0 }
+  })
+  return [cells.slice(0, 4), cells.slice(4, 8), cells.slice(8, 12)]
+})
+const yearCalendar = computed(() => {
+  const map = new Map<string, number>()
+  for (const row of assetHistory.value) {
+    const year = row.asset_date.slice(0, 4)
+    map.set(year, (map.get(year) || 0) + Number(row.daily_profit || 0))
+  }
+  return [...map.entries()].sort((a, b) => b[0].localeCompare(a[0])).map(([year, profit]) => ({ year, profit }))
+})
+
+const returnChart = ref<ReturnChart | null>(null)
+const returnPeriod = ref('this_month')
+const returnStart = ref('')
+const returnEnd = ref('')
+const returnBusy = ref(false)
+const returnSeries = computed(() => {
+  const data = returnChart.value
+  if (!data) return []
+  return [
+    {
+      name: '我的账户',
+      points: data.dates.map((date, index) => ({ label: date.slice(5), value: Number(data.my_returns[index] || 0) })),
+      color: '#ff69b4',
+      axis: 'left' as const,
+      fill: false,
+      valueFormatter: (value: number) => `${value >= 0 ? '+' : ''}${value.toFixed(2)}%`,
+    },
+    {
+      name: '上证指数',
+      points: data.dates.map((date, index) => ({ label: date.slice(5), value: Number(data.shanghai_returns[index] || 0) })),
+      color: '#4dabf7',
+      axis: 'left' as const,
+      fill: false,
+      valueFormatter: (value: number) => `${value >= 0 ? '+' : ''}${value.toFixed(2)}%`,
+    },
+  ]
+})
+
+const transferStats = ref<TransferStatRow[]>([])
+const transferStatTotal = ref(0)
+const transferStatPage = ref(1)
+
+const fundDetail = ref<FundDetail | null>(null)
+const fundDetailBusy = ref(false)
+
+const investOptions = ref<InvestOptions | null>(null)
+const investDetail = ref<FundDetail | null>(null)
+const investDetailBusy = ref(false)
+const investForm = reactive({ manager_id: '', product_id: '', amount: '', transfer_date: today(), notes: '', password: '' })
+const investAddBusy = ref(false)
+
 
 const assetHistory = ref<AssetRow[]>([])
 const pageSize = 20
@@ -181,54 +381,6 @@ const filteredNotes = computed(() => {
     }
     return true
   })
-})
-
-function localDate(date: Date) {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
-}
-
-function isoWeekKey(date: Date) {
-  const d = new Date(date.getFullYear(), date.getMonth(), date.getDate())
-  const day = (d.getDay() + 6) % 7
-  d.setDate(d.getDate() - day)
-  return localDate(d)
-}
-
-const assetWeekRows = computed(() => {
-  const rows = assetHistory.value
-  if (!rows.length) return []
-  const latestMonth = rows[rows.length - 1].asset_date.slice(0, 7)
-  const byDate = new Map(rows.map((r) => [r.asset_date.slice(0, 10), r]))
-  const [y, m] = latestMonth.split('-').map(Number)
-  const days = new Date(y, m, 0).getDate()
-  const groups = new Map<string, { cells: ({ day: number; profit: number } | null)[]; weekly: number }>()
-  for (let d = 1; d <= days; d++) {
-    const date = new Date(y, m - 1, d)
-    const dow = date.getDay()
-    if (dow === 0 || dow === 6) continue
-    const key = isoWeekKey(date)
-    const entry = groups.get(key) || { cells: [null, null, null, null, null], weekly: 0 }
-    const row = byDate.get(`${latestMonth}-${String(d).padStart(2, '0')}`)
-    if (row) {
-      entry.cells[dow - 1] = { day: d, profit: Number(row.daily_profit) }
-      entry.weekly += Number(row.daily_profit)
-    }
-    groups.set(key, entry)
-  }
-  return [...groups.values()].filter((group) => group.cells.some((cell) => cell))
-})
-
-const assetMonthRows = computed(() => {
-  const rows = assetHistory.value
-  if (!rows.length) return []
-  const year = rows[rows.length - 1].asset_date.slice(0, 4)
-  const months = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`)
-  const cells = months.map((mo) => {
-    const list = rows.filter((r) => r.asset_date.slice(0, 7) === mo)
-    const last = list[list.length - 1]
-    return { label: `${Number(mo.slice(5))}月`, value: last ? Number(last.monthly_profit) : null }
-  })
-  return [cells.slice(0, 4), cells.slice(4, 8), cells.slice(8, 12)]
 })
 
 const latestAsset = computed(() => overview.value?.latest_asset || null)
@@ -356,17 +508,24 @@ async function loadView(id: ViewId) {
       assets.value = rows
       assetPage.value = 1
       assetHistory.value = await api.dailyAssets('2000-01-01', today())
+      if (!calendarMonth.value && calendarMonthOptions.value.length) calendarMonth.value = calendarMonthOptions.value[0]
+      if (!calendarYear.value && calendarYearOptions.value.length) calendarYear.value = calendarYearOptions.value[0]
+      await loadReturnChart()
     } else if (id === 'net') {
-      let rows = await api.netValues(dateFrom.value, dateTo.value)
+      let rows = await api.netValues(netFrom.value, netTo.value)
       if (!rows.length) {
         rows = await api.netValues('2000-01-01', today())
         if (rows.length) {
-          dateFrom.value = rows[0].value_date
-          dateTo.value = rows[rows.length - 1].value_date
+          netFrom.value = rows[0].value_date
+          netTo.value = rows[rows.length - 1].value_date
         }
       }
       netValues.value = rows
       netPage.value = 1
+      transferStatPage.value = 1
+      const stats = await api.transferStats(1, pageSize)
+      transferStats.value = stats.list
+      transferStatTotal.value = stats.total
     } else if (id === 'stocks') {
       const [market, mine, indexRows, txPageData, st] = await Promise.all([
         api.stocks(),
@@ -387,6 +546,7 @@ async function loadView(id: ViewId) {
       await loadFund()
     } else if (id === 'products') {
       await loadInvest()
+      investOptions.value = await api.investOptions()
     } else if (id === 'notifications') {
       const page = await api.notifications()
       notifications.value = page.list
@@ -447,10 +607,98 @@ async function setChartPeriod(period: '1m' | '3m' | '6m' | '1y' | 'all') {
 
 async function setNetPeriod(period: '1m' | '3m' | '6m' | '1y' | 'all') {
   netPeriod.value = period
-  dateFrom.value = period === 'all' ? '2000-01-01' : monthsAgo(periodMonths(period))
-  dateTo.value = today()
+  netFrom.value = period === 'all' ? '2000-01-01' : monthsAgo(periodMonths(period))
+  netTo.value = today()
   await loadView('net')
 }
+
+async function loadReturnChart(period = returnPeriod.value, start = '', end = '') {
+  returnBusy.value = true
+  try {
+    returnPeriod.value = period
+    returnStart.value = start
+    returnEnd.value = end
+    returnChart.value = await api.returnChart(period, start, end)
+  } catch (err) {
+    error.value = messageOf(err)
+  } finally {
+    returnBusy.value = false
+  }
+}
+
+async function goTransferStatPage(page: number) {
+  transferStatPage.value = Math.max(1, page)
+  const stats = await api.transferStats(transferStatPage.value, pageSize)
+  transferStats.value = stats.list
+  transferStatTotal.value = stats.total
+}
+
+async function openFundDetail(row: { investor_id: number; product_id: string }) {
+  fundDetailBusy.value = true
+  try {
+    fundDetail.value = await api.fundInvestorDetail(row.investor_id, row.product_id)
+  } catch (err) {
+    fundMessage.value = messageOf(err)
+  } finally {
+    fundDetailBusy.value = false
+  }
+}
+
+async function removeFundInvestor(inv: { id: number; real_name?: string }) {
+  const password = window.prompt(`移除投资人「${inv.real_name || inv.id}」，请输入交易密码`)
+  if (!password) return
+  fundBusy.value = true
+  fundMessage.value = ''
+  try {
+    const res = await api.removeInvestor(inv.id, password)
+    fundMessage.value = res.message
+    await loadView('transfers')
+  } catch (err) {
+    fundMessage.value = messageOf(err)
+  } finally {
+    fundBusy.value = false
+  }
+}
+
+async function openInvestDetail(row: { manager_id: number; product_id: string }) {
+  investDetailBusy.value = true
+  try {
+    investDetail.value = await api.investDetail(row.manager_id, row.product_id)
+  } catch (err) {
+    investMessage.value = messageOf(err)
+  } finally {
+    investDetailBusy.value = false
+  }
+}
+
+async function submitInvestRequest() {
+  investMessage.value = ''
+  if (!investForm.manager_id || !investForm.product_id || Number(investForm.amount) <= 0 || !investForm.password) {
+    investMessage.value = '请选择基金经理、产品并填写金额和交易密码'
+    return
+  }
+  investAddBusy.value = true
+  try {
+    const res = await api.fundAddRequest({
+      manager_id: Number(investForm.manager_id),
+      product_id: `${investForm.manager_id}${investForm.product_id}`,
+      amount: Number(investForm.amount),
+      transfer_date: investForm.transfer_date || today(),
+      notes: investForm.notes,
+      password: investForm.password,
+    })
+    investMessage.value = res.message
+    investForm.amount = ''
+    investForm.notes = ''
+    investForm.password = ''
+    await loadView('products')
+  } catch (err) {
+    investMessage.value = messageOf(err)
+  } finally {
+    investAddBusy.value = false
+  }
+}
+
 
 async function markAllRead() {
   try {
@@ -827,12 +1075,161 @@ async function removeNote(row: NoteRow) {
 
 async function loadAdmin() {
   adminMessage.value = ''
-  if (adminTab.value === 'overview') adminOverview.value = await api.adminOverview()
-  if (adminTab.value === 'profiles') adminProfiles.value = (await api.adminProfiles()).list
+  if (adminTab.value === 'overview') {
+    adminOverview.value = await api.adminOverview()
+    adminSystem.value = await api.adminSystemInfo()
+  }
+  if (adminTab.value === 'users') {
+    const page = await api.adminUsers(1, 100, adminUserKeyword.value.trim())
+    adminUsers.value = page.list
+  }
+  if (adminTab.value === 'products') adminProducts.value = await api.adminProducts()
+  if (adminTab.value === 'indices') adminIndices.value = (await api.adminIndices(1, 100)).list
+  if (adminTab.value === 'settings') {
+    const settings = await api.adminSettings()
+    for (const key of Object.keys(settingsFields)) {
+      const value = settings[key]
+      settingsFields[key as keyof typeof settingsFields] = value === undefined || value === null ? '' : String(value)
+    }
+  }
+  if (adminTab.value === 'files') adminFiles.value = (await api.adminFiles(1, 100)).list
+  if (adminTab.value === 'notes') adminNotes.value = (await api.adminTradingNotes(1, 100)).list
+  if (adminTab.value === 'stocks') adminStocksList.value = await api.adminStocks()
   if (adminTab.value === 'transfers') adminTransfers.value = (await api.adminTransfers()).list
   if (adminTab.value === 'notifications') adminNotifications.value = (await api.adminNotifications()).list
   if (adminTab.value === 'versions') adminVersions.value = await api.adminAppVersions()
   if (adminTab.value === 'feedback') adminFeedback.value = (await api.adminFeedback()).list
+}
+
+async function adminEditUser(row: AdminProfile) {
+  const realName = window.prompt('真实姓名', row.real_name || '')
+  if (realName === null) return
+  const group = window.prompt('推送分组（test/early/formal）', row.push_group || 'test')
+  if (group === null) return
+  try {
+    await api.adminUpdateUser(row.uid, { real_name: realName, push_group: group })
+    adminMessage.value = '用户已更新'
+    await loadAdmin()
+  } catch (err) {
+    adminMessage.value = messageOf(err)
+  }
+}
+
+async function adminToggleUser(row: AdminProfile) {
+  try {
+    await api.adminUpdateUser(row.uid, { status: row.status ? 0 : 1 })
+    adminMessage.value = row.status ? '用户已停用' : '用户已启用'
+    await loadAdmin()
+  } catch (err) {
+    adminMessage.value = messageOf(err)
+  }
+}
+
+async function adminCreateProduct() {
+  if (!productForm.name.trim()) {
+    adminMessage.value = '请填写产品名称'
+    return
+  }
+  try {
+    await api.adminCreateProduct({
+      product_type: productForm.product_type,
+      name: productForm.name.trim(),
+      dividend_method: productForm.dividend_method,
+      dividend_ratio: Number(productForm.dividend_ratio) || 0,
+      remark: productForm.remark,
+      sort_order: Number(productForm.sort_order) || 0,
+    })
+    adminMessage.value = '产品已创建'
+    productForm.name = ''
+    productForm.remark = ''
+    await loadAdmin()
+  } catch (err) {
+    adminMessage.value = messageOf(err)
+  }
+}
+
+async function adminSaveProduct(row: AdminProduct) {
+  try {
+    await api.adminUpdateProduct(row.id, {
+      dividend_method: row.dividend_method,
+      dividend_ratio: Number(row.dividend_ratio),
+      remark: row.remark,
+      status: row.status,
+      can_disable: row.can_disable,
+      sort_order: Number(row.sort_order),
+    })
+    adminMessage.value = '产品已保存'
+  } catch (err) {
+    adminMessage.value = messageOf(err)
+  }
+}
+
+async function adminToggleProduct(row: AdminProduct) {
+  try {
+    await api.adminUpdateProduct(row.id, { status: row.status ? 0 : 1 })
+    adminMessage.value = row.status ? '产品已停用' : '产品已启用'
+    await loadAdmin()
+  } catch (err) {
+    adminMessage.value = messageOf(err)
+  }
+}
+
+async function adminSaveIndex(row: AdminIndexRow) {
+  try {
+    await api.adminUpdateIndex(row.id, {
+      shanghai_index: Number(row.shanghai_index),
+      shanghai_change: Number(row.shanghai_change),
+      shenzhen_index: Number(row.shenzhen_index),
+      shenzhen_change: Number(row.shenzhen_change),
+      chinext_index: Number(row.chinext_index),
+      chinext_change: Number(row.chinext_change),
+    })
+    adminMessage.value = `${row.index_date} 指数已保存`
+  } catch (err) {
+    adminMessage.value = messageOf(err)
+  }
+}
+
+async function adminSaveSettings() {
+  const payload: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(settingsFields)) {
+    if (value !== '') payload[key] = value
+  }
+  try {
+    await api.adminSaveSettings(payload)
+    adminMessage.value = '系统设置已保存'
+  } catch (err) {
+    adminMessage.value = messageOf(err)
+  }
+}
+
+async function adminDeleteFile(row: AdminFileRow) {
+  if (!window.confirm(`删除文件「${row.original_name || row.filename}」？`)) return
+  try {
+    await api.adminDeleteFile(row.id)
+    adminMessage.value = '文件记录已删除'
+    await loadAdmin()
+  } catch (err) {
+    adminMessage.value = messageOf(err)
+  }
+}
+
+
+async function adminEditStock(row: StockRow) {
+  const price = window.prompt(`修改「${row.stock_name}」现价`, String(row.current_price ?? ''))
+  if (price === null) return
+  const change = window.prompt('涨跌幅（%，可留空不变）', String(row.change_percent ?? ''))
+  if (change === null) return
+  try {
+    await api.adminUpdateStock(row.id, {
+      current_price: Number(price),
+      ...(change === '' ? {} : { change_percent: Number(change) }),
+    })
+    adminMessage.value = `${row.stock_name} 行情已更新`
+    await loadAdmin()
+  } catch (err) {
+    adminMessage.value = messageOf(err)
+  }
 }
 
 async function switchAdmin(tab: typeof adminTab.value) {
@@ -1004,7 +1401,7 @@ onMounted(loadMe)
               <button v-for="p in ([['1m','近1月'],['3m','近3月'],['6m','近6月'],['1y','近1年'],['all','全部']] as const)" :key="p[0]" class="button tiny" :class="{ primary: chartPeriod === p[0] }" type="button" @click="setChartPeriod(p[0])">{{ p[1] }}</button>
             </div>
           </div>
-          <LineChart :points="netChart" :height="280" />
+          <LineChart :series="netChartSeries" :height="300" />
         </div>
 
         <div class="two-col">
@@ -1051,6 +1448,25 @@ onMounted(loadMe)
       </section>
 
       <section v-else-if="active === 'assets'" class="view">
+        <div class="stat-grid assets-stats">
+          <article class="stat-card accent">
+            <span>最新总资产</span>
+            <strong>¥{{ money(latestAssetAll?.total_asset) }}</strong>
+            <small>记录日期：{{ latestAssetAll ? dateText(latestAssetAll.asset_date) : '-' }}</small>
+          </article>
+          <article class="stat-card">
+            <span>今日盈亏</span>
+            <strong :class="tone(latestAssetAll?.daily_profit)">{{ signedMoney(latestAssetAll?.daily_profit) }}</strong>
+          </article>
+          <article class="stat-card">
+            <span>今日收益率</span>
+            <strong :class="tone(latestAssetAll?.daily_rate)">{{ signedPercent(latestAssetAll?.daily_rate) }}</strong>
+          </article>
+          <article class="stat-card">
+            <span>本月盈亏</span>
+            <strong :class="tone(latestAssetAll?.monthly_profit)">{{ signedMoney(latestAssetAll?.monthly_profit) }}</strong>
+          </article>
+        </div>
         <div class="panel">
           <div class="panel-head"><div><p class="eyebrow">RECORD ASSET</p><h2>记录资产</h2></div></div>
           <div class="form-grid">
@@ -1064,22 +1480,23 @@ onMounted(loadMe)
         </div>
         <div class="panel">
           <div class="panel-head">
-            <div><p class="eyebrow">ASSETS</p><h2>每日资产</h2></div>
+            <div><p class="eyebrow">ASSETS</p><h2>资产记录</h2></div>
             <div class="date-range"><input v-model="dateFrom" type="date" /><span>至</span><input v-model="dateTo" type="date" /><button class="button" type="button" @click="loadView('assets')">查询</button></div>
           </div>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>日期</th><th>总资产</th><th>现金</th><th>股票市值</th><th>日盈亏</th><th>日收益率</th><th>上证指数</th><th>周盈亏</th><th>月盈亏</th><th>净值</th><th>操作</th></tr></thead>
+              <thead><tr><th>日期</th><th>总资产</th><th>净值</th><th>日盈亏</th><th>日收益率</th><th>上证指数</th><th>操作</th></tr></thead>
               <tbody>
                 <tr v-for="row in pagedAssets" :key="row.id">
-                  <td>{{ row.asset_date }}</td><td>¥{{ money(row.total_asset) }}</td><td>¥{{ money(row.cash) }}</td><td>¥{{ money(row.stock_value) }}</td>
-                  <td :class="tone(row.daily_profit)">{{ signedMoney(row.daily_profit) }}</td><td :class="tone(row.daily_rate)">{{ signedPercent(row.daily_rate) }}</td>
+                  <td>{{ row.asset_date }}</td>
+                  <td>¥{{ money(row.total_asset) }}</td>
+                  <td>{{ Number(row.net_value).toFixed(5) }}</td>
+                  <td :class="tone(row.daily_profit)">{{ signedMoney(row.daily_profit) }}</td>
+                  <td :class="tone(row.daily_rate)">{{ signedPercent(row.daily_rate) }}</td>
                   <td :class="tone(row.shanghai_change)">{{ signedPercent(row.shanghai_change) }}</td>
-                  <td :class="tone(row.weekly_profit)">{{ signedMoney(row.weekly_profit) }}</td><td :class="tone(row.monthly_profit)">{{ signedMoney(row.monthly_profit) }}</td>
-                  <td>{{ Number(row.net_value).toFixed(6) }}</td>
                   <td><button class="text-button danger" type="button" @click="removeAsset(row)">删除</button></td>
                 </tr>
-                <tr v-if="!assets.length"><td colspan="11" class="empty">暂无资产记录</td></tr>
+                <tr v-if="!assets.length"><td colspan="7" class="empty">暂无资产记录</td></tr>
               </tbody>
             </table>
           </div>
@@ -1090,73 +1507,162 @@ onMounted(loadMe)
             <span class="muted">共 {{ assets.length }} 条</span>
           </div>
         </div>
-        <div class="two-col">
-          <div class="panel">
-            <div class="panel-head"><div><p class="eyebrow">WEEKLY</p><h2>周收益率走势</h2></div></div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <div><p class="eyebrow">PROFIT DETAIL</p><h2>收益明细</h2></div>
+            <div class="period-tabs">
+              <button class="button tiny" :class="{ primary: profitTab === 'day' }" type="button" @click="profitTab = 'day'">日收益</button>
+              <button class="button tiny" :class="{ primary: profitTab === 'month' }" type="button" @click="profitTab = 'month'">月收益</button>
+              <button class="button tiny" :class="{ primary: profitTab === 'year' }" type="button" @click="profitTab = 'year'">年收益</button>
+            </div>
+          </div>
+          <template v-if="profitTab === 'day'">
+            <div class="filter-bar">
+              <select v-model="calendarMonth">
+                <option v-for="month in calendarMonthOptions" :key="month" :value="month">{{ month }}</option>
+              </select>
+            </div>
             <div class="table-wrap">
-              <table>
+              <table class="calendar-table">
                 <thead><tr><th>一</th><th>二</th><th>三</th><th>四</th><th>五</th><th>周</th></tr></thead>
                 <tbody>
-                  <tr v-for="(row, index) in assetWeekRows" :key="index">
+                  <tr v-for="(row, index) in dayCalendar" :key="index">
                     <td v-for="(cell, ci) in row.cells" :key="ci" :class="tone(cell?.profit)">
-                      {{ cell ? cell.day + '日 ' + (cell.profit >= 0 ? '+' : '') + money(cell.profit) : '—' }}
+                      <template v-if="cell">
+                        <small>{{ cell.day }}日</small>
+                        <strong>{{ signedMoney(cell.profit) }}</strong>
+                      </template>
+                      <span v-else class="muted">-</span>
                     </td>
-                    <td :class="tone(row.weekly)"><strong>{{ signedMoney(row.weekly) }}</strong></td>
+                    <td class="week-total" :class="tone(row.weekly)"><strong>{{ signedMoney(row.weekly) }}</strong></td>
                   </tr>
-                  <tr v-if="!assetWeekRows.length"><td colspan="6" class="empty">暂无数据</td></tr>
+                  <tr v-if="!dayCalendar.length"><td colspan="6" class="empty">暂无日收益数据</td></tr>
                 </tbody>
               </table>
             </div>
-          </div>
-          <div class="panel">
-            <div class="panel-head"><div><p class="eyebrow">MONTHLY</p><h2>月收益率走势</h2></div></div>
+          </template>
+          <template v-else-if="profitTab === 'month'">
+            <div class="filter-bar">
+              <select v-model="calendarYear">
+                <option v-for="year in calendarYearOptions" :key="year" :value="year">{{ year }}年</option>
+              </select>
+            </div>
             <div class="table-wrap">
-              <table>
+              <table class="calendar-table month-calendar">
                 <tbody>
-                  <tr v-for="(row, index) in assetMonthRows" :key="index">
-                    <td v-for="cell in row" :key="cell.label" :class="tone(cell.value)">{{ cell.label }} {{ signedMoney(cell.value) }}</td>
+                  <tr v-for="(row, index) in monthCalendar" :key="index">
+                    <td v-for="cell in row" :key="cell.month">
+                      <small>{{ cell.month }}月</small>
+                      <strong :class="tone(cell.profit)">{{ cell.hasData ? signedMoney(cell.profit) : '-' }}</strong>
+                    </td>
                   </tr>
-                  <tr v-if="!assetMonthRows.length"><td class="empty">暂无数据</td></tr>
+                  <tr v-if="!monthCalendar.length"><td class="empty">暂无月收益数据</td></tr>
                 </tbody>
               </table>
             </div>
+          </template>
+          <template v-else>
+            <div class="year-profit-grid">
+              <article v-for="item in yearCalendar" :key="item.year" class="year-profit">
+                <strong>{{ item.year }}年</strong>
+                <span :class="tone(item.profit)">{{ signedMoney(item.profit) }}</span>
+              </article>
+              <p v-if="!yearCalendar.length" class="empty">暂无年收益数据</p>
+            </div>
+          </template>
+        </div>
+
+        <div class="panel chart-panel">
+          <div class="panel-head">
+            <div><p class="eyebrow">RETURN TREND</p><h2>收益率走势</h2></div>
+            <div class="period-tabs">
+              <button v-for="p in ([['this_month','本月'],['last_month','上月'],['this_year','今年'],['all','全部'],['custom','自定义']] as const)" :key="p[0]" class="button tiny" :class="{ primary: returnPeriod === p[0] }" type="button" @click="p[0] === 'custom' ? (returnPeriod = 'custom') : loadReturnChart(p[0])">{{ p[1] }}</button>
+            </div>
           </div>
+          <div v-if="returnPeriod === 'custom'" class="filter-bar">
+            <input v-model="returnStart" type="date" /><span>至</span><input v-model="returnEnd" type="date" />
+            <button class="button tiny primary" type="button" :disabled="returnBusy || !returnStart || !returnEnd" @click="loadReturnChart('custom', returnStart, returnEnd)">确定</button>
+          </div>
+          <div class="return-stats">
+            <div class="return-box">
+              <strong>我的账户</strong>
+              <div><span>累计涨幅</span><b :class="tone(returnChart?.my_cumulative_return)">{{ signedPercent(returnChart?.my_cumulative_return) }}</b></div>
+              <div><span>当日涨幅</span><b :class="tone(returnChart?.my_daily_return)">{{ signedPercent(returnChart?.my_daily_return) }}</b></div>
+            </div>
+            <div class="return-box">
+              <strong>上证指数</strong>
+              <div><span>累计涨幅</span><b :class="tone(returnChart?.shanghai_cumulative_return)">{{ signedPercent(returnChart?.shanghai_cumulative_return) }}</b></div>
+              <div><span>当日涨幅</span><b :class="tone(returnChart?.shanghai_daily_return)">{{ signedPercent(returnChart?.shanghai_daily_return) }}</b></div>
+            </div>
+            <div class="return-box">
+              <strong>跑赢上证指数</strong>
+              <div class="outperform"><b :class="tone(returnChart?.outperform)">{{ signedPercent(returnChart?.outperform) }}</b></div>
+            </div>
+          </div>
+          <LineChart :series="returnSeries" :height="340" />
         </div>
       </section>
 
       <section v-else-if="active === 'net'" class="view">
-        <div class="panel">
-          <div class="panel-head"><div><p class="eyebrow">NET VALUE</p><h2>净值曲线</h2></div>
+        <div class="stat-grid net-stats">
+          <article class="stat-card accent"><span>当前净值</span><strong>{{ latestNetRow ? Number(latestNetRow.net_value).toFixed(5) : '-' }}</strong><small>{{ latestNetRow ? '截至 ' + dateText(latestNetRow.value_date) : '暂无净值记录' }}</small></article>
+          <article class="stat-card"><span>当前份额</span><strong>{{ latestNetRow ? money(latestNetRow.total_shares) : '-' }}</strong><small>份</small></article>
+          <article class="stat-card"><span>总资产</span><strong>¥{{ latestNetRow ? money(latestNetRow.total_asset) : '-' }}</strong><small>当前净值 × 份额</small></article>
+        </div>
+        <div class="panel chart-panel">
+          <div class="panel-head"><div><p class="eyebrow">NET VALUE</p><h2>净值走势图</h2></div>
             <div class="panel-tools">
               <div class="period-tabs">
                 <button v-for="p in ([['1m','近1月'],['3m','近3月'],['6m','近6月'],['1y','近1年'],['all','全部']] as const)" :key="p[0]" class="button tiny" :class="{ primary: netPeriod === p[0] }" type="button" @click="setNetPeriod(p[0])">{{ p[1] }}</button>
               </div>
-              <div class="date-range"><input v-model="dateFrom" type="date" /><span>至</span><input v-model="dateTo" type="date" /><button class="button" type="button" @click="loadView('net')">查询</button></div>
+              <div class="date-range"><input v-model="netFrom" type="date" /><span>至</span><input v-model="netTo" type="date" /><button class="button" type="button" @click="loadView('net')">查询</button></div>
             </div>
           </div>
-          <LineChart :points="netValues.map((row) => ({ label: row.value_date.slice(5), value: Number(row.net_value) }))" :height="300" />
+          <LineChart :series="netValueSeries" :height="340" />
         </div>
-        <div class="panel">
-          <div class="panel-head"><div><p class="eyebrow">DETAIL</p><h2>净值明细</h2></div></div>
-          <div class="table-wrap">
-            <table>
-              <thead><tr><th>日期</th><th>净值</th><th>总资产</th><th>总份额</th><th>转入</th><th>转出</th><th>净额</th><th>日变化</th></tr></thead>
-              <tbody>
-                <tr v-for="row in pagedNet" :key="row.id">
-                  <td>{{ row.value_date }}</td><td>{{ Number(row.net_value).toFixed(6) }}</td><td>¥{{ money(row.total_asset) }}</td>
-                  <td>{{ money(row.total_shares) }}</td><td>¥{{ money(row.transfer_in) }}</td><td>¥{{ money(row.transfer_out) }}</td>
-                  <td :class="tone(Number(row.transfer_in) - Number(row.transfer_out))">{{ signedMoney(Number(row.transfer_in) - Number(row.transfer_out)) }}</td>
-                  <td :class="tone(row.daily_change)">{{ signedPercent(row.daily_change) }}</td>
-                </tr>
-                <tr v-if="!netValues.length"><td colspan="8" class="empty">暂无净值记录</td></tr>
-              </tbody>
-            </table>
+        <div class="two-col">
+          <div class="panel">
+            <div class="panel-head"><div><p class="eyebrow">DETAIL</p><h2>净值记录</h2></div><span class="muted">共 {{ netValues.length }} 条</span></div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>日期</th><th>净值</th><th>份额</th><th>总资产</th><th>日涨跌</th></tr></thead>
+                <tbody>
+                  <tr v-for="row in pagedNet" :key="row.id">
+                    <td>{{ row.value_date }}</td><td><strong>{{ Number(row.net_value).toFixed(5) }}</strong></td><td>{{ money(row.total_shares) }}</td>
+                    <td>¥{{ money(row.total_asset) }}</td><td :class="tone(row.daily_change)">{{ signedPercent(row.daily_change) }}</td>
+                  </tr>
+                  <tr v-if="!netValues.length"><td colspan="5" class="empty">暂无净值记录</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="pager">
+              <button class="button tiny" type="button" :disabled="netPage <= 1" @click="netPage--">上一页</button>
+              <span>{{ netPage }} / {{ netPageCount }}</span>
+              <button class="button tiny" type="button" :disabled="netPage >= netPageCount" @click="netPage++">下一页</button>
+            </div>
           </div>
-          <div class="pager">
-            <button class="button tiny" type="button" :disabled="netPage <= 1" @click="netPage--">上一页</button>
-            <span>{{ netPage }} / {{ netPageCount }}</span>
-            <button class="button tiny" type="button" :disabled="netPage >= netPageCount" @click="netPage++">下一页</button>
-            <span class="muted">共 {{ netValues.length }} 条</span>
+          <div class="panel">
+            <div class="panel-head"><div><p class="eyebrow">TRANSFER STATS</p><h2>资金划转统计</h2></div><span class="muted">共 {{ transferStatTotal }} 天</span></div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>日期</th><th>转入</th><th>转出</th><th>净额</th></tr></thead>
+                <tbody>
+                  <tr v-for="row in transferStats" :key="row.transfer_date">
+                    <td>{{ row.transfer_date }}</td>
+                    <td :class="row.total_in > 0 ? 'up' : ''">{{ row.total_in > 0 ? '+¥' + money(row.total_in) : '-' }}</td>
+                    <td :class="row.total_out > 0 ? 'down' : ''">{{ row.total_out > 0 ? '-¥' + money(row.total_out) : '-' }}</td>
+                    <td :class="tone(row.net_amount)">{{ signedMoney(row.net_amount) }}</td>
+                  </tr>
+                  <tr v-if="!transferStats.length"><td colspan="4" class="empty">暂无资金划转记录</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="pager">
+              <button class="button tiny" type="button" :disabled="transferStatPage <= 1" @click="goTransferStatPage(transferStatPage - 1)">上一页</button>
+              <span>{{ transferStatPage }} / {{ Math.max(1, Math.ceil(transferStatTotal / pageSize)) }}</span>
+              <button class="button tiny" type="button" :disabled="transferStatPage >= Math.ceil(transferStatTotal / pageSize)" @click="goTransferStatPage(transferStatPage + 1)">下一页</button>
+            </div>
           </div>
         </div>
       </section>
@@ -1310,16 +1816,19 @@ onMounted(loadMe)
             </table>
           </div>
         </div>
-        <div class="index-grid">
-          <article class="stat-card"><span>我的总资产</span><strong>¥{{ money(fund?.dividends.total_asset) }}</strong><small class="muted">净值总资产 - 投资人总资产</small></article>
-          <article class="stat-card"><span>我的盈亏</span><strong :class="tone(fund?.dividends.profit)">{{ signedMoney(fund?.dividends.profit) }}</strong><small class="muted">= 总资产</small></article>
-          <article class="stat-card"><span>净值总资产</span><strong>¥{{ money(fund?.dividends.net_value_total) }}</strong><small class="muted">投资人总资产 ¥{{ money(fund?.dividends.investor_total) }}</small></article>
+        <div class="dividend-card">
+          <div class="dividend-head"><h2>我的分红</h2></div>
+          <div class="dividend-grid">
+            <div class="dividend-item"><span>总资产</span><strong>¥{{ money(fund?.dividends.total_asset) }}</strong><small>净值总资产 - 投资人总资产</small></div>
+            <div class="dividend-item"><span>盈亏</span><strong :class="tone(fund?.dividends.profit)">{{ signedMoney(fund?.dividends.profit) }}</strong><small>净值总资产 - 投资人总资产</small></div>
+            <div class="dividend-item"><span>明细</span><div class="dividend-detail"><small>净值总资产：<b>¥{{ money(fund?.dividends.net_value_total) }}</b></small><small>投资人总资产：<b>¥{{ money(fund?.dividends.investor_total) }}</b></small></div></div>
+          </div>
         </div>
         <div class="panel">
           <div class="panel-head"><div><p class="eyebrow">INVESTMENTS</p><h2>投资记录</h2></div></div>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>投资用户</th><th>产品名称</th><th>本金</th><th>份额</th><th>总资产</th><th>盈亏</th></tr></thead>
+              <thead><tr><th>投资用户</th><th>产品名称</th><th>本金</th><th>份额</th><th>总资产</th><th>盈亏</th><th>操作</th></tr></thead>
               <tbody>
                 <tr v-for="row in (fund?.investor_records || [])" :key="row.investor_id + row.product_id">
                   <td>{{ row.investor_name || 'ID:' + row.investor_id }} (ID:{{ row.investor_id }})</td>
@@ -1328,8 +1837,9 @@ onMounted(loadMe)
                   <td>{{ money(row.shares) }}</td>
                   <td>¥{{ money(row.total_asset) }}</td>
                   <td :class="tone(row.profit)">{{ signedMoney(row.profit) }}</td>
+                  <td><button class="text-button" type="button" @click="fundDetail = null; openFundDetail(row)">详情</button></td>
                 </tr>
-                <tr v-if="!(fund?.investor_records || []).length"><td colspan="6" class="empty">暂无投资记录</td></tr>
+                <tr v-if="!(fund?.investor_records || []).length"><td colspan="7" class="empty">暂无投资记录</td></tr>
               </tbody>
             </table>
           </div>
@@ -1394,7 +1904,10 @@ onMounted(loadMe)
                   <td>{{ inv.end_date || '-' }}</td>
                   <td><span class="tag" :class="{ ok: inv.status === 'active' }">{{ inv.status === 'active' ? '活跃' : '已停止' }}</span></td>
                   <td>
-                    <button v-if="inv.status === 'active'" class="text-button" type="button" @click="openFundEdit(inv.id, inv.start_date, inv.notes)">修改</button>
+                    <template v-if="inv.status === 'active'">
+                      <button class="text-button" type="button" @click="openFundEdit(inv.id, inv.start_date, inv.notes)">修改</button>
+                      <button class="text-button danger" type="button" @click="removeFundInvestor(inv)">移除</button>
+                    </template>
                     <span v-else class="muted">-</span>
                   </td>
                 </tr>
@@ -1423,6 +1936,38 @@ onMounted(loadMe)
             </table>
           </div>
         </div>
+        <div v-if="fundDetailBusy" class="loading">加载详情中…</div>
+        <div v-if="fundDetail" class="panel detail-panel">
+          <div class="panel-head">
+            <div><p class="eyebrow">INVESTOR DETAIL</p><h2>{{ fundDetail.investor_name || fundDetail.investor_id }} · {{ fundDetail.product.product_name }}</h2></div>
+            <button class="text-button" type="button" @click="fundDetail = null">关闭</button>
+          </div>
+          <div class="detail-meta">
+            <div><span>产品名称</span><strong>{{ fundDetail.product.product_id }}</strong></div>
+            <div><span>分红方式</span><strong>{{ fundDetail.product.dividend_method || '-' }}</strong></div>
+            <div><span>{{ fundDetail.product.product_type === 'A' ? '分红比例' : '费率' }}</span><strong>{{ Number(fundDetail.product.dividend_ratio).toFixed(2) }}%</strong></div>
+            <div><span>当前净值</span><strong>{{ Number(fundDetail.net_value).toFixed(5) }}</strong></div>
+            <div><span>开始日期</span><strong>{{ fundDetail.start_date }}</strong></div>
+          </div>
+          <div class="panel-head inner"><div><p class="eyebrow">NET VALUE</p><h2>净值走势图</h2></div></div>
+          <LineChart
+            :series="[
+              { name: '净值', points: fundDetail.net_series.map((i) => ({ label: i.date.slice(5), value: i.value })), color: '#4dabf7', axis: 'left', fill: false, valueFormatter: (v: number) => v.toFixed(4) },
+              { name: '收益率(%)', points: fundDetail.return_series.map((i) => ({ label: i.date.slice(5), value: i.value })), color: '#ff69b4', axis: 'right', fill: false, valueFormatter: (v: number) => (v >= 0 ? '+' : '') + v.toFixed(2) + '%' },
+            ]"
+            :height="260"
+          />
+          <div class="panel-head inner"><div><p class="eyebrow">ASSETS</p><h2>资产记录</h2></div></div>
+          <div class="table-wrap"><table><thead><tr><th>日期</th><th>净值</th><th>份额</th><th>本金</th><th>总资产</th><th>日盈亏</th><th>日收益率</th></tr></thead><tbody>
+            <tr v-for="row in fundDetail.assets" :key="row.date"><td>{{ row.date }}</td><td>{{ Number(row.net_value).toFixed(5) }}</td><td>{{ money(row.shares) }}</td><td>¥{{ money(row.principal) }}</td><td>¥{{ money(row.total_asset) }}</td><td :class="tone(row.daily_profit)">{{ signedMoney(row.daily_profit) }}</td><td :class="tone(row.daily_rate)">{{ signedPercent(row.daily_rate) }}</td></tr>
+            <tr v-if="!fundDetail.assets.length"><td colspan="7" class="empty">暂无资产记录</td></tr>
+          </tbody></table></div>
+          <div class="panel-head inner"><div><p class="eyebrow">FUND RECORDS</p><h2>资金记录</h2></div></div>
+          <div class="table-wrap"><table><thead><tr><th>日期</th><th>类型</th><th>金额</th><th>交易份额</th><th>剩余份额</th><th>单价</th><th>状态</th><th>备注</th></tr></thead><tbody>
+            <tr v-for="row in fundDetail.transfers" :key="row.id"><td>{{ row.transfer_date }}</td><td>{{ row.transfer_type === 'in' ? '买入' : '赎回' }}</td><td>¥{{ money(row.amount) }}</td><td>{{ money(row.shares) }}</td><td>{{ money(row.remaining_shares) }}</td><td>{{ Number(row.price_per_share).toFixed(5) }}</td><td>{{ row.confirmed ? '已确认' : '待确认' }}</td><td>{{ row.notes || '-' }}</td></tr>
+            <tr v-if="!fundDetail.transfers.length"><td colspan="8" class="empty">暂无资金记录</td></tr>
+          </tbody></table></div>
+        </div>
         <div v-if="fundEdit.open" class="panel">
           <div class="panel-head"><div><p class="eyebrow">EDIT INVESTOR</p><h2>修改投资人信息</h2></div><button class="text-button" type="button" @click="fundEdit.open = false">关闭</button></div>
           <div class="form-grid">
@@ -1436,16 +1981,70 @@ onMounted(loadMe)
 
       <section v-else-if="active === 'products'" class="view">
         <p v-if="investMessage" class="form-message">{{ investMessage }}</p>
+        <div v-if="investDetailBusy" class="loading">加载详情中…</div>
+        <div v-if="investDetail" class="panel detail-panel">
+          <div class="panel-head">
+            <div><p class="eyebrow">INVESTMENT DETAIL</p><h2>{{ investDetail.manager_name || investDetail.manager_id }} · {{ investDetail.product.product_name }}</h2></div>
+            <button class="text-button" type="button" @click="investDetail = null">关闭</button>
+          </div>
+          <div class="detail-meta">
+            <div><span>产品名称</span><strong>{{ investDetail.product.product_id }}</strong></div>
+            <div><span>分红方式</span><strong>{{ investDetail.product.dividend_method || '-' }}</strong></div>
+            <div><span>{{ investDetail.product.product_type === 'A' ? '分红比例' : '费率' }}</span><strong>{{ Number(investDetail.product.dividend_ratio).toFixed(2) }}%</strong></div>
+            <div><span>当前净值</span><strong>{{ Number(investDetail.net_value).toFixed(5) }}</strong></div>
+            <div><span>开始日期</span><strong>{{ investDetail.start_date }}</strong></div>
+          </div>
+          <div class="panel-head inner"><div><p class="eyebrow">NET VALUE</p><h2>净值走势图</h2></div></div>
+          <LineChart
+            :series="[
+              { name: '净值', points: investDetail.net_series.map((i) => ({ label: i.date.slice(5), value: i.value })), color: '#4dabf7', axis: 'left', fill: false, valueFormatter: (v: number) => v.toFixed(4) },
+              { name: '收益率(%)', points: investDetail.return_series.map((i) => ({ label: i.date.slice(5), value: i.value })), color: '#ff69b4', axis: 'right', fill: false, valueFormatter: (v: number) => (v >= 0 ? '+' : '') + v.toFixed(2) + '%' },
+            ]"
+            :height="260"
+          />
+          <div class="panel-head inner"><div><p class="eyebrow">ASSETS</p><h2>资产记录</h2></div></div>
+          <div class="table-wrap"><table><thead><tr><th>日期</th><th>净值</th><th>份额</th><th>本金</th><th>总资产</th><th>日盈亏</th><th>日收益率</th></tr></thead><tbody>
+            <tr v-for="row in investDetail.assets" :key="row.date"><td>{{ row.date }}</td><td>{{ Number(row.net_value).toFixed(5) }}</td><td>{{ money(row.shares) }}</td><td>¥{{ money(row.principal) }}</td><td>¥{{ money(row.total_asset) }}</td><td :class="tone(row.daily_profit)">{{ signedMoney(row.daily_profit) }}</td><td :class="tone(row.daily_rate)">{{ signedPercent(row.daily_rate) }}</td></tr>
+            <tr v-if="!investDetail.assets.length"><td colspan="7" class="empty">暂无资产记录</td></tr>
+          </tbody></table></div>
+          <div class="panel-head inner"><div><p class="eyebrow">FUND RECORDS</p><h2>资金记录</h2></div></div>
+          <div class="table-wrap"><table><thead><tr><th>日期</th><th>类型</th><th>金额</th><th>交易份额</th><th>剩余份额</th><th>单价</th><th>状态</th><th>备注</th></tr></thead><tbody>
+            <tr v-for="row in investDetail.transfers" :key="row.id"><td>{{ row.transfer_date }}</td><td>{{ row.transfer_type === 'in' ? '买入' : '赎回' }}</td><td>¥{{ money(row.amount) }}</td><td>{{ money(row.shares) }}</td><td>{{ money(row.remaining_shares) }}</td><td>{{ Number(row.price_per_share).toFixed(5) }}</td><td>{{ row.confirmed ? '已确认' : '待确认' }}</td><td>{{ row.notes || '-' }}</td></tr>
+            <tr v-if="!investDetail.transfers.length"><td colspan="8" class="empty">暂无资金记录</td></tr>
+          </tbody></table></div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><div><p class="eyebrow">ADD RECORD</p><h2>申请添加记录</h2></div></div>
+          <div class="form-grid">
+            <label><span>基金经理</span>
+              <select v-model="investForm.manager_id">
+                <option value="">请选择基金经理</option>
+                <option v-for="m in (investOptions?.managers || [])" :key="m.id" :value="m.id">{{ m.real_name || ('ID:' + m.id) }} (ID:{{ m.id }})</option>
+              </select>
+            </label>
+            <label><span>产品</span>
+              <select v-model="investForm.product_id">
+                <option value="">请选择产品</option>
+                <option v-for="p in (investOptions?.products || [])" :key="p.id" :value="p.name">{{ p.product_type }}类 · {{ p.name }}（{{ Number(p.dividend_ratio).toFixed(2) }}%）</option>
+              </select>
+            </label>
+            <label><span>记录日期</span><input v-model="investForm.transfer_date" type="date" /></label>
+            <label><span>金额</span><input v-model="investForm.amount" inputmode="decimal" placeholder="0.00" /></label>
+            <label><span>交易密码</span><input v-model="investForm.password" type="password" inputmode="numeric" placeholder="请输入交易密码" /></label>
+            <label class="full"><span>备注</span><input v-model="investForm.notes" placeholder="可选" /></label>
+            <button class="button primary" type="button" :disabled="investAddBusy" @click="submitInvestRequest">{{ investAddBusy ? '提交中…' : '申请添加记录' }}</button>
+          </div>
+        </div>
         <div class="index-grid">
           <article class="stat-card"><span>投资总资产</span><strong>¥{{ money(invest?.totals.total_asset) }}</strong></article>
           <article class="stat-card"><span>投资本金</span><strong>¥{{ money(invest?.totals.total_principal) }}</strong></article>
           <article class="stat-card"><span>累计盈亏</span><strong :class="tone(invest?.totals.total_profit)">{{ signedMoney(invest?.totals.total_profit) }}</strong></article>
         </div>
         <div class="panel">
-          <div class="panel-head"><div><p class="eyebrow">MY INVESTMENTS</p><h2>投资记录</h2></div></div>
+          <div class="panel-head"><div><p class="eyebrow">MY INVESTMENTS</p><h2>我的对外投资基金</h2></div></div>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>基金经理</th><th>产品</th><th>本金</th><th>份额</th><th>总资产</th><th>盈亏</th><th>日盈亏</th></tr></thead>
+              <thead><tr><th>基金经理</th><th>产品</th><th>本金</th><th>份额</th><th>总资产</th><th>盈亏</th><th>日盈亏</th><th>操作</th></tr></thead>
               <tbody>
                 <tr v-for="row in (invest?.invest_records || [])" :key="row.manager_id + row.product_id">
                   <td>{{ row.manager_name || 'ID:' + row.manager_id }} (ID:{{ row.manager_id }})</td>
@@ -1455,8 +2054,9 @@ onMounted(loadMe)
                   <td>¥{{ money(row.total_asset) }}</td>
                   <td :class="tone(row.profit)">{{ signedMoney(row.profit) }}</td>
                   <td :class="tone(row.daily_profit)">{{ signedMoney(row.daily_profit) }}</td>
+                  <td><button class="text-button" type="button" @click="investDetail = null; openInvestDetail(row)">详情</button></td>
                 </tr>
-                <tr v-if="!(invest?.invest_records || []).length"><td colspan="7" class="empty">暂无投资记录</td></tr>
+                <tr v-if="!(invest?.invest_records || []).length"><td colspan="8" class="empty">暂无投资记录</td></tr>
               </tbody>
             </table>
           </div>
@@ -1531,15 +2131,6 @@ onMounted(loadMe)
             <span>{{ investPage }} / {{ Math.max(1, Math.ceil((invest?.total || 0) / pageSize)) }}</span>
             <button class="button tiny" type="button" :disabled="investPage >= Math.ceil((invest?.total || 0) / pageSize)" @click="goInvestPage(investPage + 1)">下一页</button>
           </div>
-        </div>
-        <div class="product-grid">
-          <article v-for="p in (invest?.products || [])" :key="p.id" class="product-card">
-            <div class="product-head"><span class="tag">{{ p.product_type === 'A' ? 'A类' : 'B类' }}</span></div>
-            <h2>{{ p.name }}</h2>
-            <p class="muted">{{ p.remark || '暂无说明' }}</p>
-            <dl><div><dt>分红方式</dt><dd>{{ p.dividend_method }}</dd></div><div><dt>比例/费率</dt><dd>{{ Number(p.dividend_ratio).toFixed(2) }}%</dd></div></dl>
-          </article>
-          <p v-if="!(invest?.products || []).length" class="empty">暂无产品</p>
         </div>
       </section>
 
@@ -1665,24 +2256,149 @@ onMounted(loadMe)
 
       <section v-else-if="active === 'admin'" class="view">
         <div class="admin-tabs">
-          <button v-for="tab in ([['overview','总览'],['profiles','会员'],['transfers','转让'],['notifications','通知'],['versions','版本'],['feedback','反馈']] as const)" :key="tab[0]" class="button" :class="{ primary: adminTab === tab[0] }" type="button" @click="switchAdmin(tab[0])">{{ tab[1] }}</button>
+          <button v-for="tab in ([['overview','总览'],['users','用户管理'],['products','产品管理'],['indices','指数管理'],['settings','系统设置'],['files','文件管理'],['stocks','股票数据'],['notes','交易笔记'],['transfers','转让'],['notifications','通知'],['versions','版本'],['feedback','反馈']] as const)" :key="tab[0]" class="button" :class="{ primary: adminTab === tab[0] }" type="button" @click="switchAdmin(tab[0])">{{ tab[1] }}</button>
         </div>
         <p v-if="adminMessage" class="form-message">{{ adminMessage }}</p>
 
-        <div v-if="adminTab === 'overview'" class="stat-grid">
-          <article v-for="(value, key) in adminOverview" :key="key" class="stat-card"><span>{{ key }}</span><strong>{{ value }}</strong></article>
+        <template v-if="adminTab === 'overview'">
+          <div class="stat-grid">
+            <article class="stat-card"><span>会员总数</span><strong>{{ adminOverview.profiles || 0 }}</strong></article>
+            <article class="stat-card"><span>资产记录</span><strong>{{ adminOverview.daily_assets || 0 }}</strong></article>
+            <article class="stat-card"><span>净值记录</span><strong>{{ adminOverview.net_values || 0 }}</strong></article>
+            <article class="stat-card"><span>资金记录</span><strong>{{ adminOverview.transfers || 0 }}</strong></article>
+            <article class="stat-card"><span>待确认</span><strong>{{ adminOverview.unconfirmed || 0 }}</strong></article>
+            <article class="stat-card"><span>待处理反馈</span><strong>{{ adminOverview.feedback || 0 }}</strong></article>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><div><p class="eyebrow">SYSTEM</p><h2>系统信息</h2></div></div>
+            <dl class="profile-list">
+              <div><dt>PostgreSQL 版本</dt><dd>{{ adminSystem?.postgres_version || '-' }}</dd></div>
+              <div><dt>交易笔记</dt><dd>{{ adminSystem?.trading_notes || 0 }} 条</dd></div>
+              <div><dt>通知总数</dt><dd>{{ adminOverview.notifications || 0 }} 条</dd></div>
+            </dl>
+          </div>
+        </template>
+
+        <div v-else-if="adminTab === 'users'" class="panel">
+          <div class="panel-head"><div><p class="eyebrow">USERS</p><h2>用户管理</h2></div>
+            <div class="inline-form"><input v-model="adminUserKeyword" placeholder="UID / 姓名" @keyup.enter="loadAdmin" /><button class="button tiny" type="button" @click="loadAdmin">搜索</button></div>
+          </div>
+          <div class="table-wrap"><table><thead><tr><th>UID</th><th>真实姓名</th><th>推送分组</th><th>状态</th><th>创建时间</th><th>操作</th></tr></thead><tbody>
+            <tr v-for="row in adminUsers" :key="row.uid">
+              <td>{{ row.uid }}</td><td>{{ row.real_name || '—' }}</td><td>{{ row.push_group || '—' }}</td>
+              <td><span class="tag" :class="{ ok: row.status }">{{ row.status ? '正常' : '停用' }}</span></td>
+              <td>{{ dateTime(row.created_at) }}</td>
+              <td><button class="text-button" type="button" @click="adminEditUser(row)">编辑</button><button class="text-button danger" type="button" @click="adminToggleUser(row)">{{ row.status ? '停用' : '启用' }}</button></td>
+            </tr>
+            <tr v-if="!adminUsers.length"><td colspan="6" class="empty">暂无用户</td></tr>
+          </tbody></table></div>
         </div>
 
-        <div v-else-if="adminTab === 'profiles'" class="panel"><div class="table-wrap"><table><thead><tr><th>UID</th><th>真实姓名</th><th>分组</th><th>状态</th><th>创建时间</th></tr></thead><tbody><tr v-for="row in adminProfiles" :key="row.uid"><td>{{ row.uid }}</td><td>{{ row.real_name || '—' }}</td><td>{{ row.push_group }}</td><td>{{ row.status ? '正常' : '停用' }}</td><td>{{ dateTime(row.created_at) }}</td></tr></tbody></table></div></div>
+        <div v-else-if="adminTab === 'products'" class="two-col admin-products">
+          <div class="panel">
+            <div class="panel-head"><div><p class="eyebrow">NEW PRODUCT</p><h2>新增产品</h2></div></div>
+            <div class="form-grid">
+              <label><span>类型</span><select v-model="productForm.product_type"><option value="A">A 类（分红）</option><option value="B">B 类（费率）</option></select></label>
+              <label><span>名称</span><input v-model="productForm.name" placeholder="如 AF" /></label>
+              <label><span>分红方式</span><input v-model="productForm.dividend_method" placeholder="如 分红" /></label>
+              <label><span>比例/费率（%）</span><input v-model="productForm.dividend_ratio" inputmode="decimal" /></label>
+              <label><span>排序</span><input v-model="productForm.sort_order" inputmode="numeric" /></label>
+              <label class="full"><span>备注</span><input v-model="productForm.remark" /></label>
+              <button class="button primary" type="button" @click="adminCreateProduct">创建产品</button>
+            </div>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><div><p class="eyebrow">ALL PRODUCTS</p><h2>全部产品</h2></div><span class="muted">{{ adminProducts.length }} 个</span></div>
+            <div class="table-wrap"><table><thead><tr><th>名称</th><th>类型</th><th>方式</th><th>比例/费率</th><th>备注</th><th>状态</th><th>操作</th></tr></thead><tbody>
+              <tr v-for="row in adminProducts" :key="row.id">
+                <td><strong>{{ row.name }}</strong></td><td>{{ row.product_type }}</td>
+                <td><input v-model="row.dividend_method" class="mini-input" /></td>
+                <td><input v-model.number="row.dividend_ratio" class="mini-input" inputmode="decimal" /></td>
+                <td><input v-model="row.remark" class="mini-input" /></td>
+                <td><span class="tag" :class="{ ok: row.status }">{{ row.status ? '启用' : '停用' }}</span></td>
+                <td><button class="text-button" type="button" @click="adminSaveProduct(row)">保存</button><button class="text-button" type="button" @click="adminToggleProduct(row)">{{ row.status ? '停用' : '启用' }}</button></td>
+              </tr>
+              <tr v-if="!adminProducts.length"><td colspan="7" class="empty">暂无产品</td></tr>
+            </tbody></table></div>
+          </div>
+        </div>
 
-        <div v-else-if="adminTab === 'transfers'" class="panel"><div class="table-wrap"><table><thead><tr><th>时间</th><th>转出</th><th>转入</th><th>金额</th><th>状态</th><th></th></tr></thead><tbody><tr v-for="row in adminTransfers" :key="row.id"><td>{{ dateTime(row.created_at) }}</td><td>{{ row.from_uid }}</td><td>{{ row.to_uid }}</td><td>¥{{ money(row.amount) }}</td><td>{{ row.confirmed ? '已确认' : '待确认' }}</td><td><button v-if="!row.confirmed" class="button tiny" type="button" @click="adminConfirm(row)">确认</button></td></tr></tbody></table></div></div>
+        <div v-else-if="adminTab === 'indices'" class="panel">
+          <div class="panel-head"><div><p class="eyebrow">INDICES</p><h2>指数管理</h2></div></div>
+          <div class="table-wrap"><table><thead><tr><th>日期</th><th>上证</th><th>上证涨跌</th><th>深证</th><th>深证涨跌</th><th>创业板</th><th>创业板涨跌</th><th></th></tr></thead><tbody>
+            <tr v-for="row in adminIndices" :key="row.id">
+              <td>{{ row.index_date }}</td>
+              <td><input v-model.number="row.shanghai_index" class="mini-input" inputmode="decimal" /></td>
+              <td><input v-model.number="row.shanghai_change" class="mini-input" inputmode="decimal" /></td>
+              <td><input v-model.number="row.shenzhen_index" class="mini-input" inputmode="decimal" /></td>
+              <td><input v-model.number="row.shenzhen_change" class="mini-input" inputmode="decimal" /></td>
+              <td><input v-model.number="row.chinext_index" class="mini-input" inputmode="decimal" /></td>
+              <td><input v-model.number="row.chinext_change" class="mini-input" inputmode="decimal" /></td>
+              <td><button class="text-button" type="button" @click="adminSaveIndex(row)">保存</button></td>
+            </tr>
+            <tr v-if="!adminIndices.length"><td colspan="8" class="empty">暂无指数数据</td></tr>
+          </tbody></table></div>
+        </div>
+
+        <div v-else-if="adminTab === 'settings'" class="panel">
+          <div class="panel-head"><div><p class="eyebrow">SETTINGS</p><h2>系统设置</h2></div><button class="button primary" type="button" @click="adminSaveSettings">保存设置</button></div>
+          <div class="form-grid">
+            <label><span>网站名称</span><input v-model="settingsFields.name" /></label>
+            <label><span>网站 URL</span><input v-model="settingsFields.site_url" /></label>
+            <label><span>股票刷新间隔（秒）</span><input v-model="settingsFields.stock_refresh_interval" inputmode="numeric" /></label>
+            <label><span>版本</span><input v-model="settingsFields.version" /></label>
+            <label class="full"><span>网站描述</span><input v-model="settingsFields.description" /></label>
+            <label><span>允许注册</span><select v-model="settingsFields.allow_register"><option value="1">允许</option><option value="0">禁止</option></select></label>
+            <label><span>默认角色</span><select v-model="settingsFields.default_role"><option value="user">user</option><option value="admin">admin</option></select></label>
+            <label class="full"><span>登录页标题</span><input v-model="settingsFields.login_page_title" /></label>
+            <label class="full"><span>登录页副标题</span><input v-model="settingsFields.login_page_subtitle" /></label>
+            <label><span>备案起始年份</span><input v-model="settingsFields.icp_start_year" inputmode="numeric" /></label>
+            <label><span>ICP 备案号</span><input v-model="settingsFields.icp_number" /></label>
+            <label><span>公安备案号</span><input v-model="settingsFields.police_icp_number" /></label>
+            <label><span>版权所有者</span><input v-model="settingsFields.copyright_owner" /></label>
+          </div>
+        </div>
+
+        <div v-else-if="adminTab === 'files'" class="panel">
+          <div class="panel-head"><div><p class="eyebrow">FILES</p><h2>文件管理</h2></div><span class="muted">{{ adminFiles.length }} 个</span></div>
+          <div class="table-wrap"><table><thead><tr><th>文件名</th><th>模块</th><th>类型</th><th>大小</th><th>版本</th><th>时间</th><th>操作</th></tr></thead><tbody>
+            <tr v-for="row in adminFiles" :key="row.id">
+              <td><strong>{{ row.original_name || row.filename }}</strong><small>{{ row.file_path }}</small></td>
+              <td>{{ row.module || '—' }}</td><td>{{ row.file_type }}</td><td>{{ bytes(row.file_size) }}</td><td>{{ row.app_version || '—' }}</td><td>{{ dateTime(row.created_at) }}</td>
+              <td><button class="text-button danger" type="button" @click="adminDeleteFile(row)">删除</button></td>
+            </tr>
+            <tr v-if="!adminFiles.length"><td colspan="7" class="empty">暂无文件</td></tr>
+          </tbody></table></div>
+        </div>
+
+        <div v-else-if="adminTab === 'stocks'" class="panel">
+          <div class="panel-head"><div><p class="eyebrow">STOCK DATA</p><h2>股票数据</h2></div><span class="muted">{{ adminStocksList.length }} 支</span></div>
+          <div class="table-wrap"><table><thead><tr><th>代码</th><th>名称</th><th>现价</th><th>昨收</th><th>涨跌幅</th><th>成交额</th><th>更新时间</th><th></th></tr></thead><tbody>
+            <tr v-for="row in adminStocksList" :key="row.id">
+              <td>{{ row.stock_code }}</td><td>{{ row.stock_name }}</td><td>{{ money(row.current_price) }}</td><td>{{ money(row.prev_close) }}</td>
+              <td :class="tone(row.change_percent)">{{ signedPercent(row.change_percent) }}</td><td>¥{{ money(row.amount) }}</td><td>{{ dateTime(row.last_update) }}</td>
+              <td><button class="text-button" type="button" @click="adminEditStock(row)">改价</button></td>
+            </tr>
+            <tr v-if="!adminStocksList.length"><td colspan="8" class="empty">暂无行情数据</td></tr>
+          </tbody></table></div>
+        </div>
+
+        <div v-else-if="adminTab === 'notes'" class="panel">
+          <div class="panel-head"><div><p class="eyebrow">NOTES</p><h2>交易笔记</h2></div><span class="muted">{{ adminNotes.length }} 条</span></div>
+          <div class="table-wrap"><table><thead><tr><th>ID</th><th>用户</th><th>股票</th><th>标题</th><th>标签</th><th>状态</th><th>时间</th></tr></thead><tbody>
+            <tr v-for="row in adminNotes" :key="row.id"><td>{{ row.id }}</td><td>{{ row.uid }}</td><td>{{ row.stock_name || row.stock_code || '—' }}</td><td><strong>{{ row.title }}</strong><small>{{ row.content.slice(0, 60) }}</small></td><td>{{ row.tags || '—' }}</td><td>{{ row.status === 0 ? '草稿' : '已发布' }}</td><td>{{ dateTime(row.created_at) }}</td></tr>
+            <tr v-if="!adminNotes.length"><td colspan="7" class="empty">暂无笔记</td></tr>
+          </tbody></table></div>
+        </div>
+
+        <div v-else-if="adminTab === 'transfers'" class="panel"><div class="table-wrap"><table><thead><tr><th>时间</th><th>转出</th><th>转入</th><th>金额</th><th>状态</th><th></th></tr></thead><tbody><tr v-for="row in adminTransfers" :key="row.id"><td>{{ dateTime(row.created_at) }}</td><td>{{ row.from_uid }}</td><td>{{ row.to_uid }}</td><td>¥{{ money(row.amount) }}</td><td>{{ row.confirmed ? '已确认' : '待确认' }}</td><td><button v-if="!row.confirmed" class="button tiny" type="button" @click="adminConfirm(row)">确认</button></td></tr><tr v-if="!adminTransfers.length"><td colspan="6" class="empty">暂无转让</td></tr></tbody></table></div></div>
 
         <div v-else-if="adminTab === 'notifications'" class="two-col">
           <div class="panel"><div class="panel-head"><div><p class="eyebrow">SEND</p><h2>发送通知</h2></div></div><div class="form-grid"><label><span>UID（0 为全体）</span><input v-model="noticeForm.uid" inputmode="numeric" /></label><label><span>类型</span><input v-model="noticeForm.type" /></label><label class="full"><span>标题</span><input v-model="noticeForm.title" /></label><label class="full"><span>内容</span><textarea v-model="noticeForm.content" rows="4"></textarea></label><label class="full"><span>链接</span><input v-model="noticeForm.link" placeholder="可选" /></label><button class="button primary" type="button" @click="sendNotice">发送</button></div></div>
           <div class="panel"><div class="notice-list large"><div v-for="row in adminNotifications" :key="row.id" class="notice"><strong>{{ row.title }}</strong><span>{{ row.content }}</span><small>UID {{ row.uid }} · {{ dateTime(row.created_at) }}</small></div><p v-if="!adminNotifications.length" class="empty">暂无通知</p></div></div>
         </div>
 
-        <div v-else-if="adminTab === 'versions'" class="panel"><div class="table-wrap"><table><thead><tr><th>版本</th><th>代码</th><th>平台</th><th>大小</th><th>状态</th><th>创建时间</th></tr></thead><tbody><tr v-for="row in adminVersions" :key="row.id"><td>{{ row.version }}</td><td>{{ row.version_code }}</td><td>{{ row.platform }}</td><td>{{ bytes(row.file_size) }}</td><td>{{ row.status ? '启用' : '停用' }}</td><td>{{ dateTime(row.created_at) }}</td></tr></tbody></table></div></div>
+        <div v-else-if="adminTab === 'versions'" class="panel"><div class="table-wrap"><table><thead><tr><th>版本</th><th>代码</th><th>平台</th><th>大小</th><th>状态</th><th>创建时间</th></tr></thead><tbody><tr v-for="row in adminVersions" :key="row.id"><td>{{ row.version }}</td><td>{{ row.version_code }}</td><td>{{ row.platform }}</td><td>{{ bytes(row.file_size) }}</td><td>{{ row.status ? '启用' : '停用' }}</td><td>{{ dateTime(row.created_at) }}</td></tr><tr v-if="!adminVersions.length"><td colspan="6" class="empty">暂无版本</td></tr></tbody></table></div></div>
 
         <div v-else class="panel"><div class="notice-list large"><div v-for="row in adminFeedback" :key="row.id" class="notice"><strong>{{ row.title }}</strong><span>{{ row.content }}</span><small>UID {{ row.uid }} · {{ row.type }} · {{ row.status }}</small></div><p v-if="!adminFeedback.length" class="empty">暂无反馈</p></div></div>
       </section>

@@ -354,13 +354,128 @@ export interface Overview {
   my_stocks: MyStockRow[]
 }
 
+export interface InvestChartPoint {
+  date: string
+  value: number
+}
+
+export interface FundAssetRecord {
+  date: string
+  net_value: number
+  shares: number
+  principal: number
+  total_asset: number
+  daily_profit: number | null
+  daily_rate: number | null
+}
+
+export interface FundDetail {
+  investor_id?: number
+  investor_name?: string
+  manager_id?: number
+  manager_name?: string
+  start_date: string
+  product: { product_id: string; product_name: string; product_type: string; dividend_ratio: number; dividend_method: string; remark: string }
+  net_value: number
+  assets: FundAssetRecord[]
+  transfers: FundTransfer[]
+  net_series: InvestChartPoint[]
+  return_series: InvestChartPoint[]
+}
+
+export interface InvestOptions {
+  managers: { id: number; real_name: string; start_date?: string }[]
+  products: { id: number; product_type: string; name: string; dividend_method: string; dividend_ratio: number; remark: string }[]
+}
+
+export interface ReturnChart {
+  dates: string[]
+  my_returns: number[]
+  shanghai_returns: number[]
+  my_daily_returns: number[]
+  shanghai_daily_returns: number[]
+  my_cumulative_return: number
+  shanghai_cumulative_return: number
+  my_daily_return: number
+  shanghai_daily_return: number
+  outperform: number
+  start_date: string
+  end_date: string
+}
+
+export interface TransferStatRow {
+  transfer_date: string
+  total_in: number
+  total_out: number
+  net_amount: number
+}
+
+export interface AdminProduct {
+  id: number
+  product_type: string
+  name: string
+  dividend_method: string
+  dividend_ratio: number
+  status: number
+  can_disable: number
+  remark: string
+  sort_order: number
+}
+
+export interface AdminIndexRow {
+  id: number
+  index_date: string
+  shanghai_index: number
+  shanghai_change: number
+  shenzhen_index: number
+  shenzhen_change: number
+  chinext_index: number
+  chinext_change: number
+}
+
+export interface AdminFileRow {
+  id: number
+  filename: string
+  original_name: string
+  file_path: string
+  file_size: number
+  file_type: string
+  mime_type: string
+  module: string
+  uid: number
+  app_version: string
+  app_platform: string
+  created_at: string
+}
+
+export interface AdminNoteRow {
+  id: number
+  uid: number
+  stock_code: string
+  stock_name: string
+  title: string
+  content: string
+  tags: string
+  status: number
+  created_at: string
+  updated_at: string
+}
+
+export interface AdminSystemInfo {
+  users: number
+  daily_assets: number
+  net_values: number
+  transfers: number
+  trading_notes: number
+  postgres_version: string
+}
+
 export interface Paged<T> {
   list: T[]
   total: number
   page: number
   size: number
 }
-
 const BASE = (import.meta.env.VITE_API_BASE || '').replace(/\/$/, '')
 const TOKEN_KEY = 'mm888_token'
 
@@ -427,6 +542,12 @@ export const api = {
   },
   netValues(from = '', to = '') {
     return request<NetValueRow[]>(`/api/net-values${query({ from, to })}`)
+  },
+  transferStats(page = 1, size = 20) {
+    return request<Paged<TransferStatRow>>(`/api/net/transfer-stats${query({ page, size })}`)
+  },
+  returnChart(period: string, startDate = '', endDate = '') {
+    return request<ReturnChart>(`/api/assets/return-chart${query({ period, start_date: startDate, end_date: endDate })}`)
   },
   transfers(page = 1, size = 20) {
     return request<Paged<TransferRow>>(`/api/transfers${query({ page, size })}`)
@@ -503,6 +624,21 @@ export const api = {
   investSummary(page = 1, size = 20, filters: { date?: string; product?: string; manager?: string; type?: string } = {}) {
     return request<InvestSummary>(`/api/invest/summary${query({ page, size, ...filters })}`)
   },
+  fundInvestorDetail(investorId: number, productId: string) {
+    return request<FundDetail>(`/api/fund/investor-detail${query({ investor_id: investorId, product_id: productId })}`)
+  },
+  investDetail(managerId: number, productId: string) {
+    return request<FundDetail>(`/api/invest/detail${query({ manager_id: managerId, product_id: productId })}`)
+  },
+  investOptions() {
+    return request<InvestOptions>('/api/invest/options')
+  },
+  fundAddRequest(payload: { manager_id: number; product_id: string; amount: number; transfer_date: string; notes: string; password: string }) {
+    return request<{ id: number; success: boolean; message: string }>('/api/fund/requests', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
   indices() {
     return request<IndexRow[]>('/api/stocks/indices')
   },
@@ -560,10 +696,52 @@ export const api = {
   adminStocks() {
     return request<StockRow[]>('/api/admin/stocks')
   },
+  adminUpdateStock(id: number, payload: Partial<StockRow>) {
+    return request<{ ok: boolean }>(`/api/admin/stocks/${id}`, { method: 'PUT', body: JSON.stringify(payload) })
+  },
   adminAppVersions() {
     return request<AppVersionRow[]>('/api/admin/app-versions')
   },
   adminFeedback(page = 1, size = 50) {
     return request<Paged<FeedbackRow>>(`/api/admin/feedback${query({ page, size })}`)
+  },
+  adminUsers(page = 1, size = 50, keyword = '') {
+    return request<Paged<AdminProfile>>(`/api/admin/users${query({ page, size, keyword })}`)
+  },
+  adminUpdateUser(uid: number, payload: { real_name?: string; push_group?: string; status?: number }) {
+    return request<{ ok: boolean }>(`/api/admin/users/${uid}`, { method: 'PUT', body: JSON.stringify(payload) })
+  },
+  adminProducts() {
+    return request<AdminProduct[]>('/api/admin/products')
+  },
+  adminCreateProduct(payload: Partial<AdminProduct>) {
+    return request<{ id: number }>('/api/admin/products', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  adminUpdateProduct(id: number, payload: Partial<AdminProduct>) {
+    return request<{ ok: boolean }>(`/api/admin/products/${id}`, { method: 'PUT', body: JSON.stringify(payload) })
+  },
+  adminIndices(page = 1, size = 30) {
+    return request<Paged<AdminIndexRow>>(`/api/admin/indices${query({ page, size })}`)
+  },
+  adminUpdateIndex(id: number, payload: Partial<AdminIndexRow>) {
+    return request<{ ok: boolean }>(`/api/admin/indices/${id}`, { method: 'PUT', body: JSON.stringify(payload) })
+  },
+  adminSettings() {
+    return request<Record<string, unknown>>('/api/admin/settings')
+  },
+  adminSaveSettings(settings: Record<string, unknown>) {
+    return request<{ ok: boolean }>('/api/admin/settings', { method: 'PUT', body: JSON.stringify({ settings }) })
+  },
+  adminFiles(page = 1, size = 30) {
+    return request<Paged<AdminFileRow>>(`/api/admin/files${query({ page, size })}`)
+  },
+  adminDeleteFile(id: number) {
+    return request<{ ok: boolean }>(`/api/admin/files/${id}`, { method: 'DELETE' })
+  },
+  adminTradingNotes(page = 1, size = 30) {
+    return request<Paged<AdminNoteRow>>(`/api/admin/trading-notes${query({ page, size })}`)
+  },
+  adminSystemInfo() {
+    return request<AdminSystemInfo>('/api/admin/system-info')
   },
 }

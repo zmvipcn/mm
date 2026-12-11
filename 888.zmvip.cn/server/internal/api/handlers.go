@@ -124,7 +124,8 @@ func (a *App) netValues(w http.ResponseWriter, r *http.Request) {
 	where, args := dateRange(r, "value_date", uid(r))
 	rows, err := a.queryMaps(r.Context(), `SELECT id, value_date::text, net_value::float8, total_asset::float8,
 		total_shares::float8, transfer_in::float8, transfer_out::float8, daily_change::float8
-		FROM net_values `+where+` ORDER BY value_date ASC LIMIT 3000`, args...)
+		FROM net_values `+where+` AND value_date IN (SELECT index_date FROM stock_indices)
+		ORDER BY value_date ASC LIMIT 3000`, args...)
 	if err != nil {
 		fail(w, 500, 500, "读取净值记录失败")
 		return
