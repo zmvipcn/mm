@@ -16,11 +16,14 @@ import {
   type AssetRow,
   type ChangeRequest,
   type FeedbackRow,
+  type FriendUser,
+  type FundAssetSnapshot,
   type FundDetail,
   type FundSummary,
   type IndexRow,
   type InvestOptions,
   type InvestSummary,
+  type ManagerProduct,
   type MMUser,
   type MyStockRow,
   type NetValueRow,
@@ -337,12 +340,54 @@ const transferStatPage = ref(1)
 
 const fundDetail = ref<FundDetail | null>(null)
 const fundDetailBusy = ref(false)
+const fundDetailPeriod = ref<'1m' | '3m' | '6m' | '1y' | 'all'>('6m')
+const fundAssetPage = ref(1)
+const fundTransferPage = ref(1)
+const formulaOpen = ref(false)
 
 const investOptions = ref<InvestOptions | null>(null)
 const investDetail = ref<FundDetail | null>(null)
 const investDetailBusy = ref(false)
-const investForm = reactive({ manager_id: '', product_id: '', amount: '', transfer_date: today(), notes: '', password: '' })
+const investDetailPeriod = ref<'1m' | '3m' | '6m' | '1y' | 'all'>('6m')
+const investAssetPage = ref(1)
+const investTransferPage = ref(1)
+const investForm = reactive({ transfer_type: '', manager_id: '', manager_name: '', product_id: '', product_name: '', amount: '', transfer_date: today(), notes: '', password: '' })
 const investAddBusy = ref(false)
+const investAsset = ref<FundAssetSnapshot | null>(null)
+const investAssetBusy = ref(false)
+const managerPicker = reactive({ open: false, keyword: '', list: [] as FriendUser[], loading: false })
+const productPicker = reactive({ open: false, list: [] as ManagerProduct[], loading: false })
+const pwdModal = reactive({ open: false, title: '', message: '', password: '', busy: false })
+let pwdHandler: ((password: string) => Promise<void>) | null = null
+
+function openPassword(title: string, message: string, handler: (password: string) => Promise<void>) {
+  pwdModal.open = true
+  pwdModal.title = title
+  pwdModal.message = message
+  pwdModal.password = ''
+  pwdHandler = handler
+}
+
+async function submitPasswordModal() {
+  if (!pwdModal.password.trim()) return
+  const handler = pwdHandler
+  if (!handler) return
+  pwdModal.busy = true
+  try {
+    await handler(pwdModal.password)
+    pwdModal.open = false
+    pwdModal.password = ''
+  } finally {
+    pwdModal.busy = false
+  }
+}
+
+function closePasswordModal() {
+  if (pwdModal.busy) return
+  pwdModal.open = false
+  pwdModal.password = ''
+  pwdHandler = null
+}
 
 
 const assetHistory = ref<AssetRow[]>([])
@@ -633,8 +678,53 @@ async function goTransferStatPage(page: number) {
   transferStatTotal.value = stats.total
 }
 
+function periodStart(period: '1m' | '3m' | '6m' | '1y' | 'all') {
+  return period === 'all' ? '' : monthsAgo(periodMonths(period))
+}
+
+function filterChartPoints(points: { date: string; value: number }[], period: '1m' | '3m' | '6m' | '1y' | 'all') {
+  const start = periodStart(period)
+  return start ? points.filter((point) => point.date >= start) : points
+}
+
+function paginate<T>(rows: T[], page: number) {
+  return rows.slice().reverse().slice((page - 1) * pageSize, page * pageSize)
+}
+
+const fundDetailAssets = computed(() => paginate(fundDetail.value?.assets || [], fundAssetPage.value))
+const fundDetailTransfers = computed(() => paginate(fundDetail.value?.transfers || [], fundTransferPage.value))
+const fundDetailAssetPages = computed(() => Math.max(1, Math.ceil((fundDetail.value?.assets.length || 0) / pageSize)))
+const fundDetailTransferPages = computed(() => Math.max(1, Math.ceil((fundDetail.value?.transfers.length || 0) / pageSize)))
+const fundDetailNetSeries = computed(() => {
+  const detail = fundDetail.value
+  if (!detail) return []
+  return filterChartPoints(detail.net_series, fundDetailPeriod.value)
+})
+const fundDetailReturnSeries = computed(() => {
+  const detail = fundDetail.value
+  if (!detail) return []
+  return filterChartPoints(detail.return_series, fundDetailPeriod.value)
+})
+
+const investDetailAssets = computed(() => paginate(investDetail.value?.assets || [], investAssetPage.value))
+const investDetailTransfers = computed(() => paginate(investDetail.value?.transfers || [], investTransferPage.value))
+const investDetailAssetPages = computed(() => Math.max(1, Math.ceil((investDetail.value?.assets.length || 0) / pageSize)))
+const investDetailTransferPages = computed(() => Math.max(1, Math.ceil((investDetail.value?.transfers.length || 0) / pageSize)))
+const investDetailNetSeries = computed(() => {
+  const detail = investDetail.value
+  if (!detail) return []
+  return filterChartPoints(detail.net_series, investDetailPeriod.value)
+})
+const investDetailReturnSeries = computed(() => {
+  const detail = investDetail.value
+  if (!detail) return []
+  return filterChartPoints(detail.return_series, investDetailPeriod.value)
+})
+
 async function openFundDetail(row: { investor_id: number; product_id: string }) {
   fundDetailBusy.value = true
+  fundAssetPage.value = 1
+  fundTransferPage.value = 1
   try {
     fundDetail.value = await api.fundInvestorDetail(row.investor_id, row.product_id)
   } catch (err) {
@@ -644,24 +734,10 @@ async function openFundDetail(row: { investor_id: number; product_id: string }) 
   }
 }
 
-async function removeFundInvestor(inv: { id: number; real_name?: string }) {
-  const password = window.prompt(`移除投资人「${inv.real_name || inv.id}」，请输入交易密码`)
-  if (!password) return
-  fundBusy.value = true
-  fundMessage.value = ''
-  try {
-    const res = await api.removeInvestor(inv.id, password)
-    fundMessage.value = res.message
-    await loadView('transfers')
-  } catch (err) {
-    fundMessage.value = messageOf(err)
-  } finally {
-    fundBusy.value = false
-  }
-}
-
 async function openInvestDetail(row: { manager_id: number; product_id: string }) {
   investDetailBusy.value = true
+  investAssetPage.value = 1
+  investTransferPage.value = 1
   try {
     investDetail.value = await api.investDetail(row.manager_id, row.product_id)
   } catch (err) {
@@ -671,17 +747,132 @@ async function openInvestDetail(row: { manager_id: number; product_id: string })
   }
 }
 
+const investAmountHint = computed(() => {
+  if (!investForm.transfer_type) return '请先选择类型'
+  if (investForm.transfer_type === 'in') return '单笔买入最高 10 万元'
+  if (investAssetBusy.value) return '正在读取可赎回金额…'
+  return `可赎回上限 ¥${money(investAsset.value?.total_asset || 0)}`
+})
+
+async function openManagerPicker() {
+  if (!investForm.transfer_type) {
+    investMessage.value = '请先选择类型'
+    return
+  }
+  managerPicker.open = true
+  managerPicker.keyword = ''
+  await loadManagerPicker()
+}
+
+async function loadManagerPicker() {
+  managerPicker.loading = true
+  try {
+    managerPicker.list = await api.friendList(managerPicker.keyword.trim(), true)
+  } catch (err) {
+    investMessage.value = messageOf(err)
+  } finally {
+    managerPicker.loading = false
+  }
+}
+
+async function selectManager(row: FriendUser) {
+  investForm.manager_id = String(row.id)
+  investForm.manager_name = row.real_name || `ID:${row.id}`
+  managerPicker.open = false
+  investForm.product_id = ''
+  investForm.product_name = ''
+  investAsset.value = null
+  if (row.id === user.value?.uid) {
+    investForm.product_id = `${row.id}A0`
+    investForm.product_name = `${row.id}A0`
+  }
+  if (investForm.transfer_type === 'out') await loadInvestAsset()
+}
+
+async function openProductPicker() {
+  if (!investForm.manager_id) {
+    investMessage.value = '请先选择基金经理'
+    return
+  }
+  productPicker.open = true
+  productPicker.loading = true
+  try {
+    productPicker.list = await api.managerProducts(Number(investForm.manager_id), investForm.transfer_type)
+  } catch (err) {
+    investMessage.value = messageOf(err)
+  } finally {
+    productPicker.loading = false
+  }
+}
+
+function selectProduct(row: ManagerProduct) {
+  investForm.product_id = row.product_id
+  investForm.product_name = row.product_id
+  productPicker.open = false
+  if (investForm.transfer_type === 'out') void loadInvestAsset()
+}
+
+async function onInvestTypeChange() {
+  investForm.product_id = ''
+  investForm.product_name = ''
+  investAsset.value = null
+  investForm.amount = ''
+  if (investForm.transfer_type === 'in' && investForm.manager_id === String(user.value?.uid)) {
+    investForm.product_id = `${investForm.manager_id}A0`
+    investForm.product_name = investForm.product_id
+  }
+  if (investForm.transfer_type === 'out' && investForm.manager_id) await loadInvestAsset()
+}
+
+async function loadInvestAsset() {
+  if (!investForm.manager_id) return
+  investAssetBusy.value = true
+  try {
+    investAsset.value = await api.myFundAsset(Number(investForm.manager_id), investForm.product_id, investForm.transfer_date || today())
+  } catch (err) {
+    investMessage.value = messageOf(err)
+  } finally {
+    investAssetBusy.value = false
+  }
+}
+
+function investRedeemAll() {
+  if (!investAsset.value) return
+  investForm.amount = String(Number(investAsset.value.total_asset || 0).toFixed(2))
+}
+
 async function submitInvestRequest() {
   investMessage.value = ''
-  if (!investForm.manager_id || !investForm.product_id || Number(investForm.amount) <= 0 || !investForm.password) {
-    investMessage.value = '请选择基金经理、产品并填写金额和交易密码'
+  if (!investForm.transfer_type) {
+    investMessage.value = '请选择类型'
+    return
+  }
+  if (!investForm.manager_id || !investForm.product_id) {
+    investMessage.value = '请选择基金经理和产品'
+    return
+  }
+  if (Number(investForm.amount) <= 0) {
+    investMessage.value = '金额必须大于 0'
+    return
+  }
+  if (investForm.transfer_type === 'in' && Number(investForm.amount) > 100000) {
+    investMessage.value = '单笔买入最高 10 万元'
+    return
+  }
+  if (investForm.transfer_type === 'out' && investAsset.value && Number(investForm.amount) > Number(investAsset.value.total_asset)) {
+    investMessage.value = '赎回金额不能超过该基金总资产'
+    return
+  }
+  if (!investForm.password.trim()) {
+    investMessage.value = '请输入交易密码'
     return
   }
   investAddBusy.value = true
   try {
     const res = await api.fundAddRequest({
       manager_id: Number(investForm.manager_id),
-      product_id: `${investForm.manager_id}${investForm.product_id}`,
+      product_id: investForm.product_id,
+      transfer_type: investForm.transfer_type,
       amount: Number(investForm.amount),
       transfer_date: investForm.transfer_date || today(),
       notes: investForm.notes,
@@ -691,12 +882,40 @@ async function submitInvestRequest() {
     investForm.amount = ''
     investForm.notes = ''
     investForm.password = ''
+    investForm.transfer_type = ''
+    investForm.product_id = ''
+    investForm.product_name = ''
+    investAsset.value = null
     await loadView('products')
   } catch (err) {
     investMessage.value = messageOf(err)
   } finally {
     investAddBusy.value = false
   }
+}
+
+async function investTransferAction(id: number, action: 'cancel' | 'delete-request' | 'delete-confirm' | 'delete-cancel', label: string) {
+  openPassword('操作确认', `确定要${label}此资金记录吗？请输入交易密码。`, async (password) => {
+    try {
+      const res = action === 'cancel' ? await api.cancelInvestTransfer(id, password) : await api.fundTransferAction(id, action, password)
+      investMessage.value = res.message
+      await loadView('products')
+    } catch (err) {
+      investMessage.value = messageOf(err)
+    }
+  })
+}
+
+async function investChangeAction(req: ChangeRequest, action: 'confirm' | 'reject') {
+  openPassword('修改请求', `确定要${action === 'confirm' ? '确认' : '拒绝'}该修改请求吗？请输入交易密码。`, async (password) => {
+    try {
+      const res = action === 'confirm' ? await api.confirmInvestChangeRequest(req.id, password) : await api.rejectInvestChangeRequest(req.id, password)
+      investMessage.value = res.message
+      await loadView('products')
+    } catch (err) {
+      investMessage.value = messageOf(err)
+    }
+  })
 }
 
 
@@ -912,20 +1131,20 @@ async function goFundPage(page: number) {
   await loadFund()
 }
 
-async function fundTransferAction(id: number, action: 'confirm' | 'reject' | 'delete-request' | 'delete-confirm' | 'delete-cancel', label: string) {
-  const password = window.prompt(`请输入交易密码以${label}`)
-  if (!password) return
-  fundBusy.value = true
-  fundMessage.value = ''
-  try {
-    const res = await api.fundTransferAction(id, action, password)
-    fundMessage.value = res.message
-    await loadView('transfers')
-  } catch (err) {
-    fundMessage.value = messageOf(err)
-  } finally {
-    fundBusy.value = false
-  }
+async function fundTransferAction(id: number, action: 'cancel' | 'confirm' | 'reject' | 'delete-request' | 'delete-confirm' | 'delete-cancel', label: string) {
+  openPassword('操作确认', `确定要${label}此资金记录吗？请输入交易密码。`, async (password) => {
+    fundBusy.value = true
+    fundMessage.value = ''
+    try {
+      const res = await api.fundTransferAction(id, action, password)
+      fundMessage.value = res.message
+      await loadView('transfers')
+    } catch (err) {
+      fundMessage.value = messageOf(err)
+    } finally {
+      fundBusy.value = false
+    }
+  })
 }
 
 function openFundEdit(id: number, startDate: string, notes: string) {
@@ -970,22 +1189,22 @@ async function toggleFundProduct(id: number) {
 }
 
 async function changeRequestAction(req: ChangeRequest, action: 'cancel' | 'confirm' | 'reject') {
-  const password = window.prompt('请输入交易密码')
-  if (!password) return
-  fundMessage.value = ''
-  try {
-    const label = action === 'cancel' ? '撤销' : action === 'confirm' ? '确认' : '拒绝'
-    const res =
-      action === 'cancel'
-        ? await api.cancelChangeRequest(req.id, password)
-        : action === 'confirm'
-          ? await api.confirmChangeRequest(req.id, password)
-          : await api.rejectChangeRequest(req.id, password)
-    fundMessage.value = res.message || `${label}成功`
-    await loadView('transfers')
-  } catch (err) {
-    fundMessage.value = messageOf(err)
-  }
+  const label = action === 'cancel' ? '撤销' : action === 'confirm' ? '确认' : '拒绝'
+  openPassword('修改请求', `确定要${label}该修改请求吗？请输入交易密码。`, async (password) => {
+    fundMessage.value = ''
+    try {
+      const res =
+        action === 'cancel'
+          ? await api.cancelChangeRequest(req.id, password)
+          : action === 'confirm'
+            ? await api.confirmChangeRequest(req.id, password)
+            : await api.rejectChangeRequest(req.id, password)
+      fundMessage.value = res.message || `${label}成功`
+      await loadView('transfers')
+    } catch (err) {
+      fundMessage.value = messageOf(err)
+    }
+  })
 }
 
 async function loadInvest() {
@@ -1772,58 +1991,94 @@ onMounted(loadMe)
 
       <section v-else-if="active === 'transfers'" class="view">
         <p v-if="fundMessage" class="form-message">{{ fundMessage }}</p>
-        <div v-if="fund?.pending_transfers?.length" class="panel">
-          <div class="panel-head"><div><p class="eyebrow">PENDING</p><h2>待处理资金记录</h2></div></div>
+        <div class="index-grid">
+          <article class="stat-card"><span>累计转入</span><strong class="up">¥{{ money(fund?.stats.total_in) }}</strong></article>
+          <article class="stat-card"><span>累计赎回</span><strong class="down">¥{{ money(fund?.stats.total_out) }}</strong></article>
+          <article class="stat-card"><span>当前份额</span><strong class="primary">{{ money(fund?.stats.total_shares) }} 份</strong></article>
+        </div>
+
+        <div v-if="fund?.pending_transfers?.length" class="panel pending-panel">
+          <div class="panel-head"><div><p class="eyebrow">PENDING</p><h2>待处理记录</h2></div><span class="pill warn">{{ fund.pending_transfers.length }} 条</span></div>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>日期</th><th>类型</th><th>投资人</th><th>产品</th><th>金额</th><th>备注</th><th>操作</th></tr></thead>
+              <thead><tr><th>日期</th><th>类型</th><th>发起人</th><th>对方</th><th>产品名称</th><th>产品类型</th><th>金额</th><th>状态</th><th>操作</th></tr></thead>
               <tbody>
                 <tr v-for="row in fund.pending_transfers" :key="row.id">
                   <td>{{ row.transfer_date }}</td>
-                  <td><span class="tag ok">{{ row.transfer_type === 'in' ? '买入' : '赎回' }}</span></td>
-                  <td>{{ row.investor_name || row.to_uid }}</td>
-                  <td>{{ row.product_id || '—' }}</td>
-                  <td>¥{{ money(row.amount) }}</td>
-                  <td>{{ row.notes || '—' }}</td>
+                  <td><span class="tag" :class="row.transfer_type === 'in' ? 'ok' : 'danger'">{{ row.transfer_type === 'in' ? '买入' : '赎回' }}</span></td>
+                  <td>{{ row.from_uid === user?.uid ? '我' : (row.from_name || 'ID:' + row.from_uid) }}</td>
+                  <td>{{ row.to_uid === user?.uid ? '我' : (row.investor_name || 'ID:' + row.to_uid) }}</td>
+                  <td>{{ row.product_id || '-' }}</td>
+                  <td><span class="tag">{{ row.product_type || '-' }}</span></td>
+                  <td class="strong">¥{{ money(row.amount) }}</td>
                   <td>
-                    <button class="button tiny" type="button" :disabled="fundBusy" @click="fundTransferAction(row.id, 'confirm', '确认')">确认</button>
-                    <button class="button tiny danger" type="button" :disabled="fundBusy" @click="fundTransferAction(row.id, 'reject', '拒绝')">拒绝</button>
+                    <template v-if="row.confirmed === 0">
+                      <span v-if="row.to_uid === user?.uid && row.from_uid !== user?.uid" class="tag warn">待对方确认</span>
+                      <span v-else class="tag">待我确认</span>
+                    </template>
+                    <template v-else-if="row.delete_requested === 1">
+                      <span v-if="row.delete_requester_id === user?.uid" class="tag warn">待对方确认删除</span>
+                      <span v-else class="tag danger">待我确认删除</span>
+                    </template>
+                  </td>
+                  <td class="actions-cell">
+                    <template v-if="row.confirmed === 0">
+                      <template v-if="row.to_uid === user?.uid && row.from_uid !== user?.uid">
+                        <small class="hint">等待对方确认{{ row.transfer_type === 'in' ? '买入' : '赎回' }}</small>
+                        <button class="button tiny ghost" type="button" :disabled="fundBusy" @click="fundTransferAction(row.id, 'cancel', '撤销申请')">撤销</button>
+                      </template>
+                      <template v-else>
+                        <small class="hint">用户 {{ row.investor_name || 'ID:' + row.to_uid }} 向你申请{{ row.transfer_type === 'in' ? '买入' : '赎回' }} ¥{{ money(row.amount) }}</small>
+                        <button class="button tiny" type="button" :disabled="fundBusy" @click="fundTransferAction(row.id, 'confirm', '确认')">确认</button>
+                        <button class="button tiny danger" type="button" :disabled="fundBusy" @click="fundTransferAction(row.id, 'reject', '拒绝')">拒绝</button>
+                      </template>
+                    </template>
+                    <template v-else-if="row.delete_requested === 1">
+                      <template v-if="row.delete_requester_id === user?.uid">
+                        <small class="hint">已申请删除，等待对方确认</small>
+                        <button class="button tiny ghost" type="button" :disabled="fundBusy" @click="fundTransferAction(row.id, 'delete-cancel', '撤销删除申请')">撤销</button>
+                      </template>
+                      <template v-else>
+                        <small class="hint">对方申请删除此记录，请确认</small>
+                        <button class="button tiny danger" type="button" :disabled="fundBusy" @click="fundTransferAction(row.id, 'delete-confirm', '确认删除')">确认删除</button>
+                      </template>
+                    </template>
                   </td>
                 </tr>
               </tbody>
             </table>
           </div>
         </div>
-        <div v-if="fund?.pending_change_requests?.length" class="panel">
+
+        <div v-if="fund?.pending_change_requests?.length" class="panel pending-panel info">
           <div class="panel-head"><div><p class="eyebrow">CHANGE REQUESTS</p><h2>待确认的修改请求</h2></div></div>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>投资人</th><th>修改内容</th><th>操作</th></tr></thead>
+              <thead><tr><th>投资人</th><th>修改内容</th><th>请求时间</th><th>操作</th></tr></thead>
               <tbody>
                 <tr v-for="req in fund.pending_change_requests" :key="req.id">
                   <td>{{ req.investor_name || req.investor_id }}</td>
                   <td>
-                    <div v-if="req.old_start_date !== req.new_start_date">开始日期：{{ req.old_start_date }} → <strong>{{ req.new_start_date }}</strong></div>
-                    <div v-if="req.old_notes !== req.new_notes">备注：{{ req.old_notes || '无' }} → <strong>{{ req.new_notes || '无' }}</strong></div>
+                    <div v-if="req.old_start_date !== req.new_start_date"><span class="muted">开始日期：</span>{{ req.old_start_date }} → <strong class="primary">{{ req.new_start_date }}</strong></div>
+                    <div v-if="req.old_notes !== req.new_notes"><span class="muted">备注：</span>{{ req.old_notes || '无' }} → <strong class="primary">{{ req.new_notes || '无' }}</strong></div>
                   </td>
-                  <td>
-                    <button class="button tiny" type="button" @click="changeRequestAction(req, 'confirm')">确认</button>
-                    <button class="button tiny danger" type="button" @click="changeRequestAction(req, 'reject')">拒绝</button>
-                    <button class="text-button" type="button" @click="changeRequestAction(req, 'cancel')">撤销</button>
-                  </td>
+                  <td>{{ req.created_at || '-' }}</td>
+                  <td><button class="button tiny ghost" type="button" @click="changeRequestAction(req, 'cancel')">撤销</button></td>
                 </tr>
               </tbody>
             </table>
           </div>
         </div>
+
         <div class="dividend-card">
           <div class="dividend-head"><h2>我的分红</h2></div>
           <div class="dividend-grid">
             <div class="dividend-item"><span>总资产</span><strong>¥{{ money(fund?.dividends.total_asset) }}</strong><small>净值总资产 - 投资人总资产</small></div>
-            <div class="dividend-item"><span>盈亏</span><strong :class="tone(fund?.dividends.profit)">{{ signedMoney(fund?.dividends.profit) }}</strong><small>净值总资产 - 投资人总资产</small></div>
+            <div class="dividend-item"><span>盈亏</span><strong :class="tone(fund?.dividends.profit)">{{ signedMoney(fund?.dividends.profit) }}</strong><small>= 总资产</small></div>
             <div class="dividend-item"><span>明细</span><div class="dividend-detail"><small>净值总资产：<b>¥{{ money(fund?.dividends.net_value_total) }}</b></small><small>投资人总资产：<b>¥{{ money(fund?.dividends.investor_total) }}</b></small></div></div>
           </div>
         </div>
+
         <div class="panel">
           <div class="panel-head"><div><p class="eyebrow">INVESTMENTS</p><h2>投资记录</h2></div></div>
           <div class="table-wrap">
@@ -1836,14 +2091,15 @@ onMounted(loadMe)
                   <td>¥{{ money(row.principal) }}</td>
                   <td>{{ money(row.shares) }}</td>
                   <td>¥{{ money(row.total_asset) }}</td>
-                  <td :class="tone(row.profit)">{{ signedMoney(row.profit) }}</td>
-                  <td><button class="text-button" type="button" @click="fundDetail = null; openFundDetail(row)">详情</button></td>
+                  <td :class="tone(row.profit)">{{ row.profit >= 0 ? '+' : '' }}¥{{ money(row.profit) }}</td>
+                  <td><button class="text-button" type="button" @click="fundDetail = null; openFundDetail(row)">查看</button></td>
                 </tr>
                 <tr v-if="!(fund?.investor_records || []).length"><td colspan="7" class="empty">暂无投资记录</td></tr>
               </tbody>
             </table>
           </div>
         </div>
+
         <div class="panel">
           <div class="panel-head"><div><p class="eyebrow">FUND RECORDS</p><h2>资金记录</h2></div><span class="muted">共 {{ fund?.total || 0 }} 条</span></div>
           <div class="filter-bar">
@@ -1856,29 +2112,31 @@ onMounted(loadMe)
           </div>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>日期</th><th>产品</th><th>投资人</th><th>类型</th><th>金额</th><th>份额</th><th>剩余份额</th><th>单价</th><th>状态</th><th>备注</th><th>操作</th></tr></thead>
+              <thead><tr><th>日期</th><th>产品名称</th><th>投资用户</th><th>类型</th><th>金额</th><th>交易份额</th><th>剩余份额</th><th>单价</th><th>状态</th><th>备注</th><th>操作</th></tr></thead>
               <tbody>
                 <tr v-for="row in (fund?.transfers || [])" :key="row.id">
                   <td>{{ row.transfer_date }}</td>
-                  <td>{{ row.product_id || '—' }}</td>
-                  <td>{{ row.notes === '初始资金' ? '—' : (row.investor_name || row.to_uid) }}</td>
-                  <td><span class="tag" :class="{ ok: row.transfer_type === 'in' }">{{ row.transfer_type === 'in' ? '买入' : '赎回' }}</span></td>
-                  <td :class="tone(row.transfer_type === 'in' ? row.amount : -row.amount)">{{ row.transfer_type === 'in' ? '+' : '-' }}¥{{ money(row.amount) }}</td>
+                  <td>{{ row.product_id || '-' }}</td>
+                  <td>{{ row.notes === '初始资金' ? '-' : (row.to_uid === user?.uid ? '自己' : (row.investor_name || 'ID:' + row.to_uid)) }}</td>
+                  <td><span class="tag" :class="row.transfer_type === 'in' ? 'ok' : 'danger'">{{ row.transfer_type === 'in' ? '买入' : '赎回' }}</span></td>
+                  <td :class="row.transfer_type === 'in' ? 'up' : 'down'">{{ row.transfer_type === 'in' ? '+' : '-' }}¥{{ money(row.amount) }}</td>
                   <td>{{ money(row.shares) }}</td>
                   <td>{{ money(row.remaining_shares) }}</td>
                   <td>{{ Number(row.price_per_share).toFixed(5) }}</td>
                   <td>
-                    <span v-if="row.delete_requested === 1" class="tag">{{ row.delete_requester_id === user.uid ? '待对方确认删除' : '待我确认删除' }}</span>
+                    <span v-if="row.delete_requested === 1" class="tag" :class="row.delete_requester_id === user?.uid ? 'warn' : 'danger'">{{ row.delete_requester_id === user?.uid ? '待对方确认删除' : '待我确认删除' }}</span>
                     <span v-else class="tag ok">已确认</span>
                   </td>
-                  <td>{{ row.notes || '—' }}</td>
+                  <td>{{ row.notes || '-' }}</td>
                   <td>
                     <template v-if="row.notes === '初始资金'"><span class="muted">系统初始</span></template>
-                    <template v-else-if="row.delete_requested === 1">
-                      <button v-if="row.delete_requester_id === user.uid" class="text-button" type="button" :disabled="fundBusy" @click="fundTransferAction(row.id, 'delete-cancel', '撤销删除申请')">撤销</button>
-                      <button v-else class="text-button danger" type="button" :disabled="fundBusy" @click="fundTransferAction(row.id, 'delete-confirm', '确认删除')">确认删除</button>
+                    <template v-else-if="row.to_uid === user?.uid">
+                      <button v-if="row.delete_requested !== 1" class="button tiny danger" type="button" :disabled="fundBusy" @click="fundTransferAction(row.id, 'delete-request', '删除')">删除</button>
                     </template>
-                    <button v-else class="text-button danger" type="button" :disabled="fundBusy" @click="fundTransferAction(row.id, 'delete-request', '申请删除')">申请删除</button>
+                    <template v-else>
+                      <span v-if="row.delete_requested === 1" class="muted">已申请删除</span>
+                      <button v-else class="button tiny danger" type="button" :disabled="fundBusy" @click="fundTransferAction(row.id, 'delete-request', '申请删除')">申请删除</button>
+                    </template>
                   </td>
                 </tr>
                 <tr v-if="!(fund?.transfers || []).length"><td colspan="11" class="empty">暂无资金记录</td></tr>
@@ -1891,6 +2149,7 @@ onMounted(loadMe)
             <button class="button tiny" type="button" :disabled="fundPage >= Math.ceil((fund?.total || 0) / pageSize)" @click="goFundPage(fundPage + 1)">下一页</button>
           </div>
         </div>
+
         <div class="panel">
           <div class="panel-head"><div><p class="eyebrow">INVESTORS</p><h2>我的投资人</h2></div></div>
           <div class="table-wrap">
@@ -1898,15 +2157,15 @@ onMounted(loadMe)
               <thead><tr><th>投资人</th><th>份额</th><th>开始日期</th><th>结束日期</th><th>状态</th><th>操作</th></tr></thead>
               <tbody>
                 <tr v-for="inv in (fund?.investors || [])" :key="inv.id">
-                  <td><strong>{{ inv.real_name || 'ID:' + inv.investor_id }}</strong><small>ID: {{ inv.investor_id }}</small></td>
+                  <td><strong>{{ inv.real_name || 'ID:' + inv.investor_id }}</strong><small class="muted">ID: {{ inv.investor_id }}</small></td>
                   <td>{{ money(inv.total_shares) }}</td>
                   <td>{{ inv.start_date }}</td>
                   <td>{{ inv.end_date || '-' }}</td>
                   <td><span class="tag" :class="{ ok: inv.status === 'active' }">{{ inv.status === 'active' ? '活跃' : '已停止' }}</span></td>
                   <td>
                     <template v-if="inv.status === 'active'">
-                      <button class="text-button" type="button" @click="openFundEdit(inv.id, inv.start_date, inv.notes)">修改</button>
-                      <button class="text-button danger" type="button" @click="removeFundInvestor(inv)">移除</button>
+                      <button class="button tiny" type="button" @click="openFundEdit(inv.id, inv.start_date, inv.notes)">修改</button>
+                      <button class="button tiny danger disabled" type="button" @click="fundMessage = '该功能暂不可用！'">移除</button>
                     </template>
                     <span v-else class="muted">-</span>
                   </td>
@@ -1916,190 +2175,227 @@ onMounted(loadMe)
             </table>
           </div>
         </div>
+
         <div class="panel">
           <div class="panel-head"><div><p class="eyebrow">PRODUCTS</p><h2>基金产品管理</h2></div></div>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>产品名称</th><th>类型</th><th>分红方式</th><th>比例/费率</th><th>状态</th><th>备注</th><th>操作</th></tr></thead>
+              <thead><tr><th class="col-index">序号</th><th>产品名称</th><th>类型</th><th>分红方式</th><th>比例/费率</th><th>状态</th><th>备注</th><th>操作</th></tr></thead>
               <tbody>
-                <tr v-for="p in (fund?.products || [])" :key="p.id">
+                <tr v-for="(p, index) in (fund?.products || [])" :key="p.id">
+                  <td>{{ index + 1 }}</td>
                   <td><strong>{{ p.display_name }}</strong></td>
                   <td><span class="tag">{{ p.product_type === 'A' ? 'A类' : 'B类' }}</span></td>
-                  <td>{{ p.dividend_method }}</td>
+                  <td><span class="tag ok">{{ p.dividend_method }}</span></td>
                   <td>{{ Number(p.dividend_ratio).toFixed(2) }}%</td>
                   <td><span class="tag" :class="{ ok: p.user_status }">{{ p.user_status ? '已启用' : '已禁用' }}</span></td>
                   <td>{{ p.remark || '-' }}</td>
-                  <td><button v-if="p.can_disable" class="text-button" type="button" @click="toggleFundProduct(p.id)">{{ p.user_status ? '禁用' : '启用' }}</button><span v-else class="muted">不可禁用</span></td>
+                  <td><button v-if="p.can_disable" class="button tiny" type="button" @click="toggleFundProduct(p.id)">{{ p.user_status ? '禁用' : '启用' }}</button><span v-else class="muted">不可禁用</span></td>
                 </tr>
-                <tr v-if="!(fund?.products || []).length"><td colspan="7" class="empty">暂无产品</td></tr>
+                <tr v-if="!(fund?.products || []).length"><td colspan="8" class="empty">暂无产品</td></tr>
               </tbody>
             </table>
           </div>
         </div>
+
         <div v-if="fundDetailBusy" class="loading">加载详情中…</div>
         <div v-if="fundDetail" class="panel detail-panel">
           <div class="panel-head">
             <div><p class="eyebrow">INVESTOR DETAIL</p><h2>{{ fundDetail.investor_name || fundDetail.investor_id }} · {{ fundDetail.product.product_name }}</h2></div>
             <button class="text-button" type="button" @click="fundDetail = null">关闭</button>
           </div>
-          <div class="detail-meta">
-            <div><span>产品名称</span><strong>{{ fundDetail.product.product_id }}</strong></div>
-            <div><span>分红方式</span><strong>{{ fundDetail.product.dividend_method || '-' }}</strong></div>
-            <div><span>{{ fundDetail.product.product_type === 'A' ? '分红比例' : '费率' }}</span><strong>{{ Number(fundDetail.product.dividend_ratio).toFixed(2) }}%</strong></div>
-            <div><span>当前净值</span><strong>{{ Number(fundDetail.net_value).toFixed(5) }}</strong></div>
-            <div><span>开始日期</span><strong>{{ fundDetail.start_date }}</strong></div>
+          <div class="detail-stats">
+            <article class="stat-card"><span>投资用户</span><strong>{{ fundDetail.investor_name || fundDetail.investor_id }} (ID:{{ fundDetail.investor_id }})</strong></article>
+            <article class="stat-card"><span>总资产</span><strong>¥{{ money(fundDetail.assets[0]?.total_asset) }}</strong></article>
+            <article class="stat-card"><span>盈亏</span><strong :class="tone((fundDetail.assets[0]?.total_asset || 0) - (fundDetail.assets[0]?.principal || 0))">{{ signedMoney((fundDetail.assets[0]?.total_asset || 0) - (fundDetail.assets[0]?.principal || 0)) }}</strong></article>
+            <article class="stat-card"><span>日盈亏</span><strong :class="tone(fundDetail.assets[0]?.daily_profit)">{{ signedMoney(fundDetail.assets[0]?.daily_profit) }}</strong></article>
+            <article class="stat-card"><span>日收益率</span><strong :class="tone(fundDetail.assets[0]?.daily_rate)">{{ signedPercent(fundDetail.assets[0]?.daily_rate) }}</strong></article>
+            <article class="stat-card"><span>份额</span><strong>{{ money(fundDetail.assets[0]?.shares) }}</strong></article>
+            <article class="stat-card"><span>本金</span><strong>¥{{ money(fundDetail.assets[0]?.principal) }}</strong></article>
+            <article class="stat-card"><span>当前净值</span><strong>{{ Number(fundDetail.net_value).toFixed(5) }}</strong></article>
+            <article class="stat-card"><span>开始日期</span><strong>{{ fundDetail.start_date }}</strong></article>
           </div>
-          <div class="panel-head inner"><div><p class="eyebrow">NET VALUE</p><h2>净值走势图</h2></div></div>
+          <div class="period-bar">
+            <button v-for="p in (['1m','3m','6m','1y','all'] as const)" :key="p" class="period-btn" :class="{ active: fundDetailPeriod === p }" type="button" @click="fundDetailPeriod = p">{{ { '1m': '近1月', '3m': '近3月', '6m': '近6月', '1y': '近1年', all: '全部' }[p] }}</button>
+            <button class="text-button" type="button" @click="formulaOpen = true">计算公式说明</button>
+          </div>
           <LineChart
             :series="[
-              { name: '净值', points: fundDetail.net_series.map((i) => ({ label: i.date.slice(5), value: i.value })), color: '#4dabf7', axis: 'left', fill: false, valueFormatter: (v: number) => v.toFixed(4) },
-              { name: '收益率(%)', points: fundDetail.return_series.map((i) => ({ label: i.date.slice(5), value: i.value })), color: '#ff69b4', axis: 'right', fill: false, valueFormatter: (v: number) => (v >= 0 ? '+' : '') + v.toFixed(2) + '%' },
+              { name: '净值', points: fundDetailNetSeries.map((i) => ({ label: i.date.slice(5), value: i.value })), color: '#4dabf7', axis: 'left', fill: false, valueFormatter: (v: number) => v.toFixed(4) },
+              { name: '收益率(%)', points: fundDetailReturnSeries.map((i) => ({ label: i.date.slice(5), value: i.value })), color: '#ff69b4', axis: 'right', fill: false, valueFormatter: (v: number) => (v >= 0 ? '+' : '') + v.toFixed(2) + '%' },
             ]"
-            :height="260"
+            :height="300"
           />
-          <div class="panel-head inner"><div><p class="eyebrow">ASSETS</p><h2>资产记录</h2></div></div>
+          <div class="panel-head inner"><div><p class="eyebrow">ASSETS</p><h2>资产记录</h2></div><span class="muted">共 {{ fundDetail.assets.length }} 条</span></div>
           <div class="table-wrap"><table><thead><tr><th>日期</th><th>净值</th><th>份额</th><th>本金</th><th>总资产</th><th>日盈亏</th><th>日收益率</th></tr></thead><tbody>
-            <tr v-for="row in fundDetail.assets" :key="row.date"><td>{{ row.date }}</td><td>{{ Number(row.net_value).toFixed(5) }}</td><td>{{ money(row.shares) }}</td><td>¥{{ money(row.principal) }}</td><td>¥{{ money(row.total_asset) }}</td><td :class="tone(row.daily_profit)">{{ signedMoney(row.daily_profit) }}</td><td :class="tone(row.daily_rate)">{{ signedPercent(row.daily_rate) }}</td></tr>
+            <tr v-for="row in fundDetailAssets" :key="row.date"><td>{{ row.date }}</td><td>{{ Number(row.net_value).toFixed(5) }}</td><td>{{ money(row.shares) }}</td><td>¥{{ money(row.principal) }}</td><td>¥{{ money(row.total_asset) }}</td><td :class="tone(row.daily_profit)">{{ signedMoney(row.daily_profit) }}</td><td :class="tone(row.daily_rate)">{{ signedPercent(row.daily_rate) }}</td></tr>
             <tr v-if="!fundDetail.assets.length"><td colspan="7" class="empty">暂无资产记录</td></tr>
           </tbody></table></div>
-          <div class="panel-head inner"><div><p class="eyebrow">FUND RECORDS</p><h2>资金记录</h2></div></div>
+          <div class="pager"><button class="button tiny" type="button" :disabled="fundAssetPage <= 1" @click="fundAssetPage--">上一页</button><span>{{ fundAssetPage }} / {{ fundDetailAssetPages }}</span><button class="button tiny" type="button" :disabled="fundAssetPage >= fundDetailAssetPages" @click="fundAssetPage++">下一页</button></div>
+          <div class="panel-head inner"><div><p class="eyebrow">FUND RECORDS</p><h2>资金记录</h2></div><span class="muted">共 {{ fundDetail.transfers.length }} 条</span></div>
           <div class="table-wrap"><table><thead><tr><th>日期</th><th>类型</th><th>金额</th><th>交易份额</th><th>剩余份额</th><th>单价</th><th>状态</th><th>备注</th></tr></thead><tbody>
-            <tr v-for="row in fundDetail.transfers" :key="row.id"><td>{{ row.transfer_date }}</td><td>{{ row.transfer_type === 'in' ? '买入' : '赎回' }}</td><td>¥{{ money(row.amount) }}</td><td>{{ money(row.shares) }}</td><td>{{ money(row.remaining_shares) }}</td><td>{{ Number(row.price_per_share).toFixed(5) }}</td><td>{{ row.confirmed ? '已确认' : '待确认' }}</td><td>{{ row.notes || '-' }}</td></tr>
+            <tr v-for="row in fundDetailTransfers" :key="row.id"><td>{{ row.transfer_date }}</td><td>{{ row.transfer_type === 'in' ? '买入' : '赎回' }}</td><td>¥{{ money(row.amount) }}</td><td>{{ money(row.shares) }}</td><td>{{ money(row.remaining_shares) }}</td><td>{{ Number(row.price_per_share).toFixed(5) }}</td><td>{{ row.confirmed ? '已确认' : '待确认' }}</td><td>{{ row.notes || '-' }}</td></tr>
             <tr v-if="!fundDetail.transfers.length"><td colspan="8" class="empty">暂无资金记录</td></tr>
           </tbody></table></div>
+          <div class="pager"><button class="button tiny" type="button" :disabled="fundTransferPage <= 1" @click="fundTransferPage--">上一页</button><span>{{ fundTransferPage }} / {{ fundDetailTransferPages }}</span><button class="button tiny" type="button" :disabled="fundTransferPage >= fundDetailTransferPages" @click="fundTransferPage++">下一页</button></div>
         </div>
-        <div v-if="fundEdit.open" class="panel">
-          <div class="panel-head"><div><p class="eyebrow">EDIT INVESTOR</p><h2>修改投资人信息</h2></div><button class="text-button" type="button" @click="fundEdit.open = false">关闭</button></div>
-          <div class="form-grid">
-            <label><span>开始日期</span><input v-model="fundEdit.start_date" type="date" /></label>
-            <label class="full"><span>备注</span><input v-model="fundEdit.notes" placeholder="可选" /></label>
-            <label><span>交易密码</span><input v-model="fundEdit.password" type="password" inputmode="numeric" placeholder="请输入交易密码" /></label>
-            <button class="button primary" type="button" :disabled="fundBusy" @click="submitFundEdit">{{ fundBusy ? '提交中…' : '提交修改请求' }}</button>
+
+        <div v-if="fundEdit.open" class="modal-mask" @click.self="fundEdit.open = false">
+          <div class="modal-card">
+            <div class="modal-head"><div><p class="eyebrow">EDIT INVESTOR</p><h2>修改投资人信息</h2></div><button class="text-button" type="button" @click="fundEdit.open = false">关闭</button></div>
+            <div class="form-grid">
+              <label><span>开始日期</span><input v-model="fundEdit.start_date" type="date" /></label>
+              <label class="full"><span>备注</span><input v-model="fundEdit.notes" placeholder="可选" /></label>
+              <label><span>交易密码</span><input v-model="fundEdit.password" type="password" inputmode="numeric" placeholder="请输入交易密码" /></label>
+              <button class="button primary" type="button" :disabled="fundBusy" @click="submitFundEdit">{{ fundBusy ? '提交中…' : '提交修改请求' }}</button>
+            </div>
           </div>
         </div>
       </section>
 
       <section v-else-if="active === 'products'" class="view">
         <p v-if="investMessage" class="form-message">{{ investMessage }}</p>
-        <div v-if="investDetailBusy" class="loading">加载详情中…</div>
-        <div v-if="investDetail" class="panel detail-panel">
-          <div class="panel-head">
-            <div><p class="eyebrow">INVESTMENT DETAIL</p><h2>{{ investDetail.manager_name || investDetail.manager_id }} · {{ investDetail.product.product_name }}</h2></div>
-            <button class="text-button" type="button" @click="investDetail = null">关闭</button>
+
+        <div v-if="invest?.pending_transfers?.length" class="panel pending-panel">
+          <div class="panel-head"><div><p class="eyebrow">PENDING</p><h2>待处理记录</h2></div><span class="pill warn">{{ invest.pending_transfers.length }} 条</span></div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>日期</th><th>类型</th><th>基金经理</th><th>产品名称</th><th>产品类型</th><th>金额</th><th>状态</th><th>操作</th></tr></thead>
+              <tbody>
+                <tr v-for="row in invest.pending_transfers" :key="row.id">
+                  <td>{{ row.transfer_date }}</td>
+                  <td><span class="tag" :class="row.transfer_type === 'in' ? 'ok' : 'danger'">{{ row.transfer_type === 'in' ? '买入' : '赎回' }}</span></td>
+                  <td>{{ row.manager_name || 'ID:' + row.from_uid }}</td>
+                  <td>{{ row.product_id || '-' }}</td>
+                  <td><span class="tag">{{ row.product_type || '-' }}</span></td>
+                  <td class="strong">¥{{ money(row.amount) }}</td>
+                  <td>
+                    <template v-if="row.confirmed === 0"><span class="tag warn">待基金经理确认</span></template>
+                    <template v-else-if="row.delete_requested === 1">
+                      <span v-if="row.delete_requester_id === user?.uid" class="tag warn">待对方确认删除</span>
+                      <span v-else class="tag danger">确认删除</span>
+                    </template>
+                  </td>
+                  <td class="actions-cell">
+                    <template v-if="row.confirmed === 0">
+                      <small class="hint">已向 {{ row.manager_name || 'ID:' + row.from_uid }} 申请{{ row.transfer_type === 'in' ? '买入' : '赎回' }} ¥{{ money(row.amount) }}</small>
+                      <button class="button tiny ghost" type="button" @click="investTransferAction(row.id, 'cancel', '撤销')">撤销</button>
+                    </template>
+                    <template v-else-if="row.delete_requested === 1">
+                      <template v-if="row.delete_requester_id === user?.uid">
+                        <small class="hint">已申请删除，等待对方确认</small>
+                        <button class="button tiny ghost" type="button" @click="investTransferAction(row.id, 'delete-cancel', '撤销删除申请')">撤销</button>
+                      </template>
+                      <template v-else>
+                        <small class="hint">基金经理申请删除此记录</small>
+                        <button class="button tiny danger" type="button" @click="investTransferAction(row.id, 'delete-confirm', '确认删除')">确认删除</button>
+                      </template>
+                    </template>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
           </div>
-          <div class="detail-meta">
-            <div><span>产品名称</span><strong>{{ investDetail.product.product_id }}</strong></div>
-            <div><span>分红方式</span><strong>{{ investDetail.product.dividend_method || '-' }}</strong></div>
-            <div><span>{{ investDetail.product.product_type === 'A' ? '分红比例' : '费率' }}</span><strong>{{ Number(investDetail.product.dividend_ratio).toFixed(2) }}%</strong></div>
-            <div><span>当前净值</span><strong>{{ Number(investDetail.net_value).toFixed(5) }}</strong></div>
-            <div><span>开始日期</span><strong>{{ investDetail.start_date }}</strong></div>
-          </div>
-          <div class="panel-head inner"><div><p class="eyebrow">NET VALUE</p><h2>净值走势图</h2></div></div>
-          <LineChart
-            :series="[
-              { name: '净值', points: investDetail.net_series.map((i) => ({ label: i.date.slice(5), value: i.value })), color: '#4dabf7', axis: 'left', fill: false, valueFormatter: (v: number) => v.toFixed(4) },
-              { name: '收益率(%)', points: investDetail.return_series.map((i) => ({ label: i.date.slice(5), value: i.value })), color: '#ff69b4', axis: 'right', fill: false, valueFormatter: (v: number) => (v >= 0 ? '+' : '') + v.toFixed(2) + '%' },
-            ]"
-            :height="260"
-          />
-          <div class="panel-head inner"><div><p class="eyebrow">ASSETS</p><h2>资产记录</h2></div></div>
-          <div class="table-wrap"><table><thead><tr><th>日期</th><th>净值</th><th>份额</th><th>本金</th><th>总资产</th><th>日盈亏</th><th>日收益率</th></tr></thead><tbody>
-            <tr v-for="row in investDetail.assets" :key="row.date"><td>{{ row.date }}</td><td>{{ Number(row.net_value).toFixed(5) }}</td><td>{{ money(row.shares) }}</td><td>¥{{ money(row.principal) }}</td><td>¥{{ money(row.total_asset) }}</td><td :class="tone(row.daily_profit)">{{ signedMoney(row.daily_profit) }}</td><td :class="tone(row.daily_rate)">{{ signedPercent(row.daily_rate) }}</td></tr>
-            <tr v-if="!investDetail.assets.length"><td colspan="7" class="empty">暂无资产记录</td></tr>
-          </tbody></table></div>
-          <div class="panel-head inner"><div><p class="eyebrow">FUND RECORDS</p><h2>资金记录</h2></div></div>
-          <div class="table-wrap"><table><thead><tr><th>日期</th><th>类型</th><th>金额</th><th>交易份额</th><th>剩余份额</th><th>单价</th><th>状态</th><th>备注</th></tr></thead><tbody>
-            <tr v-for="row in investDetail.transfers" :key="row.id"><td>{{ row.transfer_date }}</td><td>{{ row.transfer_type === 'in' ? '买入' : '赎回' }}</td><td>¥{{ money(row.amount) }}</td><td>{{ money(row.shares) }}</td><td>{{ money(row.remaining_shares) }}</td><td>{{ Number(row.price_per_share).toFixed(5) }}</td><td>{{ row.confirmed ? '已确认' : '待确认' }}</td><td>{{ row.notes || '-' }}</td></tr>
-            <tr v-if="!investDetail.transfers.length"><td colspan="8" class="empty">暂无资金记录</td></tr>
-          </tbody></table></div>
         </div>
-        <div class="panel">
-          <div class="panel-head"><div><p class="eyebrow">ADD RECORD</p><h2>申请添加记录</h2></div></div>
-          <div class="form-grid">
-            <label><span>基金经理</span>
-              <select v-model="investForm.manager_id">
-                <option value="">请选择基金经理</option>
-                <option v-for="m in (investOptions?.managers || [])" :key="m.id" :value="m.id">{{ m.real_name || ('ID:' + m.id) }} (ID:{{ m.id }})</option>
+
+        <div v-if="invest?.pending_change_requests?.length" class="panel pending-panel info">
+          <div class="panel-head"><div><p class="eyebrow">CHANGE REQUESTS</p><h2>待确认的修改请求</h2></div></div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>基金经理</th><th>修改内容</th><th>请求时间</th><th>操作</th></tr></thead>
+              <tbody>
+                <tr v-for="req in invest.pending_change_requests" :key="req.id">
+                  <td>{{ req.manager_name || '—' }}</td>
+                  <td>
+                    <div v-if="req.old_start_date !== req.new_start_date"><span class="muted">开始日期：</span>{{ req.old_start_date }} → <strong class="danger-text">{{ req.new_start_date }}</strong></div>
+                    <div v-if="req.old_notes !== req.new_notes"><span class="muted">备注：</span>{{ req.old_notes || '无' }} → <strong class="danger-text">{{ req.new_notes || '无' }}</strong></div>
+                  </td>
+                  <td>{{ req.created_at || '-' }}</td>
+                  <td>
+                    <button class="button tiny" type="button" @click="investChangeAction(req, 'confirm')">确认</button>
+                    <button class="button tiny danger" type="button" @click="investChangeAction(req, 'reject')">拒绝</button>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="index-grid four">
+          <article class="stat-card"><span>总资产</span><strong class="primary">¥{{ money(invest?.totals.total_asset) }}</strong></article>
+          <article class="stat-card"><span>本金</span><strong>¥{{ money(invest?.totals.total_principal) }}</strong></article>
+          <article class="stat-card"><span>日盈亏</span><strong :class="tone(invest?.totals.daily_profit)">{{ signedMoney(invest?.totals.daily_profit) }}</strong></article>
+          <article class="stat-card"><span>总盈亏</span><strong :class="tone(invest?.totals.total_profit)">{{ signedMoney(invest?.totals.total_profit) }}</strong></article>
+        </div>
+
+        <div class="invest-form-card">
+          <div class="form-row">
+            <label class="white"><span>类型</span>
+              <select v-model="investForm.transfer_type" @change="onInvestTypeChange">
+                <option value="">-- 请选择 --</option>
+                <option value="in">买入</option>
+                <option value="out">赎回</option>
               </select>
             </label>
-            <label><span>产品</span>
-              <select v-model="investForm.product_id">
-                <option value="">请选择产品</option>
-                <option v-for="p in (investOptions?.products || [])" :key="p.id" :value="p.name">{{ p.product_type }}类 · {{ p.name }}（{{ Number(p.dividend_ratio).toFixed(2) }}%）</option>
-              </select>
+            <label class="white"><span>基金经理</span>
+              <button class="picker-button" type="button" @click="openManagerPicker">{{ investForm.manager_name || '点击选择基金经理' }}</button>
             </label>
-            <label><span>记录日期</span><input v-model="investForm.transfer_date" type="date" /></label>
-            <label><span>金额</span><input v-model="investForm.amount" inputmode="decimal" placeholder="0.00" /></label>
-            <label><span>交易密码</span><input v-model="investForm.password" type="password" inputmode="numeric" placeholder="请输入交易密码" /></label>
-            <label class="full"><span>备注</span><input v-model="investForm.notes" placeholder="可选" /></label>
-            <button class="button primary" type="button" :disabled="investAddBusy" @click="submitInvestRequest">{{ investAddBusy ? '提交中…' : '申请添加记录' }}</button>
+            <label class="white"><span>日期</span><input v-model="investForm.transfer_date" type="date" /></label>
+            <label class="white"><span>选择产品</span>
+              <button class="picker-button" type="button" @click="openProductPicker">{{ investForm.product_name || '点击选择产品' }}</button>
+            </label>
+            <label class="white"><span>交易密码</span><input v-model="investForm.password" type="password" inputmode="numeric" maxlength="6" placeholder="6位数字密码" /></label>
+            <label class="white"><span>备注</span><input v-model="investForm.notes" placeholder="可选" /></label>
+          </div>
+          <div class="form-row amount-row">
+            <label class="white"><span>金额</span><input v-model="investForm.amount" type="number" step="0.01" placeholder="请输入金额" /></label>
+            <div class="amount-side">
+              <small class="hint">{{ investAmountHint }}</small>
+              <button v-if="investForm.transfer_type === 'out' && investAsset" class="button warning" type="button" @click="investRedeemAll">赎回全部</button>
+            </div>
+            <button class="button warning big" type="button" :disabled="investAddBusy" @click="submitInvestRequest">{{ investAddBusy ? '提交中…' : '申请添加记录' }}</button>
           </div>
         </div>
-        <div class="index-grid">
-          <article class="stat-card"><span>投资总资产</span><strong>¥{{ money(invest?.totals.total_asset) }}</strong></article>
-          <article class="stat-card"><span>投资本金</span><strong>¥{{ money(invest?.totals.total_principal) }}</strong></article>
-          <article class="stat-card"><span>累计盈亏</span><strong :class="tone(invest?.totals.total_profit)">{{ signedMoney(invest?.totals.total_profit) }}</strong></article>
-        </div>
+
         <div class="panel">
           <div class="panel-head"><div><p class="eyebrow">MY INVESTMENTS</p><h2>我的对外投资基金</h2></div></div>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>基金经理</th><th>产品</th><th>本金</th><th>份额</th><th>总资产</th><th>盈亏</th><th>日盈亏</th><th>操作</th></tr></thead>
+              <thead><tr><th>基金经理</th><th>产品名称</th><th>本金</th><th>份额</th><th>总资产</th><th>盈亏</th><th>操作</th></tr></thead>
               <tbody>
                 <tr v-for="row in (invest?.invest_records || [])" :key="row.manager_id + row.product_id">
-                  <td>{{ row.manager_name || 'ID:' + row.manager_id }} (ID:{{ row.manager_id }})</td>
+                  <td>{{ row.manager_name || 'ID:' + row.manager_id }}</td>
                   <td>{{ row.product_id || '-' }}</td>
                   <td>¥{{ money(row.principal) }}</td>
                   <td>{{ money(row.shares) }}</td>
                   <td>¥{{ money(row.total_asset) }}</td>
-                  <td :class="tone(row.profit)">{{ signedMoney(row.profit) }}</td>
-                  <td :class="tone(row.daily_profit)">{{ signedMoney(row.daily_profit) }}</td>
-                  <td><button class="text-button" type="button" @click="investDetail = null; openInvestDetail(row)">详情</button></td>
+                  <td :class="tone(row.profit)">{{ row.profit >= 0 ? '+' : '' }}¥{{ money(row.profit) }}</td>
+                  <td><button class="text-button" type="button" @click="investDetail = null; openInvestDetail(row)">查看</button></td>
                 </tr>
-                <tr v-if="!(invest?.invest_records || []).length"><td colspan="8" class="empty">暂无投资记录</td></tr>
+                <tr v-if="!(invest?.invest_records || []).length"><td colspan="7" class="empty">暂无对外投资记录</td></tr>
               </tbody>
             </table>
           </div>
         </div>
-        <div class="panel">
-          <div class="panel-head"><div><p class="eyebrow">MANAGERS</p><h2>基金经理</h2></div></div>
+
+        <div v-if="invest?.managers?.length" class="panel">
+          <div class="panel-head"><div><p class="eyebrow">MANAGERS</p><h2>我的基金经理</h2></div></div>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>基金经理</th><th>本金</th><th>份额</th><th>分红比例</th><th>开始日期</th><th>状态</th></tr></thead>
+              <thead><tr><th>经理</th><th>开始日期</th><th>状态</th></tr></thead>
               <tbody>
-                <tr v-for="m in (invest?.managers || [])" :key="m.manager_id">
-                  <td><strong>{{ m.real_name || 'ID:' + m.manager_id }}</strong><small>ID: {{ m.manager_id }}</small></td>
-                  <td>¥{{ money(m.principal) }}</td>
-                  <td>{{ money(m.shares) }}</td>
-                  <td>{{ m.share_ratio }}%</td>
+                <tr v-for="m in invest.managers" :key="m.manager_id">
+                  <td><strong>{{ m.real_name || 'ID:' + m.manager_id }}</strong><small class="muted">ID: {{ m.manager_id }}</small></td>
                   <td>{{ m.start_date }}</td>
-                  <td><span class="tag ok">{{ m.status === 'active' ? '活跃' : m.status }}</span></td>
-                </tr>
-                <tr v-if="!(invest?.managers || []).length"><td colspan="6" class="empty">暂无基金经理</td></tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-        <div v-if="invest?.pending_transfers?.length" class="panel">
-          <div class="panel-head"><div><p class="eyebrow">PENDING</p><h2>待确认资金记录</h2></div></div>
-          <div class="table-wrap">
-            <table>
-              <thead><tr><th>日期</th><th>基金经理</th><th>类型</th><th>金额</th><th>产品</th><th>备注</th></tr></thead>
-              <tbody>
-                <tr v-for="row in invest.pending_transfers" :key="row.id">
-                  <td>{{ row.transfer_date }}</td>
-                  <td>{{ row.manager_name || row.from_uid }}</td>
-                  <td>{{ row.transfer_type === 'in' ? '买入' : '赎回' }}</td>
-                  <td>¥{{ money(row.amount) }}</td>
-                  <td>{{ row.product_id || '—' }}</td>
-                  <td>{{ row.notes || '—' }}</td>
+                  <td><span class="tag" :class="{ ok: m.status === 'active' }">{{ m.status === 'active' ? '活跃' : '已停止' }}</span></td>
                 </tr>
               </tbody>
             </table>
           </div>
         </div>
+
         <div class="panel">
-          <div class="panel-head"><div><p class="eyebrow">FUND RECORDS</p><h2>资金记录</h2></div><span class="muted">共 {{ invest?.total || 0 }} 条</span></div>
+          <div class="panel-head"><div><p class="eyebrow">FUND RECORDS</p><h2>对外投资资金流水记录</h2></div><span class="muted">共 {{ invest?.total || 0 }} 条</span></div>
           <div class="filter-bar">
             <input v-model="investFilters.date" type="date" />
             <select v-model="investFilters.product"><option value="">全部产品</option><option v-for="p in (invest?.all_products || [])" :key="p.product_id" :value="p.product_id">{{ p.product_id }}</option></select>
@@ -2110,19 +2406,28 @@ onMounted(loadMe)
           </div>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>日期</th><th>经理</th><th>产品</th><th>类型</th><th>金额</th><th>份额</th><th>单价</th><th>备注</th></tr></thead>
+              <thead><tr><th>日期</th><th>产品名称</th><th>基金经理</th><th>类型</th><th>金额</th><th>交易份额</th><th>剩余份额</th><th>单价</th><th>状态</th><th>备注</th><th>操作</th></tr></thead>
               <tbody>
                 <tr v-for="row in (invest?.transfers || [])" :key="row.id">
                   <td>{{ row.transfer_date }}</td>
-                  <td>{{ row.manager_name || row.from_uid }}</td>
-                  <td>{{ row.product_id || '—' }}</td>
-                  <td><span class="tag" :class="{ ok: row.transfer_type === 'in' }">{{ row.transfer_type === 'in' ? '买入' : '赎回' }}</span></td>
-                  <td>¥{{ money(row.amount) }}</td>
+                  <td>{{ row.product_id || '-' }}</td>
+                  <td>{{ row.manager_name || 'ID:' + row.from_uid }}</td>
+                  <td><span class="tag" :class="row.transfer_type === 'in' ? 'ok' : 'danger'">{{ row.transfer_type === 'in' ? '买入' : '赎回' }}</span></td>
+                  <td :class="row.transfer_type === 'in' ? 'up' : 'down'">{{ row.transfer_type === 'in' ? '+' : '-' }}¥{{ money(row.amount) }}</td>
                   <td>{{ money(row.shares) }}</td>
+                  <td>{{ money(row.remaining_shares) }}</td>
                   <td>{{ Number(row.price_per_share).toFixed(5) }}</td>
-                  <td>{{ row.notes || '—' }}</td>
+                  <td>
+                    <span v-if="row.delete_requested === 1" class="tag" :class="row.delete_requester_id === user?.uid ? 'warn' : 'danger'">{{ row.delete_requester_id === user?.uid ? '待对方确认删除' : '待我确认删除' }}</span>
+                    <span v-else class="tag ok">已确认</span>
+                  </td>
+                  <td>{{ row.notes || '-' }}</td>
+                  <td>
+                    <span v-if="row.delete_requested === 1" class="muted">已申请删除</span>
+                    <button v-else class="button tiny danger" type="button" @click="investTransferAction(row.id, 'delete-request', '申请删除')">申请删除</button>
+                  </td>
                 </tr>
-                <tr v-if="!(invest?.transfers || []).length"><td colspan="8" class="empty">暂无资金记录</td></tr>
+                <tr v-if="!(invest?.transfers || []).length"><td colspan="11" class="empty">暂无基金记录</td></tr>
               </tbody>
             </table>
           </div>
@@ -2130,6 +2435,77 @@ onMounted(loadMe)
             <button class="button tiny" type="button" :disabled="investPage <= 1" @click="goInvestPage(investPage - 1)">上一页</button>
             <span>{{ investPage }} / {{ Math.max(1, Math.ceil((invest?.total || 0) / pageSize)) }}</span>
             <button class="button tiny" type="button" :disabled="investPage >= Math.ceil((invest?.total || 0) / pageSize)" @click="goInvestPage(investPage + 1)">下一页</button>
+          </div>
+        </div>
+
+        <div v-if="investDetailBusy" class="loading">加载详情中…</div>
+        <div v-if="investDetail" class="panel detail-panel">
+          <div class="panel-head">
+            <div><p class="eyebrow">INVESTMENT DETAIL</p><h2>{{ investDetail.manager_name || investDetail.manager_id }} · {{ investDetail.product.product_name }}</h2></div>
+            <button class="text-button" type="button" @click="investDetail = null">关闭</button>
+          </div>
+          <div class="detail-stats">
+            <article class="stat-card"><span>基金经理</span><strong>{{ investDetail.manager_name || investDetail.manager_id }} (ID:{{ investDetail.manager_id }})</strong></article>
+            <article class="stat-card"><span>总资产</span><strong>¥{{ money(investDetail.assets[0]?.total_asset) }}</strong></article>
+            <article class="stat-card"><span>盈亏</span><strong :class="tone((investDetail.assets[0]?.total_asset || 0) - (investDetail.assets[0]?.principal || 0))">{{ signedMoney((investDetail.assets[0]?.total_asset || 0) - (investDetail.assets[0]?.principal || 0)) }}</strong></article>
+            <article class="stat-card"><span>日盈亏</span><strong :class="tone(investDetail.assets[0]?.daily_profit)">{{ signedMoney(investDetail.assets[0]?.daily_profit) }}</strong></article>
+            <article class="stat-card"><span>日收益率</span><strong :class="tone(investDetail.assets[0]?.daily_rate)">{{ signedPercent(investDetail.assets[0]?.daily_rate) }}</strong></article>
+            <article class="stat-card"><span>份额</span><strong>{{ money(investDetail.assets[0]?.shares) }}</strong></article>
+            <article class="stat-card"><span>本金</span><strong>¥{{ money(investDetail.assets[0]?.principal) }}</strong></article>
+            <article class="stat-card"><span>当前净值</span><strong>{{ Number(investDetail.net_value).toFixed(5) }}</strong></article>
+            <article class="stat-card"><span>开始日期</span><strong>{{ investDetail.start_date }}</strong></article>
+          </div>
+          <div class="period-bar">
+            <button v-for="p in (['1m','3m','6m','1y','all'] as const)" :key="p" class="period-btn" :class="{ active: investDetailPeriod === p }" type="button" @click="investDetailPeriod = p">{{ { '1m': '近1月', '3m': '近3月', '6m': '近6月', '1y': '近1年', all: '全部' }[p] }}</button>
+            <button class="text-button" type="button" @click="formulaOpen = true">计算公式说明</button>
+          </div>
+          <LineChart
+            :series="[
+              { name: '净值', points: investDetailNetSeries.map((i) => ({ label: i.date.slice(5), value: i.value })), color: '#4dabf7', axis: 'left', fill: false, valueFormatter: (v: number) => v.toFixed(4) },
+              { name: '收益率(%)', points: investDetailReturnSeries.map((i) => ({ label: i.date.slice(5), value: i.value })), color: '#ff69b4', axis: 'right', fill: false, valueFormatter: (v: number) => (v >= 0 ? '+' : '') + v.toFixed(2) + '%' },
+            ]"
+            :height="300"
+          />
+          <div class="panel-head inner"><div><p class="eyebrow">ASSETS</p><h2>资产记录</h2></div><span class="muted">共 {{ investDetail.assets.length }} 条</span></div>
+          <div class="table-wrap"><table><thead><tr><th>日期</th><th>净值</th><th>份额</th><th>本金</th><th>总资产</th><th>日盈亏</th><th>日收益率</th></tr></thead><tbody>
+            <tr v-for="row in investDetailAssets" :key="row.date"><td>{{ row.date }}</td><td>{{ Number(row.net_value).toFixed(5) }}</td><td>{{ money(row.shares) }}</td><td>¥{{ money(row.principal) }}</td><td>¥{{ money(row.total_asset) }}</td><td :class="tone(row.daily_profit)">{{ signedMoney(row.daily_profit) }}</td><td :class="tone(row.daily_rate)">{{ signedPercent(row.daily_rate) }}</td></tr>
+            <tr v-if="!investDetail.assets.length"><td colspan="7" class="empty">暂无资产记录</td></tr>
+          </tbody></table></div>
+          <div class="pager"><button class="button tiny" type="button" :disabled="investAssetPage <= 1" @click="investAssetPage--">上一页</button><span>{{ investAssetPage }} / {{ investDetailAssetPages }}</span><button class="button tiny" type="button" :disabled="investAssetPage >= investDetailAssetPages" @click="investAssetPage++">下一页</button></div>
+          <div class="panel-head inner"><div><p class="eyebrow">FUND RECORDS</p><h2>资金记录</h2></div><span class="muted">共 {{ investDetail.transfers.length }} 条</span></div>
+          <div class="table-wrap"><table><thead><tr><th>日期</th><th>类型</th><th>金额</th><th>交易份额</th><th>剩余份额</th><th>单价</th><th>状态</th><th>备注</th></tr></thead><tbody>
+            <tr v-for="row in investDetailTransfers" :key="row.id"><td>{{ row.transfer_date }}</td><td>{{ row.transfer_type === 'in' ? '买入' : '赎回' }}</td><td>¥{{ money(row.amount) }}</td><td>{{ money(row.shares) }}</td><td>{{ money(row.remaining_shares) }}</td><td>{{ Number(row.price_per_share).toFixed(5) }}</td><td>{{ row.confirmed ? '已确认' : '待确认' }}</td><td>{{ row.notes || '-' }}</td></tr>
+            <tr v-if="!investDetail.transfers.length"><td colspan="8" class="empty">暂无资金记录</td></tr>
+          </tbody></table></div>
+          <div class="pager"><button class="button tiny" type="button" :disabled="investTransferPage <= 1" @click="investTransferPage--">上一页</button><span>{{ investTransferPage }} / {{ investDetailTransferPages }}</span><button class="button tiny" type="button" :disabled="investTransferPage >= investDetailTransferPages" @click="investTransferPage++">下一页</button></div>
+        </div>
+
+        <div v-if="managerPicker.open" class="modal-mask" @click.self="managerPicker.open = false">
+          <div class="modal-card">
+            <div class="modal-head"><div><p class="eyebrow">SELECT MANAGER</p><h2>选择基金经理</h2></div><button class="text-button" type="button" @click="managerPicker.open = false">关闭</button></div>
+            <input v-model="managerPicker.keyword" class="modal-search" placeholder="搜索姓名或 UID" @input="loadManagerPicker" />
+            <div class="pick-list">
+              <div v-if="managerPicker.loading" class="loading">加载中…</div>
+              <button v-for="m in managerPicker.list.filter((item) => !managerPicker.keyword || item.real_name.includes(managerPicker.keyword) || String(item.id).includes(managerPicker.keyword))" :key="m.id" class="pick-item" type="button" @click="selectManager(m)">
+                <strong>{{ m.real_name || 'ID:' + m.id }}<em v-if="m.id === user?.uid">（本人）</em></strong>
+                <span>ID: {{ m.id }}</span>
+              </button>
+              <p v-if="!managerPicker.loading && !managerPicker.list.length" class="empty">暂无好友</p>
+            </div>
+          </div>
+        </div>
+
+        <div v-if="productPicker.open" class="modal-mask" @click.self="productPicker.open = false">
+          <div class="modal-card">
+            <div class="modal-head"><div><p class="eyebrow">SELECT PRODUCT</p><h2>选择产品</h2></div><button class="text-button" type="button" @click="productPicker.open = false">关闭</button></div>
+            <div v-if="productPicker.loading" class="loading">加载中…</div>
+            <div class="pick-list">
+              <button v-for="p in productPicker.list" :key="p.product_id" class="pick-item" type="button" @click="selectProduct(p)">
+                <strong>{{ p.product_id }}</strong>
+                <span>{{ p.product_type }}类 · {{ p.name }} · {{ p.dividend_method }} {{ Number(p.dividend_ratio).toFixed(2) }}%</span>
+              </button>
+              <p v-if="!productPicker.loading && !productPicker.list.length" class="empty">该基金经理暂无可选产品</p>
+            </div>
           </div>
         </div>
       </section>
@@ -2403,5 +2779,30 @@ onMounted(loadMe)
         <div v-else class="panel"><div class="notice-list large"><div v-for="row in adminFeedback" :key="row.id" class="notice"><strong>{{ row.title }}</strong><span>{{ row.content }}</span><small>UID {{ row.uid }} · {{ row.type }} · {{ row.status }}</small></div><p v-if="!adminFeedback.length" class="empty">暂无反馈</p></div></div>
       </section>
     </main>
+    <div v-if="pwdModal.open" class="modal-mask" @click.self="closePasswordModal">
+      <form class="modal-card small" @submit.prevent="submitPasswordModal">
+        <div class="modal-head"><div><p class="eyebrow">TRADE PASSWORD</p><h2>{{ pwdModal.title }}</h2></div></div>
+        <p class="muted">{{ pwdModal.message }}</p>
+        <label class="modal-field"><span>交易密码</span><input v-model="pwdModal.password" type="password" inputmode="numeric" maxlength="6" placeholder="请输入6位数字交易密码" autofocus /></label>
+        <div class="modal-actions">
+          <button class="button tiny ghost" type="button" :disabled="pwdModal.busy" @click="closePasswordModal">取消</button>
+          <button class="button primary" type="submit" :disabled="pwdModal.busy || !pwdModal.password">{{ pwdModal.busy ? '处理中…' : '确认' }}</button>
+        </div>
+      </form>
+    </div>
+    <div v-if="formulaOpen" class="modal-mask" @click.self="formulaOpen = false">
+      <div class="modal-card">
+        <div class="modal-head"><div><p class="eyebrow">FORMULA</p><h2>计算公式说明</h2></div><button class="text-button" type="button" @click="formulaOpen = false">关闭</button></div>
+        <div class="formula-list">
+          <div><span>A 类产品总资产</span><strong>本金 + (基金总资产 - 本金) × 分红比例</strong></div>
+          <div><span>B 类产品总资产</span><strong>基金总资产 × (1 - 费率)</strong></div>
+          <div><span>基金总资产</span><strong>当前份额 × 当前净值</strong></div>
+          <div><span>交易份额</span><strong>交易金额 ÷ 交易当日净值</strong></div>
+          <div><span>剩余份额</span><strong>上一日总份额 ± 本次交易份额</strong></div>
+          <div><span>日盈亏</span><strong>今日总资产 - 昨日总资产 - 今日净转入金额</strong></div>
+          <div><span>日收益率</span><strong>日盈亏 ÷ 昨日总资产 × 100%</strong></div>
+        </div>
+      </div>
+    </div>
   </div>
 </template>

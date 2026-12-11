@@ -311,7 +311,7 @@ func (a *App) confirmFundTransfer(w http.ResponseWriter, r *http.Request) {
 	if !a.fundTransferPassword(w, r) {
 		return
 	}
-	if _, err := a.pool.Exec(r.Context(), `UPDATE transfers SET confirmed = 1, confirmed_at = NOW(), updated_at = NOW() WHERE id = $1`, id); err != nil {
+	if _, err := a.pool.Exec(r.Context(), `UPDATE transfers SET confirmed = 1, confirmed_by_from = 1, confirmed_at = NOW(), updated_at = NOW() WHERE id = $1`, id); err != nil {
 		fail(w, 500, 500, "确认转账失败")
 		return
 	}
@@ -320,12 +320,16 @@ func (a *App) confirmFundTransfer(w http.ResponseWriter, r *http.Request) {
 	if tradeType == "in" {
 		var relID int64
 		var status string
+		transferDate, _ := row["transfer_date"].(string)
+		if _, valid := parseDate(transferDate); !valid {
+			transferDate = time.Now().In(shanghaiLoc).Format("2006-01-02")
+		}
 		err := a.pool.QueryRow(r.Context(), `SELECT id, status FROM profit_sharing WHERE manager_id = $1 AND investor_id = $2`, u, toUID).Scan(&relID, &status)
 		if err != nil {
 			_, _ = a.pool.Exec(r.Context(), `INSERT INTO profit_sharing (manager_id, investor_id, start_date, status, notes)
-				VALUES ($1, $2, CURRENT_DATE, 'active', '资金转入自动添加')`, u, toUID)
+				VALUES ($1, $2, $3, 'active', '资金转入自动添加')`, u, toUID, transferDate)
 		} else if status != "active" {
-			_, _ = a.pool.Exec(r.Context(), `UPDATE profit_sharing SET status = 'active', start_date = CURRENT_DATE, updated_at = NOW() WHERE id = $1`, relID)
+			_, _ = a.pool.Exec(r.Context(), `UPDATE profit_sharing SET status = 'active', start_date = $2, updated_at = NOW() WHERE id = $1`, relID, transferDate)
 		}
 	}
 	a.generateNetValues(r.Context(), fromUID)
@@ -464,4 +468,43 @@ func (a *App) cancelDeleteTransfer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ok(w, map[string]any{"success": true, "message": "已撤销删除申请！"})
+}
+
+func (a *App) cancelFundTransfer(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r, "id")
+	if err != nil {
+		fail(w, 400, 400, "转账记录 ID 不正确")
+		return
+	}
+	var req struct {
+		Password string `json:"password"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		fail(w, 400, 400, "参数格式不正确")
+		return
+	}
+	u := uid(r)
+	var fromUID int64
+	var confirmed int
+	if err := a.pool.QueryRow(r.Context(), `SELECT from_uid, confirmed FROM transfers WHERE id = $1`, id).Scan(&fromUID, &confirmed); err != nil {
+		fail(w, 404, 404, "转账记录不存在")
+		return
+	}
+	if fromUID != u {
+		fail(w, 403, 403, "您没有权限撤销此记录")
+		return
+	}
+	if confirmed == 1 {
+		fail(w, 400, 400, "已确认的记录不能撤销")
+		return
+	}
+	if err := a.checkSecondPassword(r.Context(), u, req.Password); err != nil {
+		fail(w, 400, 400, err.Error())
+		return
+	}
+	if _, err := a.pool.Exec(r.Context(), `DELETE FROM transfers WHERE id = $1`, id); err != nil {
+		fail(w, 500, 500, "撤销申请失败")
+		return
+	}
+	ok(w, map[string]any{"success": true, "message": "已撤销投资记录！"})
 }

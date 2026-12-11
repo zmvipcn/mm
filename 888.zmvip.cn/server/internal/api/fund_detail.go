@@ -130,6 +130,7 @@ func (a *App) fundAddRequest(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		ManagerID    int64   `json:"manager_id"`
 		ProductID    string  `json:"product_id"`
+		TransferType string  `json:"transfer_type"`
 		Amount       float64 `json:"amount"`
 		TransferDate string  `json:"transfer_date"`
 		Notes        string  `json:"notes"`
@@ -139,16 +140,24 @@ func (a *App) fundAddRequest(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, 400, "参数格式不正确")
 		return
 	}
-	if req.ManagerID <= 0 || req.Amount <= 0 {
-		fail(w, 400, 400, "请选择基金经理并填写有效金额")
+	if req.TransferType == "" {
+		req.TransferType = "in"
+	}
+	if req.TransferType != "in" && req.TransferType != "out" {
+		fail(w, 400, 400, "请选择类型")
 		return
 	}
-	if req.ManagerID == me {
-		fail(w, 400, 400, "不能向自己申请添加记录")
+	if req.ManagerID <= 0 {
+		fail(w, 400, 400, "请选择基金经理")
 		return
 	}
-	if err := a.checkSecondPassword(ctx, me, req.Password); err != nil {
-		fail(w, 400, 400, err.Error())
+	if req.Amount <= 0 {
+		fail(w, 400, 400, "金额必须大于 0")
+		return
+	}
+	productID := strings.TrimSpace(req.ProductID)
+	if productID == "" {
+		fail(w, 400, 400, "请选择产品")
 		return
 	}
 	date := strings.TrimSpace(req.TransferDate)
@@ -165,13 +174,22 @@ func (a *App) fundAddRequest(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, 400, "非交易日不可申请添加记录")
 		return
 	}
-	productID := strings.TrimSpace(req.ProductID)
-	if productID == "" {
-		fail(w, 400, 400, "请选择产品")
+	if err := a.checkSecondPassword(ctx, me, req.Password); err != nil {
+		fail(w, 400, 400, err.Error())
 		return
 	}
+	if req.TransferType == "out" {
+		var active bool
+		_ = a.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM profit_sharing WHERE manager_id = $1
+			AND investor_id = $2 AND status = 'active')`, req.ManagerID, me).Scan(&active)
+		if !active {
+			fail(w, 400, 400, "您与该基金经理不存在活跃的投资关系")
+			return
+		}
+	}
+	name := productName(productID)
 	var productExists bool
-	_ = a.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM products WHERE name = $1 AND status = 1)`, productName(productID)).Scan(&productExists)
+	_ = a.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM products WHERE name = $1 AND status = 1)`, name).Scan(&productExists)
 	if !productExists {
 		fail(w, 400, 400, "产品不存在或已停用")
 		return
@@ -180,24 +198,56 @@ func (a *App) fundAddRequest(w http.ResponseWriter, r *http.Request) {
 	var price float64
 	if err := a.pool.QueryRow(ctx, `SELECT net_value::float8 FROM net_values
 		WHERE uid = $1 AND value_date <= $2 ORDER BY value_date DESC LIMIT 1`, req.ManagerID, date).Scan(&price); err != nil || price <= 0 {
-		fail(w, 400, 400, "该基金暂无可用净值，无法添加记录")
-		return
+		price = 1
 	}
-	shares := round2(req.Amount / price)
+	shares := req.Amount / price
+	var prevShares float64
+	_ = a.pool.QueryRow(ctx, `SELECT total_shares::float8 FROM net_values WHERE uid = $1
+		ORDER BY value_date DESC LIMIT 1`, req.ManagerID).Scan(&prevShares)
+	remaining := prevShares + shares
+	if req.TransferType == "out" {
+		remaining = prevShares - shares
+	}
+	isSelf := req.ManagerID == me
+	confirmed := 0
+	var confirmedAt any
+	if isSelf {
+		confirmed = 1
+		confirmedAt = time.Now().In(shanghaiLoc)
+	}
 	var id int64
 	err := a.pool.QueryRow(ctx, `INSERT INTO transfers
 		(from_uid, to_uid, amount, transfer_type, transfer_date, price_per_share, shares, remaining_shares,
-		 notes, product_id, product_name, product_type, confirmed, confirmed_by_from, confirmed_by_to)
-		VALUES ($1,$2,$3,'in',$4,$5,$6,0,$7,$8,$9,$10,0,0,0) RETURNING id`,
-		req.ManagerID, me, req.Amount, date, price, shares, strings.TrimSpace(req.Notes),
-		productID, info["product_name"], info["product_type"]).Scan(&id)
+		 notes, product_id, product_name, product_type, confirmed, confirmed_by_from, confirmed_by_to, confirmed_at)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,0,0,$14) RETURNING id`,
+		req.ManagerID, me, req.Amount, req.TransferType, date, price, shares, remaining,
+		strings.TrimSpace(req.Notes), productID, info["product_name"], info["product_type"],
+		confirmed, confirmedAt).Scan(&id)
 	if err != nil {
 		fail(w, 500, 500, "提交添加记录申请失败")
 		return
 	}
+	if req.TransferType == "in" {
+		var relID int64
+		var status string
+		err := a.pool.QueryRow(ctx, `SELECT id, status FROM profit_sharing
+			WHERE manager_id = $1 AND investor_id = $2`, req.ManagerID, me).Scan(&relID, &status)
+		if err != nil {
+			_, _ = a.pool.Exec(ctx, `INSERT INTO profit_sharing (manager_id, investor_id, start_date, status, notes)
+				VALUES ($1, $2, $3, 'active', '资金转入自动添加')`, req.ManagerID, me, date)
+		} else if status != "active" {
+			_, _ = a.pool.Exec(ctx, `UPDATE profit_sharing SET status = 'active', start_date = $2, updated_at = NOW()
+				WHERE id = $1`, relID, date)
+		}
+	}
+	if isSelf {
+		a.generateNetValues(ctx, req.ManagerID)
+		ok(w, map[string]any{"id": id, "success": true, "message": "资金记录添加成功！"})
+		return
+	}
 	a.fundNotify(ctx, req.ManagerID, "transfer_request", "新的资金记录申请",
 		"【"+a.realName(ctx, me)+"】申请添加投资记录 ¥"+moneyText(req.Amount, 2)+"（"+productID+"）", "/transfers")
-	ok(w, map[string]any{"id": id, "success": true, "message": "申请已提交，等待基金经理确认！"})
+	ok(w, map[string]any{"id": id, "success": true, "message": "资金记录申请已提交，等待基金经理确认！"})
 }
 
 func (a *App) investOptions(w http.ResponseWriter, r *http.Request) {

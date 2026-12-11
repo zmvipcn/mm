@@ -264,6 +264,7 @@ export interface ChangeRequest {
   old_notes: string
   new_notes: string
   status: string
+  created_at?: string
   investor_name?: string
   manager_name?: string
 }
@@ -281,11 +282,14 @@ export interface FundTransfer {
   notes: string
   product_id: string
   product_name: string
+  product_type?: string
   confirmed: number
   delete_requested?: number
   delete_requester_id?: number
   investor_name?: string
   manager_name?: string
+  from_name?: string
+  confirmed_at?: string
 }
 
 export interface FundSummary {
@@ -300,6 +304,7 @@ export interface FundSummary {
   all_investors: { id: number; real_name: string }[]
   pending_transfers: FundTransfer[]
   pending_change_requests: ChangeRequest[]
+  stats: { total_in: number; total_out: number; total_shares: number }
   dividends: {
     total_asset: number
     profit: number
@@ -342,7 +347,33 @@ export interface InvestSummary {
   pending_transfers: FundTransfer[]
   pending_change_requests: ChangeRequest[]
   products: { id: number; product_type: string; name: string; dividend_method: string; dividend_ratio: number; remark: string }[]
-  totals: { total_asset: number; total_principal: number; total_profit: number }
+  totals: { total_asset: number; total_principal: number; total_profit: number; daily_profit: number }
+}
+
+export interface FriendUser {
+  id: number
+  uid: number
+  real_name: string
+}
+
+export interface ManagerProduct {
+  id: number
+  product_id: string
+  product_name: string
+  display_name: string
+  product_type: string
+  name: string
+  dividend_method: string
+  dividend_ratio: number
+  user_status: number
+  remark?: string
+}
+
+export interface FundAssetSnapshot {
+  total_asset: number
+  principal: number
+  shares: number
+  previous_date: string | null
 }
 
 export interface Overview {
@@ -615,7 +646,7 @@ export const api = {
   toggleProduct(id: number) {
     return request<{ success: boolean }>(`/api/fund/products/${id}/toggle`, { method: 'POST' })
   },
-  fundTransferAction(id: number, action: 'confirm' | 'reject' | 'delete-request' | 'delete-confirm' | 'delete-cancel', password: string) {
+  fundTransferAction(id: number, action: 'cancel' | 'confirm' | 'reject' | 'delete-request' | 'delete-confirm' | 'delete-cancel', password: string) {
     return request<{ success: boolean; message: string }>(`/api/fund/transfers/${id}/${action}`, {
       method: 'POST',
       body: JSON.stringify({ password }),
@@ -633,7 +664,28 @@ export const api = {
   investOptions() {
     return request<InvestOptions>('/api/invest/options')
   },
-  fundAddRequest(payload: { manager_id: number; product_id: string; amount: number; transfer_date: string; notes: string; password: string }) {
+  friendList(keyword = '', includeSelf = false) {
+    return request<FriendUser[]>(`/api/friend-list${query({ keyword: keyword || undefined, include_self: includeSelf ? 1 : undefined })}`)
+  },
+  managerProducts(managerId: number, transferType = '') {
+    return request<ManagerProduct[]>(`/api/manager-products${query({ manager_id: managerId, transfer_type: transferType || undefined })}`)
+  },
+  myFundAsset(id: number, productId = '', date = '') {
+    return request<FundAssetSnapshot>(`/api/my-fund-asset${query({ id, product_id: productId || undefined, date: date || undefined })}`)
+  },
+  investorAsset(id: number, date = '') {
+    return request<{ total_asset: number; previous_date: string | null }>(`/api/investor-asset${query({ id, date: date || undefined })}`)
+  },
+  cancelInvestTransfer(id: number, password: string) {
+    return request<{ success: boolean; message: string }>(`/api/invest/transfers/${id}/cancel`, { method: 'POST', body: JSON.stringify({ password }) })
+  },
+  confirmInvestChangeRequest(id: number, password: string) {
+    return request<{ success: boolean; message: string }>(`/api/invest/change-requests/${id}/confirm`, { method: 'POST', body: JSON.stringify({ password }) })
+  },
+  rejectInvestChangeRequest(id: number, password: string) {
+    return request<{ success: boolean; message: string }>(`/api/invest/change-requests/${id}/reject`, { method: 'POST', body: JSON.stringify({ password }) })
+  },
+  fundAddRequest(payload: { manager_id: number; product_id: string; transfer_type?: string; amount: number; transfer_date: string; notes: string; password: string }) {
     return request<{ id: number; success: boolean; message: string }>('/api/fund/requests', {
       method: 'POST',
       body: JSON.stringify(payload),

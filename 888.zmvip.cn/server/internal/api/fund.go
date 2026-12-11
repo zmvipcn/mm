@@ -400,26 +400,43 @@ func (a *App) fundSummary(w http.ResponseWriter, r *http.Request) {
 		FROM transfers t LEFT JOIN member_profiles mp ON mp.uid = t.to_uid
 		WHERE t.from_uid = $1 AND t.confirmed = 1 ORDER BY mp.real_name`, me)
 	pendingChanges, _ := a.queryMaps(ctx, `SELECT r.id, r.investor_rel_id, r.investor_id, r.old_start_date::text,
-		r.new_start_date::text, r.old_notes, r.new_notes, r.status, COALESCE(mp.real_name, '') AS investor_name
+		r.new_start_date::text, r.old_notes, r.new_notes, r.status, r.created_at::text AS created_at,
+		COALESCE(mp.real_name, '') AS investor_name
 		FROM investor_change_requests r LEFT JOIN member_profiles mp ON mp.uid = r.investor_id
 		WHERE r.manager_id = $1 AND r.status = 'pending' ORDER BY r.created_at DESC`, me)
 	pendingTransfers, _ := a.queryMaps(ctx, `SELECT t.id, t.from_uid, t.to_uid, t.amount::float8, t.transfer_type,
-		t.transfer_date::text, t.product_id, t.product_name, t.notes, COALESCE(mp.real_name, '') AS investor_name
-		FROM transfers t LEFT JOIN member_profiles mp ON mp.uid = t.to_uid
-		WHERE t.from_uid = $1 AND t.confirmed = 0 ORDER BY t.transfer_date DESC, t.id DESC LIMIT 20`, me)
+		t.transfer_date::text, t.product_id, t.product_name, t.product_type, t.notes, t.confirmed,
+		t.delete_requested, t.delete_requester_id,
+		COALESCE(fromp.real_name, '') AS from_name, COALESCE(top.real_name, '') AS investor_name
+		FROM transfers t LEFT JOIN member_profiles fromp ON fromp.uid = t.from_uid
+		LEFT JOIN member_profiles top ON top.uid = t.to_uid
+		WHERE t.from_uid = $1 AND (t.confirmed = 0 OR t.delete_requested = 1)
+		ORDER BY t.transfer_date DESC, t.id DESC LIMIT 50`, me)
+	var statsIn, statsOut, latestShares float64
+	_ = a.pool.QueryRow(ctx, `SELECT
+		COALESCE(SUM(CASE WHEN transfer_type = 'in' THEN amount ELSE 0 END), 0)::float8,
+		COALESCE(SUM(CASE WHEN transfer_type = 'out' THEN amount ELSE 0 END), 0)::float8
+		FROM transfers WHERE from_uid = $1 AND confirmed = 1`, me).Scan(&statsIn, &statsOut)
+	_ = a.pool.QueryRow(ctx, `SELECT total_shares::float8 FROM net_values WHERE uid = $1
+		ORDER BY value_date DESC LIMIT 1`, me).Scan(&latestShares)
 
 	ok(w, map[string]any{
-		"investor_records":      investorRecords,
-		"investors":             investors,
-		"products":              products,
-		"transfers":             list,
-		"total":                 total,
-		"page":                  page,
-		"size":                  size,
-		"all_products":          allProducts,
-		"all_investors":         allInvestors,
-		"pending_transfers":     pendingTransfers,
+		"investor_records":        investorRecords,
+		"investors":               investors,
+		"products":                products,
+		"transfers":               list,
+		"total":                   total,
+		"page":                    page,
+		"size":                    size,
+		"all_products":            allProducts,
+		"all_investors":           allInvestors,
+		"pending_transfers":       pendingTransfers,
 		"pending_change_requests": pendingChanges,
+		"stats": map[string]any{
+			"total_in":     round2(statsIn),
+			"total_out":    round2(statsOut),
+			"total_shares": round2(latestShares),
+		},
 		"dividends": map[string]any{
 			"total_asset":     netTotal - investorTotal,
 			"profit":          netTotal - investorTotal,
@@ -557,16 +574,25 @@ func (a *App) investSummary(w http.ResponseWriter, r *http.Request) {
 		FROM transfers t LEFT JOIN member_profiles mp ON mp.uid = t.from_uid
 		WHERE t.to_uid = $1 AND t.confirmed = 1 ORDER BY mp.real_name`, me)
 	pendingTransfers, _ := a.queryMaps(ctx, `SELECT t.id, t.from_uid, t.to_uid, t.amount::float8, t.transfer_type,
-		t.transfer_date::text, t.product_id, t.product_name, t.notes, COALESCE(mp.real_name, '') AS manager_name
-		FROM transfers t LEFT JOIN member_profiles mp ON mp.uid = t.from_uid
-		WHERE t.to_uid = $1 AND t.confirmed = 0 ORDER BY t.transfer_date DESC, t.id DESC LIMIT 20`, me)
+		t.transfer_date::text, t.product_id, t.product_name, t.product_type, t.notes, t.confirmed,
+		t.delete_requested, t.delete_requester_id,
+		COALESCE(fromp.real_name, '') AS manager_name, COALESCE(top.real_name, '') AS investor_name
+		FROM transfers t LEFT JOIN member_profiles fromp ON fromp.uid = t.from_uid
+		LEFT JOIN member_profiles top ON top.uid = t.to_uid
+		WHERE t.to_uid = $1 AND (t.confirmed = 0 OR t.delete_requested = 1)
+		ORDER BY t.transfer_date DESC, t.id DESC LIMIT 50`, me)
 	pendingChanges, _ := a.queryMaps(ctx, `SELECT r.id, r.investor_rel_id, r.manager_id, r.old_start_date::text,
-		r.new_start_date::text, r.old_notes, r.new_notes, r.status, COALESCE(mp.real_name, '') AS manager_name
+		r.new_start_date::text, r.old_notes, r.new_notes, r.status, r.created_at::text AS created_at,
+		COALESCE(mp.real_name, '') AS manager_name
 		FROM investor_change_requests r LEFT JOIN member_profiles mp ON mp.uid = r.manager_id
 		WHERE r.investor_id = $1 AND r.status = 'pending' ORDER BY r.created_at DESC`, me)
 	productList, _ := a.queryMaps(ctx, `SELECT id, product_type, name, dividend_method, dividend_ratio::float8, remark
 		FROM products WHERE status = 1 ORDER BY sort_order, id`)
 
+	totalDaily := 0.0
+	for _, rec := range investRecords {
+		totalDaily += rec.DailyProfit
+	}
 	ok(w, map[string]any{
 		"invest_records":          investRecords,
 		"managers":                managers,
@@ -583,6 +609,7 @@ func (a *App) investSummary(w http.ResponseWriter, r *http.Request) {
 			"total_asset":     totalAsset,
 			"total_principal": totalPrincipal,
 			"total_profit":    totalAsset - totalPrincipal,
+			"daily_profit":    round2(totalDaily),
 		},
 	})
 }
