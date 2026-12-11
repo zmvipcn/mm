@@ -225,6 +225,29 @@ func (a *App) VerifyTradePassword(c *gin.Context) {
 	util.OK(c, gin.H{"valid": true})
 }
 
+func (a *App) OpenVerifyTradePassword(c *gin.Context) {
+	uid64, err := strconv.ParseInt(c.Param("uid"), 10, 64)
+	if err != nil || uid64 <= 0 {
+		util.BadRequest(c, "用户不存在")
+		return
+	}
+	var req verifyTradePasswordReq
+	if err := c.ShouldBindJSON(&req); err != nil {
+		util.BadRequest(c, "参数格式不正确")
+		return
+	}
+	if !tradePasswordValid(req.Password) {
+		util.BadRequest(c, "交易密码需为 6 位数字")
+		return
+	}
+	ok, msg := a.checkTradePassword(int(uid64), req.Password)
+	if !ok {
+		util.Fail(c, http.StatusBadRequest, msg)
+		return
+	}
+	util.OK(c, gin.H{"valid": true})
+}
+
 func (a *App) checkTradePasswordOrFail(c *gin.Context, password string) bool {
 	password = strings.TrimSpace(password)
 	if password == "" {

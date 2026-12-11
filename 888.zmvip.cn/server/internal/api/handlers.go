@@ -9,10 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/zmvipcn/zmvip888/server/internal/auth"
 	"github.com/zmvipcn/zmvip888/server/internal/mm"
-	"golang.org/x/crypto/bcrypt"
 )
 
 func (a *App) login(w http.ResponseWriter, r *http.Request) {
@@ -221,16 +219,12 @@ func (a *App) confirmTransfer(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) checkSecondPassword(ctx context.Context, u int64, password string) error {
-	var hash string
-	err := a.pool.QueryRow(ctx, `SELECT second_password_hash FROM member_profiles WHERE uid = $1`, u).Scan(&hash)
-	if errors.Is(err, pgx.ErrNoRows) || strings.TrimSpace(hash) == "" {
-		return errors.New("请先设置交易密码")
+	password = strings.TrimSpace(password)
+	if password == "" {
+		return errors.New("请输入交易密码")
 	}
-	if err != nil {
-		return errors.New("交易密码校验失败")
-	}
-	if bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)) != nil {
-		return errors.New("交易密码不正确")
+	if err := a.mm.VerifyTradePassword(ctx, u, password); err != nil {
+		return errors.New(err.Error())
 	}
 	return nil
 }

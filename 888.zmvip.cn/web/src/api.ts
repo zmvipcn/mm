@@ -188,6 +188,163 @@ export interface FeedbackRow {
   created_at: string
 }
 
+export interface TransactionRow {
+  id: number
+  stock_code: string
+  stock_name: string
+  trade_type: string
+  trade_date: string
+  trade_price: number
+  shares: number
+  commission: number
+  stamp_duty: number
+  transfer_fee: number
+  total_amount: number
+  notes: string
+  created_at: string
+}
+
+export interface StockSettings {
+  default_commission: number
+  commission_rate: number
+  min_commission: number
+  stamp_duty_rate: number
+  transfer_fee_rate: number
+  sh_transfer_fee_rate: number
+  sz_transfer_fee_rate: number
+  commission_rate_bp: number
+  stamp_duty_rate_permille: number
+  sh_transfer_fee_rate_bp: number
+  sz_transfer_fee_rate_bp: number
+  transfer_fee_rate_bp: number
+}
+
+export interface FundInvestorRecord {
+  investor_id: number
+  product_id: string
+  investor_name: string
+  start_date: string
+  shares: number
+  principal: number
+  total_asset: number
+  profit: number
+}
+
+export interface FundInvestor {
+  id: number
+  investor_id: number
+  start_date: string
+  end_date: string
+  status: string
+  notes: string
+  real_name: string
+  total_shares: number
+  earliest_transfer_date?: string
+}
+
+export interface FundProduct {
+  id: number
+  product_type: string
+  name: string
+  display_name: string
+  dividend_method: string
+  dividend_ratio: number
+  status: number
+  remark: string
+  user_status: boolean
+  can_disable: number
+}
+
+export interface ChangeRequest {
+  id: number
+  investor_rel_id: number
+  investor_id: number
+  old_start_date: string
+  new_start_date: string
+  old_notes: string
+  new_notes: string
+  status: string
+  investor_name?: string
+  manager_name?: string
+}
+
+export interface FundTransfer {
+  id: number
+  from_uid: number
+  to_uid: number
+  amount: number
+  transfer_type: string
+  transfer_date: string
+  price_per_share: number
+  shares: number
+  remaining_shares: number
+  notes: string
+  product_id: string
+  product_name: string
+  confirmed: number
+  delete_requested?: number
+  delete_requester_id?: number
+  investor_name?: string
+  manager_name?: string
+}
+
+export interface FundSummary {
+  investor_records: FundInvestorRecord[]
+  investors: FundInvestor[]
+  products: FundProduct[]
+  transfers: FundTransfer[]
+  total: number
+  page: number
+  size: number
+  all_products: { product_id: string }[]
+  all_investors: { id: number; real_name: string }[]
+  pending_transfers: FundTransfer[]
+  pending_change_requests: ChangeRequest[]
+  dividends: {
+    total_asset: number
+    profit: number
+    net_value_total: number
+    investor_total: number
+  }
+}
+
+export interface InvestRecord {
+  manager_id: number
+  product_id: string
+  manager_name: string
+  start_date: string
+  shares: number
+  principal: number
+  total_asset: number
+  profit: number
+  daily_profit: number
+}
+
+export interface InvestManager {
+  manager_id: number
+  real_name: string
+  start_date: string
+  principal: number
+  shares: number
+  share_ratio: number
+  status: string
+}
+
+export interface InvestSummary {
+  invest_records: InvestRecord[]
+  managers: InvestManager[]
+  transfers: FundTransfer[]
+  total: number
+  page: number
+  size: number
+  all_products: { product_id: string }[]
+  all_managers: { id: number; real_name: string }[]
+  pending_transfers: FundTransfer[]
+  pending_change_requests: ChangeRequest[]
+  products: { id: number; product_type: string; name: string; dividend_method: string; dividend_ratio: number; remark: string }[]
+  totals: { total_asset: number; total_principal: number; total_profit: number }
+}
+
 export interface Overview {
   latest_asset: AssetRow | null
   latest_net: NetValueRow | null
@@ -291,6 +448,60 @@ export const api = {
   },
   removeWatchlist(stockCode: string) {
     return request<{ ok: boolean }>(`/api/my/watchlist/${encodeURIComponent(stockCode)}`, { method: 'DELETE' })
+  },
+  transactions(page = 1, size = 20) {
+    return request<Paged<TransactionRow>>(`/api/my/transactions${query({ page, size })}`)
+  },
+  addTransaction(payload: { trade_type: string; stock_code: string; trade_date: string; trade_price: number; shares: number; notes: string }) {
+    return request<{ success: boolean; message: string }>('/api/my/transactions', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  stockSettings() {
+    return request<StockSettings>('/api/my/stock-settings')
+  },
+  saveStockSettings(payload: Partial<StockSettings>) {
+    return request<{ success: boolean; message: string }>('/api/my/stock-settings', { method: 'PUT', body: JSON.stringify(payload) })
+  },
+  addAsset(payload: { asset_date: string; total_asset: number; cash: number; stock_value: number; force_add: boolean }) {
+    return request<{ success?: boolean; exists?: boolean; existing_asset?: number; new_asset?: number; asset_date?: string; message: string }>(
+      '/api/assets/daily',
+      { method: 'POST', body: JSON.stringify(payload) },
+    )
+  },
+  deleteAsset(id: number, password: string) {
+    return request<{ success: boolean; message: string }>(`/api/assets/daily/${id}`, {
+      method: 'DELETE',
+      body: JSON.stringify({ password }),
+    })
+  },
+  fundSummary(page = 1, size = 20, filters: { date?: string; product?: string; investor?: string; type?: string } = {}) {
+    return request<FundSummary>(`/api/fund/summary${query({ page, size, ...filters })}`)
+  },
+  editInvestor(id: number, payload: { start_date: string; notes: string; password: string }) {
+    return request<{ success: boolean; message: string }>(`/api/fund/investors/${id}/edit`, { method: 'POST', body: JSON.stringify(payload) })
+  },
+  removeInvestor(id: number, password: string) {
+    return request<{ success: boolean; message: string }>(`/api/fund/investors/${id}/remove`, { method: 'POST', body: JSON.stringify({ password }) })
+  },
+  cancelChangeRequest(id: number, password: string) {
+    return request<{ success: boolean; message: string }>(`/api/fund/change-requests/${id}/cancel`, { method: 'POST', body: JSON.stringify({ password }) })
+  },
+  confirmChangeRequest(id: number, password: string) {
+    return request<{ success: boolean; message: string }>(`/api/fund/change-requests/${id}/confirm`, { method: 'POST', body: JSON.stringify({ password }) })
+  },
+  rejectChangeRequest(id: number, password: string) {
+    return request<{ success: boolean; message: string }>(`/api/fund/change-requests/${id}/reject`, { method: 'POST', body: JSON.stringify({ password }) })
+  },
+  toggleProduct(id: number) {
+    return request<{ success: boolean }>(`/api/fund/products/${id}/toggle`, { method: 'POST' })
+  },
+  fundTransferAction(id: number, action: 'confirm' | 'reject' | 'delete-request' | 'delete-confirm' | 'delete-cancel', password: string) {
+    return request<{ success: boolean; message: string }>(`/api/fund/transfers/${id}/${action}`, {
+      method: 'POST',
+      body: JSON.stringify({ password }),
+    })
+  },
+  investSummary(page = 1, size = 20, filters: { date?: string; product?: string; manager?: string; type?: string } = {}) {
+    return request<InvestSummary>(`/api/invest/summary${query({ page, size, ...filters })}`)
   },
   indices() {
     return request<IndexRow[]>('/api/stocks/indices')

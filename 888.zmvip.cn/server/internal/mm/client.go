@@ -58,6 +58,12 @@ func (c *Client) Login(ctx context.Context, account, password string) (LoginResu
 	return out, err
 }
 
+func (c *Client) VerifyTradePassword(ctx context.Context, uid int64, password string) error {
+	return c.do(ctx, http.MethodPost, fmt.Sprintf("/api/open/users/%d/trade-password/verify", uid), map[string]any{
+		"password": password,
+	}, nil)
+}
+
 func (c *Client) User(ctx context.Context, uid int64) (User, error) {
 	var out User
 	err := c.do(ctx, http.MethodGet, fmt.Sprintf("/api/open/users/%d", uid), nil, &out)
