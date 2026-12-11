@@ -227,7 +227,7 @@ func (a *App) fundAddRequest(w http.ResponseWriter, r *http.Request) {
 		fail(w, 500, 500, "提交添加记录申请失败")
 		return
 	}
-	if req.TransferType == "in" {
+	if isSelf && req.TransferType == "in" {
 		var relID int64
 		var status string
 		err := a.pool.QueryRow(ctx, `SELECT id, status FROM profit_sharing
