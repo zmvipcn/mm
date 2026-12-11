@@ -270,7 +270,7 @@ func (a *App) investChangeRequest(w http.ResponseWriter, r *http.Request, confir
 		status = "confirmed"
 		message = "修改请求已确认！"
 	}
-	if _, err := a.pool.Exec(r.Context(), `UPDATE investor_change_requests SET status = $2, updated_at = NOW() WHERE id = $1`, id, status); err != nil {
+	if _, err := a.pool.Exec(r.Context(), `UPDATE investor_change_requests SET status = $2 WHERE id = $1`, id, status); err != nil {
 		fail(w, 500, 500, "处理修改请求失败")
 		return
 	}
