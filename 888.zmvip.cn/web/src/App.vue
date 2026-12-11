@@ -1178,6 +1178,19 @@ async function submitFundEdit() {
   }
 }
 
+function removeFundInvestor(id: number) {
+  openPassword('移除投资人', '确定要移除该投资人吗？仅当份额低于 0.001 时允许移除。请输入交易密码。', async (password) => {
+    fundMessage.value = ''
+    try {
+      const res = await api.removeInvestor(id, password)
+      fundMessage.value = res.message
+      await loadView('transfers')
+    } catch (err) {
+      fundMessage.value = messageOf(err)
+    }
+  })
+}
+
 async function toggleFundProduct(id: number) {
   fundMessage.value = ''
   try {
@@ -2165,7 +2178,7 @@ onMounted(loadMe)
                   <td>
                     <template v-if="inv.status === 'active'">
                       <button class="button tiny" type="button" @click="openFundEdit(inv.id, inv.start_date, inv.notes)">修改</button>
-                      <button class="button tiny danger disabled" type="button" @click="fundMessage = '该功能暂不可用！'">移除</button>
+                      <button class="button tiny danger" type="button" @click="removeFundInvestor(inv.id)">移除</button>
                     </template>
                     <span v-else class="muted">-</span>
                   </td>
