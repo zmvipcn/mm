@@ -62,6 +62,29 @@ interface ProfitCell {
   rate: number;
 }
 
+interface ProfitDayCell {
+  day: number;
+  cellKey: string;
+  profit: number;
+  hasData: boolean;
+}
+
+interface ProfitWeekRow {
+  weekKey: string;
+  days: ProfitDayCell[];
+  weekProfit: number;
+}
+
+interface MonthProfitCell {
+  month: number;
+  profit: number;
+}
+
+interface YearProfitCell {
+  year: string;
+  profit: number;
+}
+
 const TABS: TabItem[] = [
   { id: 'dashboard', label: '总览' },
   { id: 'assets', label: '资产总额' },
@@ -302,6 +325,8 @@ struct Index {
   @State assetMsg: string = '';
   @State assetBusy: boolean = false;
   @State profitTab: string = 'day';
+  @State profitMonth: string = '';
+  @State profitYear: number = 2026;
   @State returnPeriod: string = 'this_month';
   @State returnChart: ReturnChart | null = null;
   @State returnStart: string = monthsAgo(1);
@@ -312,8 +337,11 @@ struct Index {
 
   private api: ApiClient = new ApiClient();
   private db: DuckDB = new DuckDB();
+  private returnCtx: CanvasRenderingContext2D = new CanvasRenderingContext2D(new RenderingContextSettings(true));
 
   aboutToAppear(): void {
+    this.profitMonth = todayStr().slice(0, 7);
+    this.profitYear = Number(todayStr().slice(0, 4));
     this.bootstrap();
   }
 
@@ -476,6 +504,7 @@ struct Index {
         this.returnPeriod === 'custom' ? this.returnStart : '',
         this.returnPeriod === 'custom' ? this.returnEnd : '');
       await this.cachePut(`return:${this.userUid}:${this.returnPeriod}`, this.returnChart);
+      setTimeout(() => { this.drawReturnLine(); }, 80);
     } catch (err) {
     }
   }
@@ -737,6 +766,9 @@ struct Index {
   }
 
   private async openFundDetail(row: FundInvestorRecord): Promise<void> {
+    this.view = 'detail';
+    this.detailKind = 'fund';
+    this.detailTitle = `${row.investor_name || row.investor_id} · ${row.product_id}`;
     this.detailBusy = true;
     this.detail = null;
     try {
@@ -751,6 +783,9 @@ struct Index {
   }
 
   private async openInvestDetail(row: InvestRecord): Promise<void> {
+    this.view = 'detail';
+    this.detailKind = 'invest';
+    this.detailTitle = `${row.manager_name || row.manager_id} · ${row.product_id}`;
     this.detailBusy = true;
     this.detail = null;
     try {
@@ -1144,6 +1179,164 @@ struct Index {
     return out.slice(0, 18);
   }
 
+  private shiftProfitMonth(delta: number): void {
+    const parts = this.profitMonth.split('-');
+    let year = Number(parts.length > 0 ? parts[0] : '2026');
+    let month = Number(parts.length > 1 ? parts[1] : '1') + delta;
+    while (month < 1) {
+      month += 12;
+      year -= 1;
+    }
+    while (month > 12) {
+      month -= 12;
+      year += 1;
+    }
+    this.profitMonth = `${year}-${month < 10 ? '0' : ''}${month}`;
+  }
+
+  private profitMonthLabel(): string {
+    const parts = this.profitMonth.split('-');
+    if (parts.length < 2) return this.profitMonth;
+    return `${parts[0]}年${Number(parts[1])}月`;
+  }
+
+  private profitWeeks(): ProfitWeekRow[] {
+    const parts = this.profitMonth.split('-');
+    if (parts.length < 2) return [];
+    const year = Number(parts[0]);
+    const month = Number(parts[1]);
+    if (year <= 0 || month <= 0 || month > 12) return [];
+    const assetsByDate: Map<string, AssetRow> = new Map();
+    for (let i = 0; i < this.assets.length; i++) {
+      const row = this.assets[i];
+      if (row.asset_date.slice(0, 7) === this.profitMonth) {
+        assetsByDate.set(row.asset_date, row);
+      }
+    }
+    const weeks: Map<number, ProfitWeekRow> = new Map();
+    const firstWeekday = new Date(year, month - 1, 1).getDay();
+    const offset = (firstWeekday + 6) % 7;
+    const daysInMonth = new Date(year, month, 0).getDate();
+    for (let day = 1; day <= daysInMonth; day++) {
+      const weekday = new Date(year, month - 1, day).getDay();
+      const column = (weekday + 6) % 7;
+      if (column > 4) continue;
+      const weekIndex = Math.floor((day - 1 + offset) / 7);
+      let weekRow = weeks.get(weekIndex);
+      if (weekRow === undefined) {
+        const days: ProfitDayCell[] = [];
+        for (let k = 0; k < 5; k++) {
+          days.push({ day: 0, cellKey: `${weekIndex}-${k}`, profit: 0, hasData: false });
+        }
+        weekRow = { weekKey: `${weekIndex}`, days: days, weekProfit: 0 };
+        weeks.set(weekIndex, weekRow);
+      }
+      const dateKey = `${year}-${month < 10 ? '0' : ''}${month}-${day < 10 ? '0' : ''}${day}`;
+      const asset = assetsByDate.get(dateKey);
+      const profit = asset !== undefined ? asset.daily_profit : 0;
+      weekRow.days[column] = { day: day, cellKey: dateKey, profit: profit, hasData: asset !== undefined };
+      weekRow.weekProfit += profit;
+    }
+    const keys: number[] = [];
+    weeks.forEach((value: ProfitWeekRow, key: number) => { keys.push(key); });
+    keys.sort((a: number, b: number) => a - b);
+    const out: ProfitWeekRow[] = [];
+    for (let i = 0; i < keys.length; i++) {
+      const row = weeks.get(keys[i]);
+      if (row !== undefined) out.push(row);
+    }
+    return out;
+  }
+
+  private shiftProfitYear(delta: number): void {
+    this.profitYear += delta;
+  }
+
+  private monthlyProfitCells(): MonthProfitCell[] {
+    const sums: number[] = [];
+    for (let m = 0; m < 12; m++) sums.push(0);
+    const prefix = `${this.profitYear}-`;
+    for (let i = 0; i < this.assets.length; i++) {
+      const row = this.assets[i];
+      if (row.asset_date.slice(0, 5) !== prefix) continue;
+      const month = Number(row.asset_date.slice(5, 7));
+      if (month >= 1 && month <= 12) sums[month - 1] += row.daily_profit;
+    }
+    const out: MonthProfitCell[] = [];
+    for (let m = 1; m <= 12; m++) out.push({ month: m, profit: sums[m - 1] });
+    return out;
+  }
+
+  private yearlyProfitCells(): YearProfitCell[] {
+    const sums: Map<string, number> = new Map();
+    for (let i = 0; i < this.assets.length; i++) {
+      const row = this.assets[i];
+      const year = row.asset_date.slice(0, 4);
+      const prev = sums.get(year);
+      sums.set(year, prev === undefined ? row.daily_profit : prev + row.daily_profit);
+    }
+    const out: YearProfitCell[] = [];
+    sums.forEach((value: number, key: string) => { out.push({ year: key, profit: value }); });
+    out.sort((a: YearProfitCell, b: YearProfitCell) => Number(b.year) - Number(a.year));
+    return out;
+  }
+
+  private shanghaiReturnValues(): number[] {
+    if (this.returnChart === null) return [];
+    return this.returnChart.shanghai_returns.slice(Math.max(0, this.returnChart.shanghai_returns.length - 30));
+  }
+
+  private drawReturnLine(): void {
+    const ctx = this.returnCtx;
+    const width = ctx.width;
+    const height = ctx.height;
+    if (width <= 0 || height <= 0) return;
+    ctx.clearRect(0, 0, width, height);
+    const myValues = this.returnValues();
+    if (myValues.length === 0) return;
+    const shValues = this.shanghaiReturnValues();
+    const allValues: number[] = [];
+    for (let i = 0; i < myValues.length; i++) allValues.push(myValues[i]);
+    for (let i = 0; i < shValues.length; i++) allValues.push(shValues[i]);
+    const min = this.chartMin(allValues);
+    const max = this.chartMax(allValues);
+    const span = max - min <= 0 ? 1 : max - min;
+    const left = 10;
+    const right = width - 10;
+    const top = 12;
+    const bottom = height - 16;
+    ctx.strokeStyle = '#ECEFF1';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(left, top);
+    ctx.lineTo(left, bottom);
+    ctx.lineTo(right, bottom);
+    ctx.stroke();
+    if (min < 0 && max > 0) {
+      const zeroY = bottom - ((0 - min) / span) * (bottom - top);
+      ctx.strokeStyle = '#CFD8DC';
+      ctx.beginPath();
+      ctx.moveTo(left, zeroY);
+      ctx.lineTo(right, zeroY);
+      ctx.stroke();
+    }
+    const drawSeries = (values: number[], color: string): void => {
+      if (values.length === 0) return;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let i = 0; i < values.length; i++) {
+        const x = values.length === 1 ? left : left + (right - left) * i / (values.length - 1);
+        const y = bottom - ((values[i] - min) / span) * (bottom - top);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    };
+    drawSeries(shValues, '#FF9800');
+    drawSeries(myValues, '#2196F3');
+  }
+
   private netSlice(): NetValueRow[] {
     let size = this.netValues.length;
     if (this.netPeriod === '1m') size = 22;
@@ -1247,6 +1440,7 @@ struct Index {
     if (this.view === 'stocks') return '交易持仓';
     if (this.view === 'ttrading') return '做T记录';
     if (this.view === 'about') return '关于 888';
+    if (this.view === 'detail') return this.detailTitle.length > 0 ? this.detailTitle : '投资详情';
     return '888';
   }
 
@@ -1595,12 +1789,14 @@ struct Index {
             this.profileView()
           }
           .width('100%')
-          .padding(12)
+          .padding({ left: 12, right: 12, top: 8, bottom: 12 })
         }
         .layoutWeight(1)
         .scrollBar(BarState.Off)
       }
-      this.bottomNav()
+      if (this.view === 'main') {
+        this.bottomNav()
+      }
     }
     .width('100%')
     .height('100%')
@@ -1633,6 +1829,8 @@ struct Index {
       this.fundProductsView()
     } else if (this.view === 'about') {
       this.aboutView()
+    } else if (this.view === 'detail') {
+      this.detailCard()
     }
   }
 
@@ -1654,6 +1852,58 @@ struct Index {
     }
     .layoutWeight(1)
     .alignItems(HorizontalAlign.Start)
+  }
+
+  @Builder
+  private profitDayCell(cell: ProfitDayCell) {
+    Column() {
+      Text(cell.hasData ? `${cell.day}日` : '').fontSize(10).fontColor(MUTED)
+      Text(cell.hasData ? signedMoney(cell.profit) : '')
+        .fontSize(10)
+        .fontColor(cell.hasData ? toneColor(cell.profit) : MUTED)
+        .margin({ top: 2 })
+    }
+    .layoutWeight(1)
+    .padding({ top: 7, bottom: 7 })
+    .alignItems(HorizontalAlign.Center)
+  }
+
+  @Builder
+  private profitWeekRow(row: ProfitWeekRow) {
+    Row() {
+      ForEach(row.days, (cell: ProfitDayCell) => {
+        this.profitDayCell(cell)
+      }, (cell: ProfitDayCell) => cell.cellKey)
+      Column() {
+        Text('周').fontSize(9).fontColor('#8D6E63')
+        Text(signedMoney(row.weekProfit)).fontSize(10).fontWeight(FontWeight.Bold)
+          .fontColor(toneColor(row.weekProfit)).margin({ top: 2 })
+      }
+      .layoutWeight(1.2)
+      .padding({ top: 7, bottom: 7 })
+      .alignItems(HorizontalAlign.Center)
+      .backgroundColor('#FFF8E1')
+    }
+    .width('100%')
+    .border({ width: { bottom: 1 }, color: DIVIDER })
+  }
+
+  @Builder
+  private returnLineChart() {
+    Column() {
+      Canvas(this.returnCtx)
+        .width('100%')
+        .height(150)
+        .onReady(() => { this.drawReturnLine(); })
+      Row() {
+        Text('● 我的账户').fontSize(10).fontColor(ACCENT)
+        Text('● 上证指数').fontSize(10).fontColor('#FF9800').margin({ left: 14 })
+        Blank()
+        Text('最近 30 个交易日').fontSize(10).fontColor(MUTED)
+      }
+      .width('100%').margin({ top: 4 })
+    }
+    .width('100%')
   }
 
   @Builder
@@ -1721,22 +1971,75 @@ struct Index {
         this.segment('月收益', this.profitTab === 'month', () => { this.profitTab = 'month'; })
         this.segment('年收益', this.profitTab === 'year', () => { this.profitTab = 'year'; })
       }
-      .width('100%').margin({ top: 12 })
-      Column() {
-        if (this.profitRows().length === 0) {
-          Text('暂无收益记录').fontSize(12).fontColor(MUTED).padding(12)
+      .width('100%').margin({ top: 12, bottom: 10 })
+
+      if (this.profitTab === 'day') {
+        Row() {
+          Text('‹').fontSize(22).fontColor(ACCENT).width(32).textAlign(TextAlign.Center)
+            .onClick(() => { this.shiftProfitMonth(-1); })
+          Text(this.profitMonthLabel()).fontSize(14).fontWeight(FontWeight.Bold)
+            .fontColor(TEXT).layoutWeight(1).textAlign(TextAlign.Center)
+          Text('›').fontSize(22).fontColor(ACCENT).width(32).textAlign(TextAlign.Center)
+            .onClick(() => { this.shiftProfitMonth(1); })
         }
-        ForEach(this.profitRows(), (row: ProfitCell) => {
+        .width('100%').margin({ bottom: 6 })
+        Row() {
+          Text('一').fontSize(10).fontColor(MUTED).layoutWeight(1).textAlign(TextAlign.Center)
+          Text('二').fontSize(10).fontColor(MUTED).layoutWeight(1).textAlign(TextAlign.Center)
+          Text('三').fontSize(10).fontColor(MUTED).layoutWeight(1).textAlign(TextAlign.Center)
+          Text('四').fontSize(10).fontColor(MUTED).layoutWeight(1).textAlign(TextAlign.Center)
+          Text('五').fontSize(10).fontColor(MUTED).layoutWeight(1).textAlign(TextAlign.Center)
+          Text('周').fontSize(10).fontColor('#8D6E63').layoutWeight(1.2).textAlign(TextAlign.Center)
+        }
+        .width('100%').padding({ top: 6, bottom: 6 }).backgroundColor(CARD_ALT)
+        if (this.profitWeeks().length === 0) {
+          Text('本月暂无收益记录').fontSize(12).fontColor(MUTED).padding(16)
+        }
+        ForEach(this.profitWeeks(), (row: ProfitWeekRow) => {
+          this.profitWeekRow(row)
+        }, (row: ProfitWeekRow) => row.weekKey)
+      } else if (this.profitTab === 'month') {
+        Row() {
+          Text('‹').fontSize(22).fontColor(ACCENT).width(32).textAlign(TextAlign.Center)
+            .onClick(() => { this.shiftProfitYear(-1); })
+          Text(`${this.profitYear}年`).fontSize(14).fontWeight(FontWeight.Bold)
+            .fontColor(TEXT).layoutWeight(1).textAlign(TextAlign.Center)
+          Text('›').fontSize(22).fontColor(ACCENT).width(32).textAlign(TextAlign.Center)
+            .onClick(() => { this.shiftProfitYear(1); })
+        }
+        .width('100%').margin({ bottom: 8 })
+        Grid() {
+          ForEach(this.monthlyProfitCells(), (cell: MonthProfitCell) => {
+            GridItem() {
+              Column() {
+                Text(`${cell.month}月`).fontSize(10).fontColor(MUTED)
+                Text(signedMoney(cell.profit)).fontSize(11).fontWeight(FontWeight.Bold)
+                  .fontColor(toneColor(cell.profit)).margin({ top: 4 })
+              }
+              .width('100%').height(60).justifyContent(FlexAlign.Center)
+              .backgroundColor(CARD_ALT).borderRadius(8)
+            }
+          }, (cell: MonthProfitCell) => `${cell.month}`)
+        }
+        .columnsTemplate('1fr 1fr 1fr 1fr')
+        .columnsGap(6)
+        .rowsGap(6)
+        .height(204)
+      } else {
+        if (this.yearlyProfitCells().length === 0) {
+          Text('暂无年度收益记录').fontSize(12).fontColor(MUTED).padding(16)
+        }
+        ForEach(this.yearlyProfitCells(), (cell: YearProfitCell) => {
           Row() {
-            Text(row.label).fontSize(12).fontColor(MUTED).width(70)
-            Text(signedMoney(row.value)).fontSize(13).fontWeight(FontWeight.Bold).fontColor(toneColor(row.value))
+            Text(`${cell.year}年`).fontSize(13).fontWeight(FontWeight.Bold).fontColor(TEXT)
             Blank()
-            Text(signedPct(row.rate)).fontSize(11).fontColor(toneColor(row.rate))
+            Text(signedMoney(cell.profit)).fontSize(14).fontWeight(FontWeight.Bold)
+              .fontColor(toneColor(cell.profit))
           }
-          .width('100%').padding({ top: 7, bottom: 7 }).border({ width: { bottom: 1 }, color: DIVIDER })
-        }, (row: ProfitCell) => row.label)
+          .width('100%').padding(12)
+          .backgroundColor(CARD_ALT).borderRadius(8).margin({ bottom: 6 })
+        }, (cell: YearProfitCell) => cell.year)
       }
-      .width('100%').margin({ top: 8 })
     }
     .width('100%').padding(16).backgroundColor(CARD).borderRadius(10)
     .shadow({ radius: 2, color: '#14000000', offsetY: 1 }).margin({ top: 8 })
@@ -1767,8 +2070,7 @@ struct Index {
       if (this.returnChart !== null) {
         Text(`我的账户 ${signedPct(this.returnChart.my_cumulative_return)}  ·  上证 ${signedPct(this.returnChart.shanghai_cumulative_return)}`)
           .fontSize(11).fontColor(MUTED).margin({ top: 10 })
-        this.barChart(this.returnValues(), toneColor(this.returnChart.my_cumulative_return),
-          this.chartMin(this.returnValues()), this.chartMax(this.returnValues()))
+        this.returnLineChart()
         Row() {
           Text(`跑赢大盘  ${signedPct(this.returnChart.outperform)}`)
             .fontSize(16).fontWeight(FontWeight.Bold).fontColor(toneColor(this.returnChart.outperform))
@@ -2329,7 +2631,7 @@ struct Index {
       .shadow({ radius: 2, color: '#14000000', offsetY: 1 })
       .onClick(() => { this.selectView('settings'); })
     }
-    .width('100%').margin({ top: 8 })
+    .width('100%')
 
     Column() {
       this.profileRow('个人设置', () => { this.selectView('settings'); })
@@ -2453,7 +2755,7 @@ struct Index {
       Text('888').fontSize(40).fontWeight(FontWeight.Bold).fontColor(ACCENT)
       Text('炒股记录').fontSize(20).fontWeight(FontWeight.Bold).fontColor(TEXT).margin({ top: 6 })
       Text('资产、净值、基金与投资记录').fontSize(13).fontColor(MUTED).margin({ top: 6 })
-      Text('当前版本 3.0.1').fontSize(12).fontColor(MUTED).margin({ top: 20 })
+      Text('当前版本 3.0.3').fontSize(12).fontColor(MUTED).margin({ top: 20 })
       Text('本地数据由 DuckDB 缓存层保存，业务数据来自 888 Go API / PostgreSQL。')
         .fontSize(12).fontColor(MUTED).lineHeight(20).margin({ top: 20 })
       Button('检查更新').width('100%').height(44).fontSize(14).fontColor('#FFFFFF')
@@ -2838,6 +3140,7 @@ struct Index {
           Button('关闭').height(28).fontSize(11).fontColor(MUTED).backgroundColor(CARD_ALT)
             .borderRadius(8).onClick(() => {
               this.detail = null;
+              if (this.view === 'detail') this.view = 'main';
             })
         }
         .width('100%')
