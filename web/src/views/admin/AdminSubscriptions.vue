@@ -4,15 +4,23 @@
       <div class="table-head">
         <div>
           <h3>订阅号</h3>
-          <p>管理 APP 会话中的系统消息订阅号，并为订阅号自定义聊天窗口模块</p>
+          <p>系统订阅号由「系统消息」自动接入且不可删除；新建订阅号属于普通订阅号</p>
         </div>
         <div class="table-actions">
           <el-button :icon="Refresh" @click="load">刷新</el-button>
-          <el-button type="primary" :icon="Plus" @click="openCreate">新建订阅号</el-button>
+          <el-button type="primary" :icon="Plus" @click="openCreate">新建普通订阅号</el-button>
         </div>
       </div>
 
-      <el-table :data="list" v-loading="loading" row-key="id">
+      <div class="type-filter">
+        <el-radio-group v-model="typeFilter" size="small">
+          <el-radio-button value="all">全部 {{ list.length }}</el-radio-button>
+          <el-radio-button value="system">系统订阅号 {{ systemCount }}</el-radio-button>
+          <el-radio-button value="custom">普通订阅号 {{ customCount }}</el-radio-button>
+        </el-radio-group>
+      </div>
+
+      <el-table :data="filteredList" v-loading="loading" row-key="id">
         <el-table-column label="订阅号" min-width="220">
           <template #default="{ row }">
             <div class="sub-cell">
@@ -27,7 +35,7 @@
         <el-table-column label="类型" width="100">
           <template #default="{ row }">
             <el-tag :type="row.type === 'system' ? 'warning' : 'primary'" effect="light" round>
-              {{ row.type === 'system' ? '系统消息' : '自定义' }}
+              {{ row.type === 'system' ? '系统订阅号' : '普通订阅号' }}
             </el-tag>
           </template>
         </el-table-column>
@@ -67,6 +75,7 @@
                 type="danger"
                 :icon="Delete"
                 :disabled="row.type === 'system'"
+                :title="row.type === 'system' ? '系统订阅号不可删除' : ''"
                 @click="remove(row)"
               >
                 删除
@@ -75,10 +84,11 @@
           </template>
         </el-table-column>
       </el-table>
-      <div class="total-text">共 {{ list.length }} 个订阅号</div>
+      <div class="total-text">共 {{ filteredList.length }} 个订阅号</div>
     </div>
 
-    <el-dialog v-model="createVisible" title="新建订阅号" width="min(520px, 94vw)" @closed="resetCreate">
+    <el-dialog v-model="createVisible" title="新建普通订阅号" width="min(520px, 94vw)" @closed="resetCreate">
+      <p class="dialog-hint">新建订阅号类型为普通订阅号，可随时删除。</p>
       <label class="label">名称</label>
       <el-input v-model="createForm.name" maxlength="64" show-word-limit placeholder="例如：产品更新" />
       <label class="label">简介</label>
@@ -123,7 +133,7 @@
           />
           <div class="manage-meta">
             <b>{{ editForm.name }}</b>
-            <span>ID {{ current.id }} · {{ current.type === 'system' ? '系统消息' : '自定义订阅号' }}</span>
+            <span>ID {{ current.id }} · {{ current.type === 'system' ? '系统订阅号（不可删除）' : '普通订阅号' }}</span>
           </div>
           <el-button type="primary" :icon="Promotion" @click="pushVisible = true">推送消息</el-button>
         </div>
@@ -239,7 +249,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   ArrowDown,
@@ -264,6 +274,7 @@ interface ModuleDraft extends SubscriptionModule {
 }
 
 const list = ref<SubscriptionAccount[]>([])
+const typeFilter = ref<'all' | 'system' | 'custom'>('all')
 const loading = ref(false)
 const saving = ref(false)
 const pushing = ref(false)
@@ -297,6 +308,14 @@ const editForm = reactive({
 
 const modules = ref<ModuleDraft[]>([])
 const pushForm = reactive({ title: '', content: '' })
+
+const systemCount = computed(() => list.value.filter((item) => item.type === 'system').length)
+const customCount = computed(() => list.value.filter((item) => item.type !== 'system').length)
+const filteredList = computed(() => {
+  if (typeFilter.value === 'system') return list.value.filter((item) => item.type === 'system')
+  if (typeFilter.value === 'custom') return list.value.filter((item) => item.type !== 'system')
+  return list.value
+})
 
 function parseItems(raw: any): Array<{ title: string; url: string; desc: string }> {
   if (Array.isArray(raw)) {
@@ -556,6 +575,14 @@ onMounted(load)
 .table-actions {
   display: flex;
   gap: 8px;
+}
+.type-filter {
+  margin-bottom: 12px;
+}
+.dialog-hint {
+  margin: 0 0 4px;
+  font-size: 12px;
+  color: #94a3b8;
 }
 .sub-cell {
   display: flex;

@@ -268,7 +268,7 @@ func (a *App) AdminDeleteSubscription(c *gin.Context) {
 		return
 	}
 	if sub.Type == "system" {
-		util.BadRequest(c, "系统消息订阅号不能删除")
+		util.BadRequest(c, "系统订阅号不能删除")
 		return
 	}
 	tx, err := a.DB.Begin()
