@@ -13,11 +13,14 @@ import ohos.stage.ability.adapter.StageActivity;
  * @since 2025-01-15
  */
 public class EntryEntryAbilityActivity extends StageActivity {
+    private UpdateBridge updateBridge;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         Log.e("Hi888", "EntryEntryAbilityActivity");
 
         setInstanceName("cn.zmvip.mm888:entry:EntryAbility:");
         super.onCreate(savedInstanceState);
+        updateBridge = new UpdateBridge(this, "mmUpdateBridge", getInstanceId());
     }
 }

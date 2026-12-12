@@ -31,8 +31,8 @@ android {
         applicationId "cn.zmvip.mm888"
         minSdkVersion 26
         targetSdkVersion 33
-        versionCode 3000005
-        versionName "3.0.5"
+        versionCode 3000006
+        versionName "3.0.6"
 
         testInstrumentationRunner "android.support.test.runner.AndroidJUnitRunner"
 

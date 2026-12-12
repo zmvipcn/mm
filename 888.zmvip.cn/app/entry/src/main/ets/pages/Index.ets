@@ -2,6 +2,7 @@ import { ApiClient, NotePayload } from '../common/ApiClient';
 import { DuckDB } from '../common/DuckDB';
 import common from '@ohos.app.ability.common';
 import Want from '@ohos.app.ability.Want';
+import Bridge from '@arkui-x.bridge';
 import {
   AdminOverview,
   AppVersionRow,
@@ -51,7 +52,7 @@ const UP: string = '#F44336';
 const DOWN: string = '#4CAF50';
 const DANGER: string = '#F44336';
 const DIVIDER: string = '#E0E0E0';
-const APP_VERSION_CODE: number = 3000005;
+const APP_VERSION_CODE: number = 3000006;
 
 interface TabItem {
   id: string;
@@ -320,6 +321,7 @@ struct Index {
   @State updateOpen: boolean = false;
   @State updateInfo: AppVersionRow | null = null;
   @State updateBusy: boolean = false;
+  @State updateError: string = '';
 
   @State tab: string = 'home';
   @State homeTab: string = 'mine';
@@ -1494,6 +1496,7 @@ struct Index {
         return;
       }
       this.updateInfo = latest;
+      this.updateError = '';
       this.updateOpen = true;
       this.statusMsg = `发现新版本 v${latest.version}`;
     } catch (err) {
@@ -1505,23 +1508,36 @@ struct Index {
     if (this.updateInfo === null || this.updateBusy) return;
     const info = this.updateInfo;
     this.updateBusy = true;
+    this.updateError = '';
     try {
-      const context = getContext(this) as common.UIAbilityContext;
-      const want: Want = {
-        bundleName: 'cn.zmvip.mm888',
-        abilityName: 'cn.zmvip.mm888.UpdateActivity',
-        parameters: {
-          url: info.file_path,
-          version: info.version,
-          size: String(info.file_size),
-          sha256: info.sha256 === undefined ? '' : info.sha256,
-        },
-      };
-      await context.startAbility(want);
+      const bridge = Bridge.createBridge('mmUpdateBridge');
+      const result = await bridge.callMethod('startUpdate', info.file_path, info.version,
+        String(info.file_size), info.sha256 === undefined ? '' : info.sha256);
+      if (String(result) !== 'ok') {
+        throw new Error(String(result));
+      }
       this.updateOpen = false;
       this.statusMsg = `开始下载 v${info.version}，支持断点续传`;
-    } catch (err) {
-      this.statusMsg = (err as Error).message;
+    } catch (bridgeErr) {
+      try {
+        const context = getContext(this) as common.UIAbilityContext;
+        const want: Want = {
+          bundleName: 'cn.zmvip.mm888',
+          abilityName: 'cn.zmvip.mm888.UpdateActivity',
+          parameters: {
+            url: info.file_path,
+            version: info.version,
+            size: String(info.file_size),
+            sha256: info.sha256 === undefined ? '' : info.sha256,
+          },
+        };
+        await context.startAbility(want);
+        this.updateOpen = false;
+        this.statusMsg = `开始下载 v${info.version}，支持断点续传`;
+      } catch (err) {
+        this.updateError = `${(bridgeErr as Error).message}；${(err as Error).message}`;
+        this.statusMsg = this.updateError;
+      }
     } finally {
       this.updateBusy = false;
     }
@@ -2943,7 +2959,7 @@ struct Index {
       Text('888').fontSize(40).fontWeight(FontWeight.Bold).fontColor(ACCENT)
       Text('炒股记录').fontSize(20).fontWeight(FontWeight.Bold).fontColor(TEXT).margin({ top: 6 })
       Text('资产、净值、基金与投资记录').fontSize(13).fontColor(MUTED).margin({ top: 6 })
-      Text('当前版本 3.0.5').fontSize(12).fontColor(MUTED).margin({ top: 20 })
+      Text('当前版本 3.0.6').fontSize(12).fontColor(MUTED).margin({ top: 20 })
       Text('本地数据由 DuckDB 缓存层保存，业务数据来自 888 Go API / PostgreSQL。')
         .fontSize(12).fontColor(MUTED).lineHeight(20).margin({ top: 20 })
       Button('检查更新').width('100%').height(44).fontSize(14).fontColor('#FFFFFF')
@@ -4615,6 +4631,10 @@ struct Index {
             .fontSize(12).fontColor(MUTED).width('100%').margin({ top: 6 })
           Text(this.updateInfo.update_log.length > 0 ? this.updateInfo.update_log : '优化体验并修复问题')
             .fontSize(13).fontColor(TEXT).lineHeight(20).width('100%').margin({ top: 12 })
+        }
+        if (this.updateError.length > 0) {
+          Text(`更新失败：${this.updateError}`)
+            .fontSize(11).fontColor(DANGER).lineHeight(17).width('100%').margin({ top: 10 })
         }
         Row() {
           Button('稍后').height(40).fontSize(14).fontColor(MUTED).backgroundColor(CARD_ALT)
