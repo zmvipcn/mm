@@ -297,6 +297,65 @@ class AdminRepository(private val session: AdminSession) {
         io { AdminApi.delete<Unit>("/admin/notices/$id") }
     }
 
+    suspend fun subscriptions(): PageResult<SubscriptionAccount> = io {
+        AdminApi.get("/admin/subscriptions")
+    }
+
+    suspend fun subscription(id: Long): SubscriptionAccount = io {
+        AdminApi.get("/admin/subscriptions/$id")
+    }
+
+    suspend fun createSubscription(
+        name: String,
+        avatar: String,
+        description: String,
+        enabled: Boolean,
+        sort: Int = 0
+    ): SubscriptionAccount = io {
+        AdminApi.post(
+            "/admin/subscriptions",
+            mapOf(
+                "name" to name,
+                "avatar" to avatar,
+                "description" to description,
+                "status" to if (enabled) 1 else 0,
+                "sort" to sort
+            )
+        )
+    }
+
+    suspend fun updateSubscription(
+        id: Long,
+        name: String,
+        avatar: String,
+        description: String,
+        enabled: Boolean,
+        sort: Int
+    ): SubscriptionAccount = io {
+        AdminApi.put(
+            "/admin/subscriptions/$id",
+            mapOf(
+                "name" to name,
+                "avatar" to avatar,
+                "description" to description,
+                "status" to if (enabled) 1 else 0,
+                "sort" to sort
+            )
+        )
+    }
+
+    suspend fun deleteSubscription(id: Long) {
+        io { AdminApi.delete<Unit>("/admin/subscriptions/$id") }
+    }
+
+    suspend fun saveSubscriptionModules(id: Long, modules: List<SubscriptionModule>): SubscriptionAccount = io {
+        AdminApi.put("/admin/subscriptions/$id/modules", mapOf("modules" to modules))
+    }
+
+    suspend fun pushSubscription(id: Long, title: String, content: String): SubscriptionPushResult = io {
+        AdminApi.post("/admin/subscriptions/$id/push", mapOf("title" to title, "content" to content))
+    }
+
     suspend fun sites(): List<SiteAuth> = io {
         AdminApi.get<SiteList>("/admin/sites").list
     }

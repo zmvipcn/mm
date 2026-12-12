@@ -26,6 +26,8 @@ import cn.zmvip.mm.admin.data.FileEntry
 import cn.zmvip.mm.admin.data.Notice
 import cn.zmvip.mm.admin.data.SiteAuth
 import cn.zmvip.mm.admin.data.SiteSettings
+import cn.zmvip.mm.admin.data.SubscriptionAccount
+import cn.zmvip.mm.admin.data.SubscriptionModule
 import cn.zmvip.mm.admin.data.SystemInfo
 import cn.zmvip.mm.admin.data.UpdateDownloadPhase
 import cn.zmvip.mm.admin.data.UpdateDownloadState
@@ -117,6 +119,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var feedbackQuery by mutableStateOf("")
     var feedbackLoading by mutableStateOf(false)
         private set
+
+    var subscriptions by mutableStateOf<List<SubscriptionAccount>>(emptyList())
+        private set
+    var subscriptionsLoading by mutableStateOf(false)
+        private set
+    var subscriptionFilter by mutableStateOf("all")
+        private set
+    var subscriptionSaving by mutableStateOf(false)
+        private set
+    var subscriptionPushing by mutableStateOf(false)
+        private set
+
+    val visibleSubscriptions: List<SubscriptionAccount>
+        get() = when (subscriptionFilter) {
+            "system" -> subscriptions.filter { it.isSystem }
+            "custom" -> subscriptions.filter { !it.isSystem }
+            "enabled" -> subscriptions.filter { it.enabled }
+            "disabled" -> subscriptions.filter { !it.enabled }
+            else -> subscriptions
+        }
 
     var files by mutableStateOf<List<FileEntry>>(emptyList())
         private set
@@ -317,6 +339,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         userGroupFilter = ""
         userStatus = ""
         messagePage = "notices"
+        subscriptions = emptyList()
+        subscriptionFilter = "all"
         notices = emptyList()
         noticeTotal = 0
         noticePage = 1
@@ -371,7 +395,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         error = null
         notice = null
         when (index) {
-            2 -> if (messagePage == "notices") viewModelScope.launch { loadNotices(true) } else viewModelScope.launch { loadFeedback(true) }
+            2 -> when (messagePage) {
+                "notices" -> viewModelScope.launch { loadNotices(true) }
+                "feedback" -> viewModelScope.launch { loadFeedback(true) }
+                else -> viewModelScope.launch { loadSubscriptions() }
+            }
             3 -> if (filePage == "apps") viewModelScope.launch { loadApps() } else viewModelScope.launch { loadFiles() }
             4 -> loadMoreSection(moreSection)
         }
@@ -381,7 +409,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         messagePage = page
         error = null
         notice = null
-        if (page == "notices") viewModelScope.launch { loadNotices(true) } else viewModelScope.launch { loadFeedback(true) }
+        when (page) {
+            "notices" -> viewModelScope.launch { loadNotices(true) }
+            "feedback" -> viewModelScope.launch { loadFeedback(true) }
+            else -> viewModelScope.launch { loadSubscriptions() }
+        }
     }
 
     fun selectFilePage(page: String) {
@@ -544,7 +576,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             error = null
             when (tab) {
                 1 -> loadUsers(true)
-                2 -> loadFeedback(true)
+                2 -> when (messagePage) {
+                    "notices" -> loadNotices(true)
+                    "feedback" -> loadFeedback(true)
+                    else -> loadSubscriptions()
+                }
                 3 -> if (filePage == "apps") loadApps() else loadFiles()
                 4 -> when (moreSection) {
                     "api" -> loadApiKeys(true)
@@ -842,6 +878,162 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun loadMoreFeedback() {
         if (feedbackLoading || feedback.size >= feedbackTotal) return
         viewModelScope.launch { loadFeedback(false) }
+    }
+
+    fun loadSubscriptions() {
+        if (subscriptionsLoading) return
+        viewModelScope.launch {
+            subscriptionsLoading = true
+            try {
+                subscriptions = repo.subscriptions().list
+            } catch (e: Exception) {
+                error = friendly(e)
+            } finally {
+                subscriptionsLoading = false
+            }
+        }
+    }
+
+    fun selectSubscriptionFilter(filter: String) {
+        subscriptionFilter = filter
+    }
+
+    fun createSubscription(
+        name: String,
+        avatar: String,
+        description: String,
+        enabled: Boolean,
+        onDone: (String?) -> Unit
+    ) {
+        if (subscriptionSaving) return
+        viewModelScope.launch {
+            subscriptionSaving = true
+            try {
+                repo.createSubscription(name.trim(), avatar.trim(), description.trim(), enabled)
+                notice = "订阅号已创建"
+                onDone(null)
+                loadSubscriptions()
+            } catch (e: Exception) {
+                val message = friendly(e)
+                error = message
+                onDone(message)
+            } finally {
+                subscriptionSaving = false
+            }
+        }
+    }
+
+    fun saveSubscription(
+        item: SubscriptionAccount,
+        name: String,
+        avatar: String,
+        description: String,
+        enabled: Boolean,
+        onDone: (String?) -> Unit
+    ) {
+        if (subscriptionSaving) return
+        viewModelScope.launch {
+            subscriptionSaving = true
+            try {
+                val updated = repo.updateSubscription(
+                    item.id, name.trim(), avatar.trim(), description.trim(), enabled, item.sort
+                )
+                subscriptions = subscriptions.map { if (it.id == item.id) updated else it }
+                notice = "订阅号已保存"
+                onDone(null)
+            } catch (e: Exception) {
+                val message = friendly(e)
+                error = message
+                onDone(message)
+            } finally {
+                subscriptionSaving = false
+            }
+        }
+    }
+
+    fun toggleSubscription(item: SubscriptionAccount) {
+        viewModelScope.launch {
+            try {
+                val updated = repo.updateSubscription(
+                    item.id, item.name, item.avatar, item.description, !item.enabled, item.sort
+                )
+                subscriptions = subscriptions.map { if (it.id == item.id) updated else it }
+            } catch (e: Exception) {
+                error = friendly(e)
+            }
+        }
+    }
+
+    fun deleteSubscription(item: SubscriptionAccount) {
+        viewModelScope.launch {
+            try {
+                repo.deleteSubscription(item.id)
+                subscriptions = subscriptions.filterNot { it.id == item.id }
+                notice = "订阅号已删除"
+            } catch (e: Exception) {
+                error = friendly(e)
+            }
+        }
+    }
+
+    fun fetchSubscription(id: Long, onDone: (SubscriptionAccount?, String?) -> Unit) {
+        viewModelScope.launch {
+            try {
+                onDone(repo.subscription(id), null)
+            } catch (e: Exception) {
+                val message = friendly(e)
+                error = message
+                onDone(null, message)
+            }
+        }
+    }
+
+    fun saveSubscriptionModules(
+        id: Long,
+        modules: List<SubscriptionModule>,
+        onDone: (String?) -> Unit
+    ) {
+        if (subscriptionSaving) return
+        viewModelScope.launch {
+            subscriptionSaving = true
+            try {
+                val updated = repo.saveSubscriptionModules(id, modules)
+                subscriptions = subscriptions.map {
+                    if (it.id == id) it.copy(moduleCount = updated.moduleCount) else it
+                }
+                notice = "聊天窗口模块已保存"
+                onDone(null)
+            } catch (e: Exception) {
+                val message = friendly(e)
+                error = message
+                onDone(message)
+            } finally {
+                subscriptionSaving = false
+            }
+        }
+    }
+
+    fun pushSubscription(
+        item: SubscriptionAccount,
+        title: String,
+        content: String,
+        onDone: (String?) -> Unit
+    ) {
+        if (subscriptionPushing) return
+        viewModelScope.launch {
+            subscriptionPushing = true
+            try {
+                val result = repo.pushSubscription(item.id, title.trim(), content.trim())
+                notice = "已推送给 ${result.sent} 位用户"
+                onDone(null)
+            } catch (e: Exception) {
+                val message = friendly(e)
+                error = message
+                onDone(message)
+            } finally {
+                subscriptionPushing = false
+            }
+        }
     }
 
     fun loadMoreNotices() {

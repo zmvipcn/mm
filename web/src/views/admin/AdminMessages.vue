@@ -11,14 +11,10 @@
       <button :class="{ active: tab === 'feedback' }" @click="tab = 'feedback'">
         用户反馈
       </button>
-      <button :class="{ active: tab === 'subscriptions' }" @click="tab = 'subscriptions'">
-        订阅号
-      </button>
     </div>
     <div class="tab-body">
       <AdminNotices v-if="tab === 'notices'" />
-      <AdminHelp v-else-if="tab === 'feedback'" />
-      <AdminSubscriptions v-else />
+      <AdminHelp v-else />
     </div>
   </div>
 </template>
@@ -27,18 +23,14 @@
 import { ref, watch } from 'vue'
 import AdminNotices from './AdminNotices.vue'
 import AdminHelp from './AdminHelp.vue'
-import AdminSubscriptions from './AdminSubscriptions.vue'
-
-const tabs = ['notices', 'feedback', 'subscriptions'] as const
-type MessageTab = (typeof tabs)[number]
 
 const props = defineProps<{ tab?: string }>()
-const tab = ref<MessageTab>(tabs.includes(props.tab as MessageTab) ? (props.tab as MessageTab) : 'notices')
+const tab = ref(props.tab === 'feedback' ? 'feedback' : 'notices')
 
 watch(
   () => props.tab,
   (v) => {
-    if (v && tabs.includes(v as MessageTab)) tab.value = v as MessageTab
+    if (v) tab.value = v
   }
 )
 
@@ -56,9 +48,8 @@ function onTouchEnd(e: TouchEvent) {
   const dx = t.clientX - touchX
   const dy = t.clientY - touchY
   if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return
-  const current = tabs.indexOf(tab.value)
-  const next = dx < 0 ? current + 1 : current - 1
-  if (next >= 0 && next < tabs.length) tab.value = tabs[next]
+  if (dx < 0) tab.value = 'feedback'
+  else tab.value = 'notices'
 }
 </script>
 

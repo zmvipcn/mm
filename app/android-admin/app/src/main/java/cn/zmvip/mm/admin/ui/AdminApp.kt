@@ -502,7 +502,11 @@ private fun MoreRailItem(
 }
 
 private fun headerTitle(vm: MainViewModel): String = when (vm.tab) {
-    2 -> if (vm.messagePage == "feedback") "用户反馈" else "通知消息"
+    2 -> when (vm.messagePage) {
+        "feedback" -> "用户反馈"
+        "subscriptions" -> "订阅号"
+        else -> "通知消息"
+    }
     3 -> if (vm.filePage == "files") "文件管理" else "客户端版本"
     4 -> "更多"
     else -> tabs[vm.tab].title
@@ -1480,12 +1484,14 @@ private fun TradePasswordDialog(vm: MainViewModel, onDismiss: () -> Unit) {
 
 @Composable
 private fun MessageTab(vm: MainViewModel) {
+    val pages = listOf("notices", "feedback", "subscriptions")
+    val pageIndex = pages.indexOf(vm.messagePage).coerceAtLeast(0)
     Column(
         modifier = Modifier
             .fillMaxSize()
             .swipeTabs(
-                onLeft = { vm.selectMessagePage("feedback") },
-                onRight = { vm.selectMessagePage("notices") }
+                onLeft = { vm.selectMessagePage(pages[(pageIndex + 1) % pages.size]) },
+                onRight = { vm.selectMessagePage(pages[(pageIndex + pages.size - 1) % pages.size]) }
             )
     ) {
         Row(
@@ -1496,9 +1502,14 @@ private fun MessageTab(vm: MainViewModel) {
         ) {
             FilterChip("通知消息", vm.messagePage == "notices", { vm.selectMessagePage("notices") })
             FilterChip("用户反馈", vm.messagePage == "feedback", { vm.selectMessagePage("feedback") })
+            FilterChip("订阅号", vm.messagePage == "subscriptions", { vm.selectMessagePage("subscriptions") })
         }
         Box(modifier = Modifier.weight(1f)) {
-            if (vm.messagePage == "feedback") FeedbackTab(vm) else NoticesTab(vm)
+            when (vm.messagePage) {
+                "feedback" -> FeedbackTab(vm)
+                "subscriptions" -> SubscriptionsTab(vm)
+                else -> NoticesTab(vm)
+            }
         }
     }
 }
@@ -4582,7 +4593,7 @@ private fun Modifier.swipeTabs(onLeft: () -> Unit, onRight: () -> Unit): Modifie
 }
 
 @Composable
-private fun FilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
+internal fun FilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(14.dp),
@@ -4599,7 +4610,7 @@ private fun FilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun DialogLabel(text: String) {
+internal fun DialogLabel(text: String) {
     Text(
         text,
         fontSize = 11.sp,
@@ -4610,7 +4621,7 @@ private fun DialogLabel(text: String) {
 }
 
 @Composable
-private fun SwitchRow(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+internal fun SwitchRow(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -4626,7 +4637,7 @@ private fun SwitchRow(title: String, subtitle: String, checked: Boolean, onChang
 }
 
 @Composable
-private fun Tag(text: String, color: Color, background: Color) {
+internal fun Tag(text: String, color: Color, background: Color) {
     Text(
         text,
         fontSize = 9.sp,
@@ -4638,7 +4649,7 @@ private fun Tag(text: String, color: Color, background: Color) {
 }
 
 @Composable
-private fun SmallAction(
+internal fun SmallAction(
     text: String,
     color: Color,
     background: Color,
@@ -4658,7 +4669,7 @@ private fun SmallAction(
 }
 
 @Composable
-private fun ConfirmDialog(
+internal fun ConfirmDialog(
     title: String,
     message: String,
     confirmLabel: String,
@@ -4681,7 +4692,7 @@ private fun ConfirmDialog(
 /* --------------------------------- helpers --------------------------------- */
 
 @Composable
-private fun AdminAvatar(name: String, avatar: String?, uid: Int, size: Dp, fontSize: Int = 16) {
+internal fun AdminAvatar(name: String, avatar: String?, uid: Int, size: Dp, fontSize: Int = 16) {
     Box(modifier = Modifier.size(size)) {
         Box(
             modifier = Modifier

@@ -301,3 +301,54 @@ data class SiteAuth(
     @SerializedName("allow_app") val allowApp: Boolean = false,
     @SerializedName("last_used_at") val lastUsedAt: String? = null
 )
+
+data class SubscriptionLink(
+    val title: String = "",
+    val url: String = "",
+    val desc: String = ""
+)
+
+data class SubscriptionModule(
+    val id: Long = 0,
+    @SerializedName("account_id") val accountId: Long = 0,
+    val type: String = "notice",
+    val title: String = "",
+    val content: String = "",
+    val image: String = "",
+    val link: String = "",
+    val items: List<SubscriptionLink>? = null,
+    val sort: Int = 0,
+    val enabled: Int = 1
+) {
+    val isEnabled: Boolean get() = enabled != 0
+}
+
+data class SubscriptionAccount(
+    val id: Long = 0,
+    val name: String = "",
+    val avatar: String = "",
+    val description: String = "",
+    val type: String = "custom",
+    val status: Int = 1,
+    val sort: Int = 0,
+    @SerializedName("created_by") val createdBy: Int = 0,
+    @SerializedName("created_at") val createdAt: String? = null,
+    @SerializedName("updated_at") val updatedAt: String? = null,
+    @SerializedName("user_count") val userCount: Int = 0,
+    @SerializedName("module_count") val moduleCount: Int = 0,
+    val modules: List<SubscriptionModule>? = null
+) {
+    val isSystem: Boolean get() = type == "system"
+    val enabled: Boolean get() = status == 1
+}
+
+data class SubscriptionPushResult(val sent: Int = 0)
+
+fun subscriptionModuleLabel(type: String): String = when (type) {
+    "banner" -> "横幅图片"
+    "notice" -> "公告文本"
+    "rich_text" -> "图文内容"
+    "links" -> "链接列表"
+    "button" -> "按钮"
+    else -> type
+}
