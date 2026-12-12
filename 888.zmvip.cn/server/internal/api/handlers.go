@@ -113,7 +113,7 @@ func (a *App) dailyAssets(w http.ResponseWriter, r *http.Request) {
 		da.net_value::float8 AS net_value, si.shanghai_change::float8 AS shanghai_change
 		FROM daily_assets da LEFT JOIN stock_indices si ON si.index_date = da.asset_date
 		WHERE da.uid = $1
-	) t WHERE 1=1`+outer+` ORDER BY t.asset_date ASC LIMIT 2000`, args...)
+	) t WHERE 1=1`+outer+` ORDER BY t.asset_date ASC LIMIT 10000`, args...)
 	if err != nil {
 		fail(w, 500, 500, "读取资产记录失败")
 		return

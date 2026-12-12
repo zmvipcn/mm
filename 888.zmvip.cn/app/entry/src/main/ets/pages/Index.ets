@@ -51,7 +51,7 @@ const UP: string = '#F44336';
 const DOWN: string = '#4CAF50';
 const DANGER: string = '#F44336';
 const DIVIDER: string = '#E0E0E0';
-const APP_VERSION_CODE: number = 3000004;
+const APP_VERSION_CODE: number = 3000005;
 
 interface TabItem {
   id: string;
@@ -595,6 +595,7 @@ struct Index {
   }
 
   private async selectView(id: string): Promise<void> {
+    this.clearTransient();
     this.view = id;
     this.transferMsg = '';
     this.noteMsg = '';
@@ -613,7 +614,7 @@ struct Index {
       if (id === 'dashboard') {
         await this.loadDashboard();
       } else if (id === 'assets') {
-        this.assets = await this.api.dailyAssets(monthsAgo(6), todayStr());
+        this.assets = await this.api.dailyAssets('2000-01-01', todayStr());
       } else if (id === 'net') {
         this.netValues = await this.api.netValues(monthsAgo(6), todayStr());
       } else if (id === 'stocks') {
@@ -652,7 +653,7 @@ struct Index {
     this.applyOverview(ov);
     this.netSeries = await this.api.netValues(monthsAgo(6), todayStr());
     this.netValues = this.netSeries;
-    this.assets = await this.api.dailyAssets(monthsAgo(6), todayStr());
+    this.assets = await this.api.dailyAssets('2000-01-01', todayStr());
     await this.cachePut(`net:${this.userUid}`, this.netValues);
     await this.cachePut(`assets:${this.userUid}`, this.assets);
     await this.cachePut(`dashboard:${this.userUid}`, ov);
@@ -1379,7 +1380,65 @@ struct Index {
     return 6 + ratio * 58;
   }
 
+  private closeDetail(): void {
+    this.detail = null;
+    this.detailBusy = false;
+    this.detailTitle = '';
+    if (this.view === 'detail') this.view = 'main';
+  }
+
+  private clearTransient(): void {
+    this.detail = null;
+    this.detailBusy = false;
+    this.detailTitle = '';
+    this.actionOpen = false;
+    this.editOpen = false;
+  }
+
+  private goBack(): void {
+    if (this.updateOpen) {
+      this.updateOpen = false;
+      return;
+    }
+    if (this.actionOpen) {
+      this.actionOpen = false;
+      return;
+    }
+    if (this.editOpen) {
+      this.editOpen = false;
+      return;
+    }
+    if (this.detail !== null || this.detailBusy) {
+      this.closeDetail();
+      return;
+    }
+    if (this.view !== 'main') {
+      this.view = 'main';
+      return;
+    }
+    if (this.tab !== 'home') {
+      this.switchTab('home');
+    }
+  }
+
+  onBackPress(): boolean {
+    if (this.updateOpen || this.actionOpen || this.editOpen) {
+      this.goBack();
+      return true;
+    }
+    if (this.detail !== null || this.detailBusy || this.view !== 'main') {
+      this.goBack();
+      return true;
+    }
+    if (this.tab !== 'home') {
+      this.goBack();
+      return true;
+    }
+    return false;
+  }
+
   private async switchTab(tab: string): Promise<void> {
+    this.clearTransient();
     this.tab = tab;
     this.view = 'main';
     this.statusMsg = '';
@@ -1409,7 +1468,7 @@ struct Index {
       this.assetMsg = '资产记录已提交';
       this.assetFormTotal = '';
       await this.loadDashboard();
-      this.assets = await this.api.dailyAssets(monthsAgo(6), todayStr());
+      this.assets = await this.api.dailyAssets('2000-01-01', todayStr());
     } catch (err) {
       this.assetMsg = (err as Error).message;
     } finally {
@@ -1649,14 +1708,31 @@ struct Index {
   }
 
   @Builder
-  private topTab(label: string, active: boolean, onTap: () => void) {
+  private topTab(label: string, active: boolean, action: string) {
     Text(label)
       .fontSize(16)
       .fontWeight(active ? FontWeight.Bold : FontWeight.Normal)
       .fontColor('#FFFFFF')
       .opacity(active ? 1 : 0.62)
       .padding({ left: 16, right: 16, top: 8, bottom: 8 })
-      .onClick(onTap)
+      .onClick(() => {
+        this.onTopTab(action);
+      })
+  }
+
+  private onTopTab(action: string): void {
+    if (action === 'home-mine') {
+      this.closeDetail();
+      this.homeTab = 'mine';
+    } else if (action === 'home-fund') {
+      this.closeDetail();
+      this.homeTab = 'fund';
+      this.reloadInvest(1);
+    } else if (action === 'add-asset') {
+      this.addTab = 'asset';
+    } else if (action === 'add-transfer') {
+      this.addTab = 'transfer';
+    }
   }
 
   @Builder
@@ -1669,7 +1745,7 @@ struct Index {
           .width(42)
           .textAlign(TextAlign.Center)
           .onClick(() => {
-            this.view = 'main';
+            this.goBack();
           })
         Text(this.subTitle())
           .fontSize(18)
@@ -1678,13 +1754,8 @@ struct Index {
         Blank()
       } else if (this.tab === 'home') {
         Row() {
-          this.topTab('我的', this.homeTab === 'mine', () => {
-            this.homeTab = 'mine';
-          })
-          this.topTab('基金', this.homeTab === 'fund', () => {
-            this.homeTab = 'fund';
-            this.reloadInvest(1);
-          })
+          this.topTab('我的', this.homeTab === 'mine', 'home-mine')
+          this.topTab('基金', this.homeTab === 'fund', 'home-fund')
         }
         Blank()
         Text('＋')
@@ -1693,17 +1764,14 @@ struct Index {
           .width(44)
           .textAlign(TextAlign.Center)
           .onClick(() => {
+            this.clearTransient();
             this.tab = 'add';
             this.addTab = 'asset';
           })
       } else if (this.tab === 'add') {
         Row() {
-          this.topTab('资产记录', this.addTab === 'asset', () => {
-            this.addTab = 'asset';
-          })
-          this.topTab('投资记录', this.addTab === 'transfer', () => {
-            this.addTab = 'transfer';
-          })
+          this.topTab('资产记录', this.addTab === 'asset', 'add-asset')
+          this.topTab('投资记录', this.addTab === 'transfer', 'add-transfer')
         }
         Blank()
       } else {
@@ -2007,9 +2075,9 @@ struct Index {
       }
       .width('100%')
       Row() {
-        this.segment('日收益', this.profitTab === 'day', () => { this.profitTab = 'day'; })
-        this.segment('月收益', this.profitTab === 'month', () => { this.profitTab = 'month'; })
-        this.segment('年收益', this.profitTab === 'year', () => { this.profitTab = 'year'; })
+        this.segment('日收益', this.profitTab === 'day', 'profit-day')
+        this.segment('月收益', this.profitTab === 'month', 'profit-month')
+        this.segment('年收益', this.profitTab === 'year', 'profit-year')
       }
       .width('100%').margin({ top: 12, bottom: 10 })
 
@@ -2087,11 +2155,11 @@ struct Index {
     Column() {
       this.cardTitle('收益率走势')
       Row() {
-        this.segment('本月', this.returnPeriod === 'this_month', () => { this.returnPeriod = 'this_month'; this.loadReturnChart(); })
-        this.segment('上月', this.returnPeriod === 'last_month', () => { this.returnPeriod = 'last_month'; this.loadReturnChart(); })
-        this.segment('本年', this.returnPeriod === 'this_year', () => { this.returnPeriod = 'this_year'; this.loadReturnChart(); })
-        this.segment('全部', this.returnPeriod === 'all', () => { this.returnPeriod = 'all'; this.loadReturnChart(); })
-        this.segment('自定义', this.returnPeriod === 'custom', () => { this.returnPeriod = 'custom'; })
+        this.segment('本月', this.returnPeriod === 'this_month', 'return-this_month')
+        this.segment('上月', this.returnPeriod === 'last_month', 'return-last_month')
+        this.segment('本年', this.returnPeriod === 'this_year', 'return-this_year')
+        this.segment('全部', this.returnPeriod === 'all', 'return-all')
+        this.segment('自定义', this.returnPeriod === 'custom', 'return-custom')
       }
       .width('100%')
       if (this.returnPeriod === 'custom') {
@@ -2169,11 +2237,11 @@ struct Index {
         Blank()
       }
       Row() {
-        this.segment('1月', this.netPeriod === '1m', () => { this.netPeriod = '1m'; })
-        this.segment('3月', this.netPeriod === '3m', () => { this.netPeriod = '3m'; })
-        this.segment('6月', this.netPeriod === '6m', () => { this.netPeriod = '6m'; })
-        this.segment('1年', this.netPeriod === '1y', () => { this.netPeriod = '1y'; })
-        this.segment('全部', this.netPeriod === 'all', () => { this.netPeriod = 'all'; })
+        this.segment('1月', this.netPeriod === '1m', 'net-1m')
+        this.segment('3月', this.netPeriod === '3m', 'net-3m')
+        this.segment('6月', this.netPeriod === '6m', 'net-6m')
+        this.segment('1年', this.netPeriod === '1y', 'net-1y')
+        this.segment('全部', this.netPeriod === 'all', 'net-all')
       }
       .width('100%').margin({ bottom: 10 })
       if (this.netSlice().length === 0) {
@@ -2211,7 +2279,7 @@ struct Index {
   }
 
   @Builder
-  private segment(label: string, active: boolean, onTap: () => void) {
+  private segment(label: string, active: boolean, action: string) {
     Text(label)
       .fontSize(12)
       .fontColor(active ? '#FFFFFF' : MUTED)
@@ -2219,7 +2287,49 @@ struct Index {
       .padding({ left: 8, right: 8, top: 5, bottom: 5 })
       .borderRadius(4)
       .margin({ right: 5 })
-      .onClick(onTap)
+      .onClick(() => {
+        this.onSegment(action);
+      })
+  }
+
+  private onSegment(action: string): void {
+    if (action === 'profit-day') {
+      this.profitTab = 'day';
+    } else if (action === 'profit-month') {
+      this.profitTab = 'month';
+    } else if (action === 'profit-year') {
+      this.profitTab = 'year';
+    } else if (action === 'return-this_month') {
+      this.returnPeriod = 'this_month';
+      this.loadReturnChart();
+    } else if (action === 'return-last_month') {
+      this.returnPeriod = 'last_month';
+      this.loadReturnChart();
+    } else if (action === 'return-this_year') {
+      this.returnPeriod = 'this_year';
+      this.loadReturnChart();
+    } else if (action === 'return-all') {
+      this.returnPeriod = 'all';
+      this.loadReturnChart();
+    } else if (action === 'return-custom') {
+      this.returnPeriod = 'custom';
+    } else if (action === 'net-1m') {
+      this.netPeriod = '1m';
+    } else if (action === 'net-3m') {
+      this.netPeriod = '3m';
+    } else if (action === 'net-6m') {
+      this.netPeriod = '6m';
+    } else if (action === 'net-1y') {
+      this.netPeriod = '1y';
+    } else if (action === 'net-all') {
+      this.netPeriod = 'all';
+    } else if (action === 'td-published') {
+      this.tDrafts = false;
+      this.loadTTrading();
+    } else if (action === 'td-drafts') {
+      this.tDrafts = true;
+      this.loadTTrading();
+    }
   }
 
   @Builder
@@ -2490,11 +2600,11 @@ struct Index {
     .width('100%').margin({ top: 8 })
 
     Row() {
-      this.moreShortcut('基金产品', () => { this.selectView('products'); })
+      this.moreShortcut('基金产品', 'products')
       Column().width(1).height(48).backgroundColor(DIVIDER)
-      this.moreShortcut('我的投资人', () => { this.selectView('investors'); })
+      this.moreShortcut('我的投资人', 'investors')
       Column().width(1).height(48).backgroundColor(DIVIDER)
-      this.moreShortcut('更多', () => { this.view = 'about'; })
+      this.moreShortcut('更多', 'about')
     }
     .width('100%').padding({ top: 10, bottom: 10 }).backgroundColor(CARD)
     .borderRadius(10).margin({ top: 8 })
@@ -2626,12 +2736,25 @@ struct Index {
   }
 
   @Builder
-  private moreShortcut(label: string, onTap: () => void) {
+  private moreShortcut(label: string, action: string) {
     Column() {
       Text('◆').fontSize(22).fontColor(ACCENT)
       Text(label).fontSize(12).fontColor(TEXT).margin({ top: 4 })
     }
-    .layoutWeight(1).padding(10).alignItems(HorizontalAlign.Center).onClick(onTap)
+    .layoutWeight(1).padding(10).alignItems(HorizontalAlign.Center)
+    .onClick(() => {
+      this.onShortcut(action);
+    })
+  }
+
+  private onShortcut(action: string): void {
+    if (action === 'products') {
+      this.selectView('products');
+    } else if (action === 'investors') {
+      this.selectView('investors');
+    } else if (action === 'about') {
+      this.selectView('about');
+    }
   }
 
   @Builder
@@ -2674,15 +2797,15 @@ struct Index {
     .width('100%')
 
     Column() {
-      this.profileRow('个人设置', () => { this.selectView('settings'); })
-      this.profileRow('帮助与反馈', () => { this.selectView('feedback'); })
-      this.profileRow('通知中心', () => { this.selectView('notifications'); })
-      this.profileRow('检查更新', () => { this.checkUpdate(); })
-      this.profileRow('清理缓存', () => { this.clearCache(); })
+      this.profileRow('个人设置', 'settings')
+      this.profileRow('帮助与反馈', 'feedback')
+      this.profileRow('通知中心', 'notifications')
+      this.profileRow('检查更新', 'check-update')
+      this.profileRow('清理缓存', 'clear-cache')
       if (this.isAdmin()) {
-        this.profileRow('管理后台', () => { this.selectView('admin'); })
+        this.profileRow('管理后台', 'admin')
       }
-      this.profileRow('关于 888', () => { this.view = 'about'; })
+      this.profileRow('关于 888', 'about')
     }
     .width('100%').backgroundColor(CARD).borderRadius(10).margin({ top: 10 })
 
@@ -2700,7 +2823,7 @@ struct Index {
   }
 
   @Builder
-  private profileRow(label: string, onTap: () => void) {
+  private profileRow(label: string, action: string) {
     Row() {
       Text(label).fontSize(15).fontColor(TEXT)
       Blank()
@@ -2708,7 +2831,27 @@ struct Index {
     }
     .width('100%').height(52).padding({ left: 16, right: 16 })
     .border({ width: { bottom: 1 }, color: DIVIDER })
-    .onClick(onTap)
+    .onClick(() => {
+      this.onProfileRow(action);
+    })
+  }
+
+  private onProfileRow(action: string): void {
+    if (action === 'settings') {
+      this.selectView('settings');
+    } else if (action === 'feedback') {
+      this.selectView('feedback');
+    } else if (action === 'notifications') {
+      this.selectView('notifications');
+    } else if (action === 'check-update') {
+      this.checkUpdate();
+    } else if (action === 'clear-cache') {
+      this.clearCache();
+    } else if (action === 'admin') {
+      this.selectView('admin');
+    } else if (action === 'about') {
+      this.selectView('about');
+    }
   }
 
   @Builder
@@ -2795,7 +2938,7 @@ struct Index {
       Text('888').fontSize(40).fontWeight(FontWeight.Bold).fontColor(ACCENT)
       Text('炒股记录').fontSize(20).fontWeight(FontWeight.Bold).fontColor(TEXT).margin({ top: 6 })
       Text('资产、净值、基金与投资记录').fontSize(13).fontColor(MUTED).margin({ top: 6 })
-      Text('当前版本 3.0.4').fontSize(12).fontColor(MUTED).margin({ top: 20 })
+      Text('当前版本 3.0.5').fontSize(12).fontColor(MUTED).margin({ top: 20 })
       Text('本地数据由 DuckDB 缓存层保存，业务数据来自 888 Go API / PostgreSQL。')
         .fontSize(12).fontColor(MUTED).lineHeight(20).margin({ top: 20 })
       Button('检查更新').width('100%').height(44).fontSize(14).fontColor('#FFFFFF')
@@ -2812,7 +2955,7 @@ struct Index {
   private assetsView() {
     Column() {
       this.panelHead('ASSETS', '每日资产')
-      Text(`近 6 个月（${monthsAgo(6)} 至 ${todayStr()}）`).fontSize(10).fontColor(MUTED)
+      Text(`全部记录（共 ${this.assets.length} 条）`).fontSize(10).fontColor(MUTED)
       if (this.assets.length === 0) {
         Text('暂无资产记录').fontSize(12).fontColor(MUTED).margin({ top: 12 })
       } else {
@@ -3255,8 +3398,8 @@ struct Index {
       .width('100%').margin({ top: 8 })
 
       Row() {
-        this.segment('已发布', !this.tDrafts, () => { this.tDrafts = false; this.loadTTrading(); })
-        this.segment('草稿箱', this.tDrafts, () => { this.tDrafts = true; this.loadTTrading(); })
+        this.segment('已发布', !this.tDrafts, 'td-published')
+        this.segment('草稿箱', this.tDrafts, 'td-drafts')
       }
       .width('100%').margin({ top: 10 })
 
