@@ -7,11 +7,23 @@ import {
   AuthResult,
   ConfirmedResult,
   CreateNotificationPayload,
+  ActionMessage,
+  ChangeRequest,
   CreateTransferPayload,
   FeedbackRow,
+  FriendUser,
+  FundAssetSnapshot,
+  FundDetail,
+  FundRequestResult,
+  FundSummary,
+  FundTransfer,
   HealthData,
   IdResult,
   IndexRow,
+  InvestOptions,
+  InvestRequestPayload,
+  InvestSummary,
+  ManagerProduct,
   MeResult,
   MyStockRow,
   NetValueRow,
@@ -140,6 +152,110 @@ export class ApiClient {
 
   confirmTransfer(id: number): Promise<ConfirmedResult> {
     return this.post<ConfirmedResult>(`/transfers/${id}/confirm`, '');
+  }
+
+  fundSummary(page: number = 1, size: number = 20, date: string = '', product: string = '',
+    investor: string = '', type: string = ''): Promise<FundSummary> {
+    let query = `?page=${page}&size=${size}`;
+    if (date.length > 0) query += `&date=${encodeURIComponent(date)}`;
+    if (product.length > 0) query += `&product=${encodeURIComponent(product)}`;
+    if (investor.length > 0) query += `&investor=${encodeURIComponent(investor)}`;
+    if (type.length > 0) query += `&type=${encodeURIComponent(type)}`;
+    return this.get<FundSummary>(`/fund/summary${query}`);
+  }
+
+  fundInvestorDetail(investorId: number, productId: string): Promise<FundDetail> {
+    return this.get<FundDetail>(`/fund/investor-detail?investor_id=${investorId}&product_id=${encodeURIComponent(productId)}`);
+  }
+
+  editInvestor(id: number, startDate: string, notes: string, password: string): Promise<ActionMessage> {
+    const body: string = JSON.stringify({
+      start_date: startDate,
+      notes: notes,
+      password: password
+    });
+    return this.post<ActionMessage>(`/fund/investors/${id}/edit`, body);
+  }
+
+  removeInvestor(id: number, password: string): Promise<ActionMessage> {
+    return this.post<ActionMessage>(`/fund/investors/${id}/remove`, JSON.stringify({ password: password }));
+  }
+
+  toggleProduct(id: number): Promise<ActionMessage> {
+    return this.post<ActionMessage>(`/fund/products/${id}/toggle`, '');
+  }
+
+  fundTransferAction(id: number, action: string, password: string): Promise<ActionMessage> {
+    return this.post<ActionMessage>(`/fund/transfers/${id}/${action}`, JSON.stringify({ password: password }));
+  }
+
+  fundChangeAction(id: number, action: string, password: string): Promise<ActionMessage> {
+    return this.post<ActionMessage>(`/fund/change-requests/${id}/${action}`, JSON.stringify({ password: password }));
+  }
+
+  investSummary(page: number = 1, size: number = 20, date: string = '', product: string = '',
+    manager: string = '', type: string = ''): Promise<InvestSummary> {
+    let query = `?page=${page}&size=${size}`;
+    if (date.length > 0) query += `&date=${encodeURIComponent(date)}`;
+    if (product.length > 0) query += `&product=${encodeURIComponent(product)}`;
+    if (manager.length > 0) query += `&manager=${encodeURIComponent(manager)}`;
+    if (type.length > 0) query += `&type=${encodeURIComponent(type)}`;
+    return this.get<InvestSummary>(`/invest/summary${query}`);
+  }
+
+  investOptions(): Promise<InvestOptions> {
+    return this.get<InvestOptions>('/invest/options');
+  }
+
+  investDetail(managerId: number, productId: string): Promise<FundDetail> {
+    return this.get<FundDetail>(`/invest/detail?manager_id=${managerId}&product_id=${encodeURIComponent(productId)}`);
+  }
+
+  friendList(keyword: string = '', includeSelf: boolean = false): Promise<FriendUser[]> {
+    let query = '';
+    if (keyword.length > 0) query = `?keyword=${encodeURIComponent(keyword)}&include_self=${includeSelf ? 1 : 0}`;
+    else if (includeSelf) query = '?include_self=1';
+    return this.get<FriendUser[]>(`/friend-list${query}`);
+  }
+
+  managerProducts(managerId: number, transferType: string = ''): Promise<ManagerProduct[]> {
+    let query = `?manager_id=${managerId}`;
+    if (transferType.length > 0) query += `&transfer_type=${encodeURIComponent(transferType)}`;
+    return this.get<ManagerProduct[]>(`/manager-products${query}`);
+  }
+
+  myFundAsset(id: number, productId: string = '', date: string = ''): Promise<FundAssetSnapshot> {
+    let query = `?id=${id}`;
+    if (productId.length > 0) query += `&product_id=${encodeURIComponent(productId)}`;
+    if (date.length > 0) query += `&date=${encodeURIComponent(date)}`;
+    return this.get<FundAssetSnapshot>(`/my-fund-asset${query}`);
+  }
+
+  fundAddRequest(payload: InvestRequestPayload): Promise<FundRequestResult> {
+    return this.post<FundRequestResult>('/fund/requests', JSON.stringify(payload));
+  }
+
+  investTransferAction(id: number, action: string, password: string): Promise<ActionMessage> {
+    if (action === 'cancel') {
+      return this.post<ActionMessage>(`/invest/transfers/${id}/cancel`, JSON.stringify({ password: password }));
+    }
+    return this.fundTransferAction(id, action, password);
+  }
+
+  investChangeAction(id: number, action: string, password: string): Promise<ActionMessage> {
+    return this.post<ActionMessage>(`/invest/change-requests/${id}/${action}`, JSON.stringify({ password: password }));
+  }
+
+  feedback(): Promise<FeedbackRow[]> {
+    return this.get<FeedbackRow[]>('/feedback');
+  }
+
+  createFeedback(title: string, content: string, type: string): Promise<IdResult> {
+    return this.post<IdResult>('/feedback', JSON.stringify({ title: title, content: content, type: type }));
+  }
+
+  readAllNotifications(): Promise<OkResult> {
+    return this.post<OkResult>('/notifications/read-all', '');
   }
 
   stocks(): Promise<StockRow[]> {

@@ -2588,7 +2588,9 @@ onMounted(loadMe)
             <p class="eyebrow">ACCOUNT RULES</p>
             <h2>账号由 MM 管理</h2>
             <p class="muted">888 新站不提供独立注册、手机号或邮箱修改。昵称、头像、密码与好友关系请在 MM 客户端维护，888 登录时实时读取。</p>
-            <button class="button primary" type="button" @click="logout">退出当前账号</button>
+            <p class="muted">Android 客户端 v3.0.0 · arm64 · 支持基金管理、对外投资、详情与反馈。</p>
+            <a class="button primary" href="/downloads/mm888-android-latest.apk">下载 Android APP</a>
+            <button class="button ghost" type="button" @click="logout">退出当前账号</button>
           </div>
         </div>
       </section>

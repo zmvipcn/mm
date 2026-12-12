@@ -245,6 +245,257 @@ export interface ConfirmedResult {
   confirmed: boolean;
 }
 
+export interface FundInvestorRecord {
+  investor_id: number;
+  product_id: string;
+  investor_name: string;
+  start_date: string;
+  shares: number;
+  principal: number;
+  total_asset: number;
+  profit: number;
+}
+
+export interface FundInvestor {
+  id: number;
+  investor_id: number;
+  start_date: string;
+  end_date: string;
+  status: string;
+  notes: string;
+  real_name: string;
+  total_shares: number;
+  earliest_transfer_date: string;
+}
+
+export interface FundProduct {
+  id: number;
+  product_type: string;
+  name: string;
+  display_name: string;
+  dividend_method: string;
+  dividend_ratio: number;
+  status: number;
+  remark: string;
+  user_status: boolean;
+  can_disable: number;
+}
+
+export interface ChangeRequest {
+  id: number;
+  investor_rel_id: number;
+  investor_id: number;
+  old_start_date: string;
+  new_start_date: string;
+  old_notes: string;
+  new_notes: string;
+  status: string;
+  created_at: string;
+  investor_name: string;
+  manager_name: string;
+}
+
+export interface FundTransfer {
+  id: number;
+  from_uid: number;
+  to_uid: number;
+  amount: number;
+  transfer_type: string;
+  transfer_date: string;
+  price_per_share: number;
+  shares: number;
+  remaining_shares: number;
+  notes: string;
+  product_id: string;
+  product_name: string;
+  product_type: string;
+  confirmed: number;
+  delete_requested: number;
+  delete_requester_id: number;
+  investor_name: string;
+  manager_name: string;
+  from_name: string;
+  confirmed_at: string;
+}
+
+export interface FundSummary {
+  investor_records: FundInvestorRecord[];
+  investors: FundInvestor[];
+  products: FundProduct[];
+  transfers: FundTransfer[];
+  total: number;
+  page: number;
+  size: number;
+  all_products: ProductIdRow[];
+  all_investors: InvestorIdRow[];
+  pending_transfers: FundTransfer[];
+  pending_change_requests: ChangeRequest[];
+  stats: FundStats;
+  dividends: FundDividends;
+}
+
+export interface ProductIdRow {
+  product_id: string;
+}
+
+export interface InvestorIdRow {
+  id: number;
+  real_name: string;
+}
+
+export interface FundStats {
+  total_in: number;
+  total_out: number;
+  total_shares: number;
+}
+
+export interface FundDividends {
+  total_asset: number;
+  profit: number;
+  net_value_total: number;
+  investor_total: number;
+}
+
+export interface InvestRecord {
+  manager_id: number;
+  product_id: string;
+  manager_name: string;
+  start_date: string;
+  shares: number;
+  principal: number;
+  total_asset: number;
+  profit: number;
+  daily_profit: number;
+}
+
+export interface InvestManager {
+  manager_id: number;
+  real_name: string;
+  start_date: string;
+  principal: number;
+  shares: number;
+  share_ratio: number;
+  status: string;
+}
+
+export interface InvestSummary {
+  invest_records: InvestRecord[];
+  managers: InvestManager[];
+  transfers: FundTransfer[];
+  total: number;
+  page: number;
+  size: number;
+  all_products: ProductIdRow[];
+  all_managers: InvestorIdRow[];
+  pending_transfers: FundTransfer[];
+  pending_change_requests: ChangeRequest[];
+  products: FundProduct[];
+  totals: InvestTotals;
+}
+
+export interface InvestTotals {
+  total_asset: number;
+  total_principal: number;
+  total_profit: number;
+  daily_profit: number;
+}
+
+export interface FriendUser {
+  id: number;
+  uid: number;
+  real_name: string;
+}
+
+export interface ManagerProduct {
+  id: number;
+  product_id: string;
+  product_name: string;
+  display_name: string;
+  product_type: string;
+  name: string;
+  dividend_method: string;
+  dividend_ratio: number;
+  user_status: number;
+  remark: string;
+}
+
+export interface FundAssetSnapshot {
+  total_asset: number;
+  principal: number;
+  shares: number;
+  previous_date: string;
+}
+
+export interface InvestChartPoint {
+  date: string;
+  value: number;
+}
+
+export interface FundAssetRecord {
+  date: string;
+  net_value: number;
+  shares: number;
+  principal: number;
+  total_asset: number;
+  daily_profit: number;
+  daily_rate: number;
+}
+
+export interface FundDetail {
+  investor_id: number;
+  investor_name: string;
+  manager_id: number;
+  manager_name: string;
+  start_date: string;
+  product: FundDetailProduct;
+  net_value: number;
+  assets: FundAssetRecord[];
+  transfers: FundTransfer[];
+  net_series: InvestChartPoint[];
+  return_series: InvestChartPoint[];
+}
+
+export interface FundDetailProduct {
+  product_id: string;
+  product_name: string;
+  product_type: string;
+  dividend_ratio: number;
+  dividend_method: string;
+  remark: string;
+}
+
+export interface InvestOptions {
+  managers: ManagerOption[];
+  products: FundProduct[];
+}
+
+export interface ManagerOption {
+  id: number;
+  real_name: string;
+  start_date: string;
+}
+
+export interface InvestRequestPayload {
+  manager_id: number;
+  product_id: string;
+  transfer_type: string;
+  amount: number;
+  transfer_date: string;
+  notes: string;
+  password: string;
+}
+
+export interface ActionMessage {
+  success: boolean;
+  message: string;
+}
+
+export interface FundRequestResult {
+  id: number;
+  success: boolean;
+  message: string;
+}
+
 export interface AdminOverview {
   profiles: number;
   transfers: number;
