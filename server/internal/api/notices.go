@@ -187,12 +187,14 @@ func (a *App) AdminCreateNotice(c *gin.Context) {
 
 		extra, _ := json.Marshal(gin.H{"system": true, "title": req.Title, "notice_id": noticeID})
 		text := req.Title + "\n" + req.Content
+		var systemSubID sql.NullInt64
+		_ = tx.QueryRow("SELECT id FROM subscription_accounts WHERE type = 'system' ORDER BY id ASC LIMIT 1").Scan(&systemSubID)
 		for _, uid := range uids {
 			var convID int64
 			err := tx.QueryRow(`SELECT c.id FROM conversations c JOIN conversation_members cm ON cm.conversation_id = c.id
 				WHERE c.type = 'system' AND cm.user_uid = ? ORDER BY c.id ASC LIMIT 1`, uid).Scan(&convID)
 			if err == sql.ErrNoRows {
-				convID, err = tx.InsertReturningID("INSERT INTO conversations (type, name, owner_uid) VALUES ('system', '系统通知', ?)", uid)
+				convID, err = tx.InsertReturningID("INSERT INTO conversations (type, name, owner_uid, subscription_id) VALUES ('system', '系统消息', ?, ?)", uid, systemSubID)
 				if err != nil {
 					util.ServerError(c, "创建系统通知会话失败")
 					return
@@ -204,6 +206,8 @@ func (a *App) AdminCreateNotice(c *gin.Context) {
 			} else if err != nil {
 				util.ServerError(c, "读取系统通知会话失败")
 				return
+			} else if systemSubID.Valid {
+				_, _ = tx.Exec("UPDATE conversations SET subscription_id = ? WHERE id = ? AND subscription_id IS NULL", systemSubID.Int64, convID)
 			}
 			if _, err := tx.Exec("INSERT INTO messages (conversation_id, sender_uid, type, content, extra) VALUES (?, 0, 'system', ?, ?)",
 				convID, text, string(extra)); err != nil {

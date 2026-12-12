@@ -267,6 +267,7 @@
       </section>
 
       <AdminMessages v-else-if="menu === 'messages'" :tab="messagesTab" />
+      <AdminSubscriptions v-else-if="menu === 'subscriptions'" />
       <AdminFilesHub v-else-if="menu === 'files'" :tab="filesTab" />
       <AdminSiteAuth v-else-if="menu === 'sites'" />
       <AdminSettings v-else-if="menu === 'settings'" />
@@ -411,6 +412,7 @@ import {
   Key,
   Link,
   Plus,
+  Promotion,
   Refresh,
   Search,
   Setting,
@@ -426,6 +428,7 @@ import AdminApiKeys from './admin/AdminApiKeys.vue'
 import AdminMessages from './admin/AdminMessages.vue'
 import AdminFilesHub from './admin/AdminFilesHub.vue'
 import AdminSiteAuth from './admin/AdminSiteAuth.vue'
+import AdminSubscriptions from './admin/AdminSubscriptions.vue'
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -442,13 +445,14 @@ function canChangeRole(row: { role: string }) {
   return isSuper.value && roleRank(auth.user?.role) > roleRank(row.role)
 }
 
-const menu = ref<'home' | 'users' | 'messages' | 'files' | 'sites' | 'api' | 'settings'>('home')
+const menu = ref<'home' | 'users' | 'messages' | 'subscriptions' | 'files' | 'sites' | 'api' | 'settings'>('home')
 const messagesTab = ref('notices')
 const filesTab = ref('apps')
 const menus = [
   { key: 'home', label: '首页', icon: HomeFilled },
   { key: 'users', label: '用户管理', icon: User },
   { key: 'messages', label: '消息', icon: ChatDotRound },
+  { key: 'subscriptions', label: '订阅号', icon: Promotion },
   { key: 'files', label: '文件', icon: FolderOpened },
   { key: 'sites', label: '网站授权', icon: Link },
   { key: 'api', label: 'API 密钥', icon: Key },

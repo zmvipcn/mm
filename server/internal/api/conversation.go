@@ -147,6 +147,7 @@ func (a *App) CreateGroupConversation(c *gin.Context) {
 
 func (a *App) ListConversations(c *gin.Context) {
 	uid := currentUID(c)
+	a.ensureSubscriptionConversations(uid)
 	rows, err := a.DB.Query(`SELECT c.id FROM conversations c
 		JOIN conversation_members cm ON cm.conversation_id = c.id
 		WHERE cm.user_uid = ? ORDER BY c.updated_at DESC LIMIT 200`, uid)
@@ -190,10 +191,23 @@ func (a *App) GetConversation(c *gin.Context) {
 func (a *App) buildConversation(id int64, viewer int) (*model.Conversation, error) {
 	var conv model.Conversation
 	var directKey sql.NullString
-	err := a.DB.QueryRow(`SELECT id, type, name, avatar, owner_uid, announcement, created_at, updated_at, direct_key
-		FROM conversations WHERE id = ?`, id).Scan(&conv.ID, &conv.Type, &conv.Name, &conv.Avatar, &conv.OwnerUID, &conv.Announcement, &conv.CreatedAt, &conv.UpdatedAt, &directKey)
+	var subscriptionID sql.NullInt64
+	err := a.DB.QueryRow(`SELECT id, type, name, avatar, owner_uid, announcement, created_at, updated_at, direct_key, subscription_id
+		FROM conversations WHERE id = ?`, id).Scan(&conv.ID, &conv.Type, &conv.Name, &conv.Avatar, &conv.OwnerUID, &conv.Announcement, &conv.CreatedAt, &conv.UpdatedAt, &directKey, &subscriptionID)
 	if err != nil {
 		return nil, err
+	}
+	if subscriptionID.Valid {
+		conv.SubscriptionID = subscriptionID.Int64
+		if sub, serr := a.loadSubscription(subscriptionID.Int64, true); serr == nil {
+			conv.Subscription = sub
+			if sub.Name != "" {
+				conv.Name = sub.Name
+			}
+			if sub.Avatar != "" {
+				conv.Avatar = sub.Avatar
+			}
+		}
 	}
 	_ = a.DB.QueryRow("SELECT role, last_read_message_id FROM conversation_members WHERE conversation_id = ? AND user_uid = ?", id, viewer).Scan(&conv.MyRole, &conv.LastReadMessageID)
 	_ = a.DB.QueryRow("SELECT COUNT(*) FROM conversation_members WHERE conversation_id = ?", id).Scan(&conv.MemberCount)

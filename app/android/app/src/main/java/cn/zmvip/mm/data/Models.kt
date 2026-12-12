@@ -62,6 +62,35 @@ data class Message(
     @SerializedName("created_at") val createdAt: String? = null
 )
 
+data class SubscriptionModule(
+    val id: Long = 0,
+    @SerializedName("account_id") val accountId: Long = 0,
+    val type: String = "notice",
+    val title: String = "",
+    val content: String = "",
+    val image: String = "",
+    val link: String = "",
+    val items: JsonElement? = null,
+    val sort: Int = 0,
+    val enabled: Int = 1
+)
+
+data class SubscriptionAccount(
+    val id: Long = 0,
+    val name: String = "",
+    val avatar: String = "",
+    val description: String = "",
+    val type: String = "custom",
+    val status: Int = 1,
+    val sort: Int = 0,
+    @SerializedName("created_by") val createdBy: Int = 0,
+    @SerializedName("created_at") val createdAt: String? = null,
+    @SerializedName("updated_at") val updatedAt: String? = null,
+    @SerializedName("user_count") val userCount: Int = 0,
+    @SerializedName("module_count") val moduleCount: Int = 0,
+    val modules: List<SubscriptionModule>? = null
+)
+
 data class Conversation(
     val id: Long = 0,
     val type: String = "direct",
@@ -69,6 +98,8 @@ data class Conversation(
     val avatar: String? = null,
     @SerializedName("owner_uid") val ownerUid: Int = 0,
     val announcement: String? = null,
+    @SerializedName("subscription_id") val subscriptionId: Long = 0,
+    val subscription: SubscriptionAccount? = null,
     @SerializedName("created_at") val createdAt: String? = null,
     @SerializedName("updated_at") val updatedAt: String? = null,
     @SerializedName("member_count") val memberCount: Int = 0,
@@ -80,12 +111,18 @@ data class Conversation(
     @SerializedName("last_read_message_id") val lastReadMessageId: Long = 0
 ) {
     val isGroup: Boolean get() = type == "group"
+    val isSubscription: Boolean get() = subscriptionId > 0 || subscription != null || type == "subscription" || type == "system"
     val title: String
         get() = when {
             isGroup -> name?.takeIf { it.isNotBlank() } ?: "群聊"
-            else -> peer?.displayName ?: name?.takeIf { it.isNotBlank() } ?: "聊天"
+            else -> subscription?.name?.takeIf { it.isNotBlank() }
+                ?: peer?.displayName
+                ?: name?.takeIf { it.isNotBlank() }
+                ?: "聊天"
         }
-    val avatarUrl: String? get() = avatar?.takeIf { it.isNotBlank() } ?: peer?.avatar
+    val avatarUrl: String? get() = subscription?.avatar?.takeIf { it.isNotBlank() }
+        ?: avatar?.takeIf { it.isNotBlank() }
+        ?: peer?.avatar
     val online: Boolean get() = peer?.online == true
 }
 

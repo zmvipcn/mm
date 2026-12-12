@@ -49,21 +49,54 @@ type FriendRequest struct {
 }
 
 type Conversation struct {
-	ID                int64         `json:"id"`
-	Type              string        `json:"type"`
-	Name              string        `json:"name"`
-	Avatar            string        `json:"avatar"`
-	OwnerUID          int           `json:"owner_uid"`
-	Announcement      string        `json:"announcement"`
-	CreatedAt         time.Time     `json:"created_at"`
-	UpdatedAt         time.Time     `json:"updated_at"`
-	MemberCount       int           `json:"member_count"`
-	UnreadCount       int           `json:"unread_count"`
-	LastMessage       *Message      `json:"last_message,omitempty"`
-	Members           []ContactUser `json:"members,omitempty"`
-	Peer              *ContactUser  `json:"peer,omitempty"`
-	MyRole            string        `json:"my_role,omitempty"`
-	LastReadMessageID int64         `json:"last_read_message_id"`
+	ID                int64                `json:"id"`
+	Type              string               `json:"type"`
+	Name              string               `json:"name"`
+	Avatar            string               `json:"avatar"`
+	OwnerUID          int                  `json:"owner_uid"`
+	Announcement      string               `json:"announcement"`
+	SubscriptionID    int64                `json:"subscription_id,omitempty"`
+	Subscription      *SubscriptionAccount `json:"subscription,omitempty"`
+	CreatedAt         time.Time            `json:"created_at"`
+	UpdatedAt         time.Time            `json:"updated_at"`
+	MemberCount       int                  `json:"member_count"`
+	UnreadCount       int                  `json:"unread_count"`
+	LastMessage       *Message             `json:"last_message,omitempty"`
+	Members           []ContactUser        `json:"members,omitempty"`
+	Peer              *ContactUser         `json:"peer,omitempty"`
+	MyRole            string               `json:"my_role,omitempty"`
+	LastReadMessageID int64                `json:"last_read_message_id"`
+}
+
+type SubscriptionAccount struct {
+	ID          int64                `json:"id"`
+	Name        string               `json:"name"`
+	Avatar      string               `json:"avatar"`
+	Description string               `json:"description"`
+	Type        string               `json:"type"`
+	Status      int                  `json:"status"`
+	Sort        int                  `json:"sort"`
+	CreatedBy   int                  `json:"created_by"`
+	CreatedAt   time.Time            `json:"created_at"`
+	UpdatedAt   time.Time            `json:"updated_at"`
+	UserCount   int                  `json:"user_count"`
+	ModuleCount int                  `json:"module_count"`
+	Modules     []SubscriptionModule `json:"modules,omitempty"`
+}
+
+type SubscriptionModule struct {
+	ID        int64           `json:"id"`
+	AccountID int64           `json:"account_id"`
+	Type      string          `json:"type"`
+	Title     string          `json:"title"`
+	Content   string          `json:"content"`
+	Image     string          `json:"image"`
+	Link      string          `json:"link"`
+	Items     json.RawMessage `json:"items,omitempty"`
+	Sort      int             `json:"sort"`
+	Enabled   int             `json:"enabled"`
+	CreatedAt time.Time       `json:"created_at"`
+	UpdatedAt time.Time       `json:"updated_at"`
 }
 
 type Message struct {

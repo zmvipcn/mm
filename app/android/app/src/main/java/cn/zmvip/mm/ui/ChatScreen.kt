@@ -50,6 +50,7 @@ import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.EmojiEmotions
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.InsertDriveFile
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -118,7 +119,7 @@ private val stickerTabs = listOf(
 )
 
 @Composable
-fun ChatScreen(vm: MainViewModel, onOpenUrl: (String) -> Unit) {
+fun ChatScreen(vm: MainViewModel, onOpenUrl: (String) -> Unit, onOpenInfo: () -> Unit) {
     val conversation = vm.active ?: return
     val me = vm.user
     val context = LocalContext.current
@@ -249,12 +250,36 @@ fun ChatScreen(vm: MainViewModel, onOpenUrl: (String) -> Unit) {
                             maxLines = 1
                         )
                     }
+                    CompactIconButton(onClick = onOpenInfo, size = 30.dp) {
+                        Icon(
+                            Icons.Rounded.Info,
+                            contentDescription = "聊天资料",
+                            tint = Color.White,
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
                 }
             }
         },
         bottomBar = {
             Column(modifier = Modifier.imePadding()) {
                 vm.error?.let { ErrorBanner(it) { vm.clearError() } }
+                if (conversation.isSubscription) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface,
+                        tonalElevation = 2.dp
+                    ) {
+                        Text(
+                            "订阅号消息，仅可浏览",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 15.dp),
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
+                    }
+                } else {
                 if (showStickerPanel) {
                     StickerPanel(
                         onEmoji = { text += it },
@@ -357,6 +382,7 @@ fun ChatScreen(vm: MainViewModel, onOpenUrl: (String) -> Unit) {
                         }
                     }
                 }
+                }
             }
         }
     ) { padding ->
@@ -373,15 +399,9 @@ fun ChatScreen(vm: MainViewModel, onOpenUrl: (String) -> Unit) {
                     )
                 }
 
-                vm.messages.isEmpty() -> {
-                    EmptyState(
-                        icon = Icons.Rounded.ChatBubbleOutline,
-                        title = "开始聊天吧",
-                        subtitle = "发送第一条消息，打破沉默"
-                    )
-                }
-
                 else -> {
+                    val subscription = conversation.subscription
+                    val hasModules = subscription?.modules?.any { it.enabled != 0 } == true
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
@@ -393,6 +413,30 @@ fun ChatScreen(vm: MainViewModel, onOpenUrl: (String) -> Unit) {
                         ),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+                        if (hasModules) {
+                            item(key = "subscription-modules") {
+                                SubscriptionModules(
+                                    account = subscription,
+                                    onOpenUrl = onOpenUrl
+                                )
+                            }
+                        }
+                        if (vm.messages.isEmpty()) {
+                            item(key = "empty-hint") {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 36.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        if (conversation.isSubscription) "暂无订阅消息" else "开始聊天吧",
+                                        fontSize = 12.5.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
                         items(vm.messages.size, key = { vm.messages[it].id }) { index ->
                             val msg = vm.messages[index]
                             MessageRow(

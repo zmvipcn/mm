@@ -12,6 +12,8 @@ import type {
   FriendRequest,
   Message,
   SiteConfig,
+  SubscriptionAccount,
+  SubscriptionModule,
   User,
   Wallet,
   WalletTransaction
@@ -203,6 +205,19 @@ export const adminApi = {
     ),
   createNotice: (payload: Record<string, any>) => http.post<any, any>('/admin/notices', payload),
   deleteNotice: (id: number) => http.delete(`/admin/notices/${id}`),
+  subscriptions: () =>
+    http.get<any, { list: SubscriptionAccount[]; total: number }>('/admin/subscriptions'),
+  subscription: (id: number) =>
+    http.get<any, SubscriptionAccount>(`/admin/subscriptions/${id}`),
+  createSubscription: (payload: Record<string, any>) =>
+    http.post<any, SubscriptionAccount>('/admin/subscriptions', payload),
+  updateSubscription: (id: number, payload: Record<string, any>) =>
+    http.put<any, SubscriptionAccount>(`/admin/subscriptions/${id}`, payload),
+  deleteSubscription: (id: number) => http.delete(`/admin/subscriptions/${id}`),
+  saveSubscriptionModules: (id: number, modules: Partial<SubscriptionModule>[]) =>
+    http.put<any, SubscriptionAccount>(`/admin/subscriptions/${id}/modules`, { modules }),
+  pushSubscription: (id: number, payload: { title: string; content: string }) =>
+    http.post<any, { sent: number }>(`/admin/subscriptions/${id}/push`, payload),
   sites: () => http.get<any, { list: SiteAuth[]; total: number }>('/admin/sites'),
   updateSite: (id: number, payload: Record<string, any>) =>
     http.put<any, SiteAuth>(`/admin/sites/${id}`, payload),

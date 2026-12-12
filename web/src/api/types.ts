@@ -53,11 +53,13 @@ export interface Message {
 
 export interface Conversation {
   id: number
-  type: 'direct' | 'group' | 'system'
+  type: 'direct' | 'group' | 'system' | 'subscription'
   name: string
   avatar: string
   owner_uid: number
   announcement: string
+  subscription_id?: number
+  subscription?: SubscriptionAccount
   created_at: string
   updated_at: string
   member_count: number
@@ -67,6 +69,37 @@ export interface Conversation {
   peer?: ContactUser
   my_role?: string
   last_read_message_id: number
+}
+
+export interface SubscriptionModule {
+  id: number
+  account_id: number
+  type: 'banner' | 'notice' | 'rich_text' | 'links' | 'button'
+  title: string
+  content: string
+  image: string
+  link: string
+  items?: any
+  sort: number
+  enabled: number
+  created_at?: string
+  updated_at?: string
+}
+
+export interface SubscriptionAccount {
+  id: number
+  name: string
+  avatar: string
+  description: string
+  type: 'system' | 'custom'
+  status: number
+  sort: number
+  created_by: number
+  created_at: string
+  updated_at: string
+  user_count: number
+  module_count: number
+  modules?: SubscriptionModule[]
 }
 
 export interface AuthResult {
