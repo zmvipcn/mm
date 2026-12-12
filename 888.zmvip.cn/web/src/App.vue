@@ -2789,7 +2789,14 @@ onMounted(loadMe)
           <div class="panel"><div class="notice-list large"><div v-for="row in adminNotifications" :key="row.id" class="notice"><strong>{{ row.title }}</strong><span>{{ row.content }}</span><small>UID {{ row.uid }} · {{ dateTime(row.created_at) }}</small></div><p v-if="!adminNotifications.length" class="empty">暂无通知</p></div></div>
         </div>
 
-        <div v-else-if="adminTab === 'versions'" class="panel"><div class="table-wrap"><table><thead><tr><th>版本</th><th>代码</th><th>平台</th><th>大小</th><th>状态</th><th>创建时间</th></tr></thead><tbody><tr v-for="row in adminVersions" :key="row.id"><td>{{ row.version }}</td><td>{{ row.version_code }}</td><td>{{ row.platform }}</td><td>{{ bytes(row.file_size) }}</td><td>{{ row.status ? '启用' : '停用' }}</td><td>{{ dateTime(row.created_at) }}</td></tr><tr v-if="!adminVersions.length"><td colspan="6" class="empty">暂无版本</td></tr></tbody></table></div></div>
+        <div v-else-if="adminTab === 'versions'" class="panel">
+          <div class="panel-head">
+            <div><p class="eyebrow">ANDROID APP</p><h2>安装包与版本</h2></div>
+            <a v-if="adminVersions.length" class="button primary" :href="adminVersions[0].file_path" target="_blank" rel="noopener">下载最新安装包</a>
+          </div>
+          <p class="muted">安装包文件托管在 <code>/downloads/</code>，不会出现在「文件管理」中；下方「安装包」列可直接下载。</p>
+          <div class="table-wrap"><table><thead><tr><th>版本</th><th>代码</th><th>平台</th><th>大小</th><th>安装包</th><th>状态</th><th>创建时间</th></tr></thead><tbody><tr v-for="row in adminVersions" :key="row.id"><td>{{ row.version }}</td><td>{{ row.version_code }}</td><td>{{ row.platform }}</td><td>{{ bytes(row.file_size) }}</td><td><a v-if="row.file_path" class="text-button" :href="row.file_path" target="_blank" rel="noopener">下载</a><span v-else class="muted">—</span></td><td>{{ row.status ? '启用' : '停用' }}</td><td>{{ dateTime(row.created_at) }}</td></tr><tr v-if="!adminVersions.length"><td colspan="7" class="empty">暂无版本</td></tr></tbody></table></div>
+        </div>
 
         <div v-else class="panel"><div class="notice-list large"><div v-for="row in adminFeedback" :key="row.id" class="notice"><strong>{{ row.title }}</strong><span>{{ row.content }}</span><small>UID {{ row.uid }} · {{ row.type }} · {{ row.status }}</small></div><p v-if="!adminFeedback.length" class="empty">暂无反馈</p></div></div>
       </section>
