@@ -2,8 +2,8 @@
   "app": {
     "bundleName": "cn.zmvip.mm888",
     "vendor": "zmvip",
-    "versionCode": 3000007,
-    "versionName": "3.0.7",
+    "versionCode": 3000006,
+    "versionName": "3.0.6",
     "icon": "$media:app_icon",
     "label": "$string:app_name"
   }
