@@ -2668,6 +2668,10 @@ onMounted(loadMe)
               <div><dt>通知总数</dt><dd>{{ adminOverview.notifications || 0 }} 条</dd></div>
             </dl>
           </div>
+          <div class="panel">
+            <div class="panel-head"><div><p class="eyebrow">ANDROID APP</p><h2>APP 安装包</h2></div><a class="button primary" href="/downloads/mm888-android-latest.apk">下载最新安装包</a></div>
+            <p class="muted">最新 Android 客户端为 v3.0.0（arm64）。安装包位于 <code>/downloads/</code>，不在「文件管理」列表中；完整版本记录在「版本」页。</p>
+          </div>
         </template>
 
         <div v-else-if="adminTab === 'users'" class="panel">
@@ -2752,6 +2756,10 @@ onMounted(loadMe)
 
         <div v-else-if="adminTab === 'files'" class="panel">
           <div class="panel-head"><div><p class="eyebrow">FILES</p><h2>文件管理</h2></div><span class="muted">{{ adminFiles.length }} 个</span></div>
+          <div class="panel" style="margin: 0 0 16px; background: rgba(157, 255, 90, 0.06);">
+            <div class="panel-head"><div><p class="eyebrow">APP PACKAGE</p><h2>Android 安装包</h2></div><a class="button primary" href="/downloads/mm888-android-latest.apk">下载</a></div>
+            <p class="muted">APP 安装包不属于上传文件，存放在 <code>/downloads/</code>，请点右侧下载或到「版本」页查看历史版本。</p>
+          </div>
           <div class="table-wrap"><table><thead><tr><th>文件名</th><th>模块</th><th>类型</th><th>大小</th><th>版本</th><th>时间</th><th>操作</th></tr></thead><tbody>
             <tr v-for="row in adminFiles" :key="row.id">
               <td><strong>{{ row.original_name || row.filename }}</strong><small>{{ row.file_path }}</small></td>
