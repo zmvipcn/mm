@@ -709,6 +709,11 @@ export const api = {
   notes(filters: { keyword?: string; stock_code?: string; tag?: string; drafts?: boolean } = {}) {
     return request<NoteRow[]>(`/api/trading-notes${query({ keyword: filters.keyword, stock_code: filters.stock_code, tag: filters.tag, drafts: filters.drafts ? 1 : undefined })}`)
   },
+  tTradingNotes(filters: { keyword?: string; stock_code?: string; tag?: string; drafts?: boolean } = {}) {
+    return request<{ notes: NoteRow[]; my_tags: string[]; total: number }>(
+      `/api/t-trading-notes${query({ keyword: filters.keyword, stock_code: filters.stock_code, tag: filters.tag, drafts: filters.drafts ? 1 : undefined })}`,
+    )
+  },
   createNote(payload: Partial<NoteRow>) {
     return request<{ id: number }>('/api/trading-notes', { method: 'POST', body: JSON.stringify(payload) })
   },

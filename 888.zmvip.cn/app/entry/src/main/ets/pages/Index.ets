@@ -35,6 +35,7 @@ import {
   Profile,
   StockRow,
   TransferRow,
+  TTradingResult,
 } from '../common/Models';
 
 const BG: string = '#F5F5F5';
@@ -181,6 +182,15 @@ struct Index {
   @State notices: NotificationRow[] = [];
   @State unreadCount: number = 0;
   @State notes: NoteRow[] = [];
+  @State tNotes: NoteRow[] = [];
+  @State tTags: string[] = [];
+  @State tTotal: number = 0;
+  @State tKeyword: string = '';
+  @State tTag: string = '';
+  @State tStock: string = '';
+  @State tDrafts: boolean = false;
+  @State tBusy: boolean = false;
+  @State tMsg: string = '';
   @State transfers: TransferRow[] = [];
   @State transferTotal: number = 0;
 
@@ -383,6 +393,7 @@ struct Index {
       await this.cachePut(`invest:${this.userUid}`, this.invest);
       this.notes = await this.api.notes();
       await this.cachePut(`notes:${this.userUid}`, this.notes);
+      await this.loadTTrading();
       await this.loadReturnChart();
     } catch (err) {
       const ov = await this.cacheGet<Overview>(`dashboard:${this.userUid}`);
@@ -395,6 +406,8 @@ struct Index {
       if (invest !== null) this.invest = invest;
       const notes = await this.cacheGet<NoteRow[]>(`notes:${this.userUid}`);
       if (notes !== null) this.notes = notes;
+      const tt = await this.cacheGet<TTradingResult>(`ttrading:${this.userUid}:0`);
+      if (tt !== null) { this.tNotes = tt.notes; this.tTags = tt.my_tags; this.tTotal = tt.total; }
       const net = await this.cacheGet<NetValueRow[]>(`net:${this.userUid}`);
       if (net !== null) { this.netValues = net; this.netSeries = net; }
       const assets = await this.cacheGet<AssetRow[]>(`assets:${this.userUid}`);
@@ -438,6 +451,23 @@ struct Index {
     this.dashUnread = ov.unread;
     this.dashNotices = ov.notifications;
     this.dashStocks = ov.my_stocks;
+  }
+
+  private async loadTTrading(): Promise<void> {
+    if (this.tBusy) return;
+    this.tBusy = true;
+    this.tMsg = '';
+    try {
+      const result = await this.api.tTradingNotes(this.tKeyword, this.tTag, this.tStock, this.tDrafts);
+      this.tNotes = result.notes;
+      this.tTags = result.my_tags;
+      this.tTotal = result.total;
+      await this.cachePut(`ttrading:${this.userUid}:${this.tDrafts ? 1 : 0}`, result);
+    } catch (err) {
+      this.tMsg = (err as Error).message;
+    } finally {
+      this.tBusy = false;
+    }
   }
 
   private async loadReturnChart(): Promise<void> {
@@ -562,7 +592,7 @@ struct Index {
           this.fundProduct, this.fundInvestor, this.fundType);
         await this.cachePut(`fund:${this.userUid}`, this.fund);
       } else if (id === 'ttrading') {
-        this.statusMsg = '';
+        await this.loadTTrading();
       } else if (id === 'about') {
         this.statusMsg = '';
       } else if (id === 'notifications') {
@@ -2184,10 +2214,36 @@ struct Index {
           .border({ width: { bottom: 1 }, color: DIVIDER })
         }, (row: NoteRow) => `${row.id}`)
       } else if (this.moreTab === 'ttrading') {
-        Column() {
-          Text('做T记录功能正在开发中').fontSize(15).fontColor(MUTED)
+        Row() {
+          Text('做T记录').fontSize(14).fontWeight(FontWeight.Bold).fontColor(TEXT)
+          Blank()
+          Text('查看全部 ›').fontSize(11).fontColor(ACCENT).onClick(() => { this.selectView('ttrading'); })
         }
-        .width('100%').padding(48).alignItems(HorizontalAlign.Center)
+        .width('100%').padding(12)
+        if (this.tNotes.length === 0) {
+          Text('暂无做T记录').fontSize(12).fontColor(MUTED).padding(16)
+        }
+        ForEach(this.tNotes.slice(0, 5), (row: NoteRow) => {
+          Column() {
+            Row() {
+              Text(row.stock_code.length > 0 ? row.stock_code : '—').fontSize(10).fontColor(ACCENT)
+              Text(row.stock_name.length > 0 ? row.stock_name : row.title).fontSize(13).fontWeight(FontWeight.Bold)
+                .fontColor(TEXT).margin({ left: 6 }).maxLines(1)
+              Blank()
+              Text(row.created_at.length >= 10 ? row.created_at.slice(0, 10) : row.created_at)
+                .fontSize(10).fontColor(MUTED)
+            }
+            .width('100%')
+            Text(row.title.length > 0 ? row.title : '未命名记录').fontSize(12).fontColor(TEXT)
+              .width('100%').margin({ top: 5 }).maxLines(1)
+            if (row.content.length > 0) {
+              Text(row.content).fontSize(11).fontColor(MUTED).maxLines(2).margin({ top: 3 })
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
+            }
+          }
+          .alignItems(HorizontalAlign.Start).width('100%').padding(12)
+          .border({ width: { bottom: 1 }, color: DIVIDER })
+        }, (row: NoteRow) => `${row.id}`)
       } else {
         if (this.fund === null || this.fund.transfers.length === 0) {
           Text('暂无资金记录').fontSize(12).fontColor(MUTED).padding(16)
@@ -2817,11 +2873,98 @@ struct Index {
   @Builder
   private ttradingView() {
     Column() {
-      this.panelHead('T-TRADING', '做T记录')
-      Text('做T记录功能正在开发中，后续将在这里展示每日高抛低吸与收益统计。')
-        .fontSize(12).fontColor(MUTED).lineHeight(20)
+      Row() {
+        Column() {
+          Text('做T记录').fontSize(18).fontWeight(FontWeight.Bold).fontColor(TEXT)
+          Text('每日高抛低吸、复盘与标签').fontSize(11).fontColor(MUTED).margin({ top: 4 })
+        }
+        .alignItems(HorizontalAlign.Start)
+        Blank()
+        Text(this.tBusy ? '加载中…' : `${this.tTotal} 条`).fontSize(11).fontColor(MUTED)
+      }
+      .width('100%')
+
+      Row() {
+        TextInput({ placeholder: '搜索标题/内容/股票', text: this.tKeyword })
+          .onChange((value: string) => { this.tKeyword = value; })
+          .height(38).layoutWeight(1).fontSize(12).backgroundColor(CARD_ALT).borderRadius(8)
+        Button('查询').height(38).fontSize(12).fontColor('#FFFFFF').backgroundColor(ACCENT)
+          .borderRadius(8).margin({ left: 8 }).onClick(() => { this.loadTTrading(); })
+      }
+      .width('100%').margin({ top: 12 })
+
+      Row() {
+        TextInput({ placeholder: '标签', text: this.tTag })
+          .onChange((value: string) => { this.tTag = value; })
+          .height(34).layoutWeight(1).fontSize(11).backgroundColor(CARD_ALT).borderRadius(8)
+        TextInput({ placeholder: '股票代码', text: this.tStock })
+          .onChange((value: string) => { this.tStock = value; })
+          .height(34).layoutWeight(1).fontSize(11).backgroundColor(CARD_ALT).borderRadius(8).margin({ left: 6 })
+        Button('重置').height(34).fontSize(11).fontColor(MUTED).backgroundColor(CARD_ALT)
+          .borderRadius(8).margin({ left: 6 }).onClick(() => {
+            this.tKeyword = '';
+            this.tTag = '';
+            this.tStock = '';
+            this.tDrafts = false;
+            this.loadTTrading();
+          })
+      }
+      .width('100%').margin({ top: 8 })
+
+      Row() {
+        this.segment('已发布', !this.tDrafts, () => { this.tDrafts = false; this.loadTTrading(); })
+        this.segment('草稿箱', this.tDrafts, () => { this.tDrafts = true; this.loadTTrading(); })
+      }
+      .width('100%').margin({ top: 10 })
+
+      if (this.tMsg.length > 0) {
+        Text(this.tMsg).fontSize(11).fontColor(DANGER).margin({ top: 10 })
+      }
+
+      if (this.tTags.length > 0) {
+        Text(`常用标签：${this.tTags.join(' · ')}`).fontSize(10).fontColor(MUTED)
+          .width('100%').margin({ top: 10 })
+      }
+
+      if (this.tNotes.length === 0) {
+        Column() {
+          Text('暂无做T记录').fontSize(13).fontColor(MUTED)
+        }
+        .width('100%').padding(36).alignItems(HorizontalAlign.Center)
+      }
+      ForEach(this.tNotes, (row: NoteRow) => {
+        Column() {
+          Row() {
+            Text(row.stock_code.length > 0 ? row.stock_code : '—')
+              .fontSize(11).fontColor(ACCENT).padding({ left: 8, right: 8, top: 3, bottom: 3 })
+              .backgroundColor('#E3F2FD').borderRadius(6)
+            Text(row.stock_name.length > 0 ? row.stock_name : '').fontSize(13).fontWeight(FontWeight.Bold)
+              .fontColor(TEXT).margin({ left: 8 })
+            Blank()
+            Text(row.created_at.length >= 10 ? row.created_at.slice(0, 10) : row.created_at)
+              .fontSize(11).fontColor(MUTED)
+          }
+          .width('100%')
+          Text(row.title.length > 0 ? row.title : '未命名记录').fontSize(14).fontWeight(FontWeight.Bold)
+            .fontColor(TEXT).width('100%').margin({ top: 8 })
+          if (row.content.length > 0) {
+            Text(row.content).fontSize(12).fontColor(MUTED).lineHeight(19).maxLines(4)
+              .textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%').margin({ top: 5 })
+          }
+          if (row.tags.length > 0) {
+            Text(row.tags.split(',').map((tag: string) => `#${tag.trim()}`).join(' '))
+              .fontSize(11).fontColor(ACCENT).width('100%').margin({ top: 7 })
+          }
+          Text(row.status === 0 ? '草稿' : '已发布').fontSize(10)
+            .fontColor(row.status === 0 ? '#EF6C00' : DOWN).margin({ top: 7 })
+        }
+        .alignItems(HorizontalAlign.Start).width('100%').padding(14)
+        .backgroundColor(CARD).borderRadius(10).margin({ top: 10 })
+        .border({ width: 1, color: DIVIDER })
+      }, (row: NoteRow) => `${row.id}`)
     }
-    .width('100%').padding(18).backgroundColor(CARD).borderRadius(14)
+    .width('100%').padding(14).backgroundColor(CARD).borderRadius(10)
+    .border({ width: 1, color: DIVIDER })
   }
 
   @Builder

@@ -92,6 +92,12 @@ const indices = ref<IndexRow[]>([])
 const notifications = ref<NotificationRow[]>([])
 const notificationUnread = ref(0)
 const notes = ref<NoteRow[]>([])
+const tradingNotes = ref<NoteRow[]>([])
+const tradingTags = ref<string[]>([])
+const tradingTotal = ref(0)
+const tradingBusy = ref(false)
+const tradingMessage = ref('')
+const tradingFilters = reactive({ keyword: '', stock_code: '', tag: '', drafts: false })
 const dateFrom = ref(monthsAgo(6))
 const dateTo = ref(today())
 const netFrom = ref(monthsAgo(6))
@@ -532,6 +538,26 @@ function logout() {
   overview.value = null
 }
 
+async function loadTTrading() {
+  tradingBusy.value = true
+  tradingMessage.value = ''
+  try {
+    const result = await api.tTradingNotes({
+      keyword: tradingFilters.keyword,
+      stock_code: tradingFilters.stock_code,
+      tag: tradingFilters.tag,
+      drafts: tradingFilters.drafts,
+    })
+    tradingNotes.value = result.notes
+    tradingTags.value = result.my_tags
+    tradingTotal.value = result.total
+  } catch (err) {
+    tradingMessage.value = messageOf(err)
+  } finally {
+    tradingBusy.value = false
+  }
+}
+
 async function loadView(id: ViewId) {
   if (!user.value) return
   loading.value = true
@@ -586,7 +612,7 @@ async function loadView(id: ViewId) {
       txTotal.value = txPageData.total
       applySettings(st)
     } else if (id === 'ttrading') {
-      // 旧站该页为「功能开发中」占位，这里保持一致
+      await loadTTrading()
     } else if (id === 'transfers') {
       await loadFund()
     } else if (id === 'products') {
@@ -1995,10 +2021,37 @@ onMounted(loadMe)
       </section>
 
       <section v-else-if="active === 'ttrading'" class="view">
-        <div class="panel placeholder">
-          <p class="eyebrow">T-TRADING</p>
-          <h2>做T记录</h2>
-          <p class="muted">功能正在开发中，敬请期待…</p>
+        <div class="panel">
+          <div class="panel-head">
+            <div><p class="eyebrow">T-TRADING</p><h2>做T记录</h2></div>
+            <span class="pill">{{ tradingBusy ? '加载中…' : tradingTotal + ' 条' }}</span>
+          </div>
+          <div class="filter-bar">
+            <input v-model="tradingFilters.keyword" placeholder="搜索标题/内容/股票..." @keyup.enter="loadTTrading" />
+            <input v-model="tradingFilters.tag" placeholder="标签" @keyup.enter="loadTTrading" />
+            <input v-model="tradingFilters.stock_code" placeholder="股票代码" @keyup.enter="loadTTrading" />
+            <label class="check"><input v-model="tradingFilters.drafts" type="checkbox" @change="loadTTrading" />草稿箱</label>
+            <button class="button primary" type="button" :disabled="tradingBusy" @click="loadTTrading">查询</button>
+            <button class="text-button" type="button" @click="Object.assign(tradingFilters, { keyword: '', stock_code: '', tag: '', drafts: false }); loadTTrading()">重置</button>
+          </div>
+          <p v-if="tradingMessage" class="form-message">{{ tradingMessage }}</p>
+          <p v-if="tradingTags.length" class="muted">常用标签：{{ tradingTags.join(' · ') }}</p>
+          <div class="note-list">
+            <article v-for="row in tradingNotes" :key="row.id" class="note-card">
+              <div class="note-head">
+                <div>
+                  <strong>{{ row.title || '未命名记录' }}</strong>
+                  <small>
+                    <span v-if="row.stock_code" class="tag">{{ row.stock_code }}</span>
+                    {{ row.stock_name || '' }} · {{ dateText(row.created_at) }} · {{ row.status === 0 ? '草稿' : '已发布' }}
+                  </small>
+                </div>
+              </div>
+              <p v-if="row.content">{{ row.content }}</p>
+              <div v-if="row.tags" class="tags"><span v-for="tag in row.tags.split(/[,，]/)" :key="tag">{{ tag }}</span></div>
+            </article>
+            <p v-if="!tradingNotes.length" class="empty">暂无做T记录</p>
+          </div>
         </div>
       </section>
 

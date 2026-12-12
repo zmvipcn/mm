@@ -169,6 +169,12 @@ export interface NoteRow {
   updated_at: string;
 }
 
+export interface TTradingResult {
+  notes: NoteRow[];
+  my_tags: string[];
+  total: number;
+}
+
 export interface AppVersionRow {
   id: number;
   version: string;

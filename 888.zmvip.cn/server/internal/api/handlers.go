@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -385,6 +386,56 @@ func (a *App) tradingNotes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ok(w, rows)
+}
+
+func (a *App) tTradingNotes(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	where := "WHERE uid = $1"
+	args := []any{uid(r)}
+	if q.Get("drafts") == "1" {
+		where += " AND status = 0"
+	} else {
+		where += " AND status = 1"
+	}
+	if kw := strings.TrimSpace(q.Get("keyword")); kw != "" {
+		args = append(args, "%"+kw+"%")
+		where += fmt.Sprintf(" AND (title ILIKE $%d OR content ILIKE $%d OR stock_code ILIKE $%d OR stock_name ILIKE $%d)", len(args), len(args), len(args), len(args))
+	}
+	if code := strings.TrimSpace(q.Get("stock_code")); code != "" {
+		args = append(args, "%"+code+"%")
+		where += fmt.Sprintf(" AND stock_code ILIKE $%d", len(args))
+	}
+	if tag := strings.TrimSpace(q.Get("tag")); tag != "" {
+		args = append(args, "%"+tag+"%")
+		where += fmt.Sprintf(" AND tags ILIKE $%d", len(args))
+	}
+	var total int
+	if err := a.pool.QueryRow(r.Context(), `SELECT COUNT(*) FROM trading_notes `+where, args...).Scan(&total); err != nil {
+		fail(w, 500, 500, "读取做T记录失败")
+		return
+	}
+	rows, err := a.queryMaps(r.Context(), `SELECT id, uid AS user_id, stock_code, stock_name, title, content, tags, status, created_at, updated_at
+		FROM trading_notes `+where+` ORDER BY id DESC LIMIT 50`, args...)
+	if err != nil {
+		fail(w, 500, 500, "读取做T记录失败")
+		return
+	}
+	tagSet := map[string]bool{}
+	for _, row := range rows {
+		tags, _ := row["tags"].(string)
+		for _, part := range strings.Split(tags, ",") {
+			name := strings.TrimSpace(part)
+			if name != "" {
+				tagSet[name] = true
+			}
+		}
+	}
+	myTags := make([]string, 0, len(tagSet))
+	for name := range tagSet {
+		myTags = append(myTags, name)
+	}
+	sort.Strings(myTags)
+	ok(w, map[string]any{"notes": rows, "my_tags": myTags, "total": total})
 }
 
 func (a *App) createTradingNote(w http.ResponseWriter, r *http.Request) {

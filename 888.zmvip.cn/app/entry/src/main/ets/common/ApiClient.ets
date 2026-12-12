@@ -37,6 +37,7 @@ import {
   Paged,
   ProductRow,
   ReturnChart,
+  TTradingResult,
   Profile,
   SiteConfig,
   StockRow,
@@ -302,6 +303,11 @@ export class ApiClient {
 
   notes(): Promise<NoteRow[]> {
     return this.get<NoteRow[]>('/trading-notes');
+  }
+
+  tTradingNotes(keyword: string = '', tag: string = '', stockCode: string = '', drafts: boolean = false): Promise<TTradingResult> {
+    const query = `?keyword=${encodeURIComponent(keyword)}&tag=${encodeURIComponent(tag)}&stock_code=${encodeURIComponent(stockCode)}&drafts=${drafts ? 1 : 0}`;
+    return this.get<TTradingResult>(`/t-trading-notes${query}`);
   }
 
   createNote(payload: NotePayload): Promise<IdResult> {
