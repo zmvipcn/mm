@@ -6,7 +6,6 @@ import {
   ApiError,
   getToken,
   setToken,
-  type AdminFileRow,
   type AdminIndexRow,
   type AdminNoteRow,
   type AdminProduct,
@@ -135,7 +134,7 @@ const noteBusy = ref(false)
 const noteMessage = ref('')
 
 const adminTab = ref<
-  'overview' | 'users' | 'products' | 'indices' | 'settings' | 'files' | 'stocks' | 'notes' | 'transfers' | 'notifications' | 'versions' | 'feedback'
+  'overview' | 'users' | 'products' | 'indices' | 'settings' | 'stocks' | 'notes' | 'transfers' | 'notifications' | 'versions' | 'feedback'
 >('overview')
 const adminOverview = ref<Record<string, number>>({})
 const adminSystem = ref<AdminSystemInfo | null>(null)
@@ -143,7 +142,6 @@ const adminUsers = ref<AdminProfile[]>([])
 const adminUserKeyword = ref('')
 const adminProducts = ref<AdminProduct[]>([])
 const adminIndices = ref<AdminIndexRow[]>([])
-const adminFiles = ref<AdminFileRow[]>([])
 const adminNotes = ref<AdminNoteRow[]>([])
 const adminTransfers = ref<TransferRow[]>([])
 const adminNotifications = ref<NotificationRow[]>([])
@@ -151,6 +149,20 @@ const adminVersions = ref<AppVersionRow[]>([])
 const adminStocksList = ref<StockRow[]>([])
 const adminFeedback = ref<FeedbackRow[]>([])
 const adminMessage = ref('')
+const appFile = ref<File | null>(null)
+const appFileKey = ref(0)
+const appUploading = ref(false)
+const appForm = reactive({
+  version: '',
+  version_code: '',
+  platform: 'android',
+  update_log: '',
+  is_force: '0',
+  status: '1',
+  push_test: '1',
+  push_early: '0',
+  push_formal: '0',
+})
 const noticeForm = reactive({ uid: '0', type: 'system', title: '', content: '', link: '' })
 const productForm = reactive({ product_type: 'A', name: '', dividend_method: '分红', dividend_ratio: '50', remark: '', sort_order: '0' })
 const settingsFields = reactive({
@@ -1350,7 +1362,6 @@ async function loadAdmin() {
       settingsFields[key as keyof typeof settingsFields] = value === undefined || value === null ? '' : String(value)
     }
   }
-  if (adminTab.value === 'files') adminFiles.value = (await api.adminFiles(1, 100)).list
   if (adminTab.value === 'notes') adminNotes.value = (await api.adminTradingNotes(1, 100)).list
   if (adminTab.value === 'stocks') adminStocksList.value = await api.adminStocks()
   if (adminTab.value === 'transfers') adminTransfers.value = (await api.adminTransfers()).list
@@ -1461,11 +1472,64 @@ async function adminSaveSettings() {
   }
 }
 
-async function adminDeleteFile(row: AdminFileRow) {
-  if (!window.confirm(`删除文件「${row.original_name || row.filename}」？`)) return
+function onAppFileChange(event: Event) {
+  const input = event.target as HTMLInputElement
+  appFile.value = input.files && input.files.length > 0 ? input.files[0] : null
+}
+
+async function adminUploadApp() {
+  if (!appFile.value) {
+    adminMessage.value = '请选择 APK 文件'
+    return
+  }
+  if (!appForm.version.trim() || Number(appForm.version_code) <= 0) {
+    adminMessage.value = '请填写版本号和版本代码'
+    return
+  }
+  appUploading.value = true
+  adminMessage.value = '正在上传安装包…'
   try {
-    await api.adminDeleteFile(row.id)
-    adminMessage.value = '文件记录已删除'
+    const form = new FormData()
+    form.append('file', appFile.value)
+    form.append('version', appForm.version.trim())
+    form.append('version_code', appForm.version_code)
+    form.append('platform', appForm.platform)
+    form.append('update_log', appForm.update_log)
+    form.append('is_force', appForm.is_force)
+    form.append('status', appForm.status)
+    form.append('push_test', appForm.push_test)
+    form.append('push_early', appForm.push_early)
+    form.append('push_formal', appForm.push_formal)
+    const result = await api.adminUploadAppVersion(form)
+    adminMessage.value = `已发布 v${appForm.version.trim()}（${result.id}）`
+    appForm.version = ''
+    appForm.version_code = ''
+    appForm.update_log = ''
+    appFile.value = null
+    appFileKey.value += 1
+    await loadAdmin()
+  } catch (err) {
+    adminMessage.value = messageOf(err)
+  } finally {
+    appUploading.value = false
+  }
+}
+
+async function adminToggleAppVersion(row: AppVersionRow) {
+  try {
+    await api.adminUpdateAppVersion(row.id, { status: row.status ? 0 : 1 })
+    adminMessage.value = row.status ? `v${row.version} 已停用` : `v${row.version} 已启用`
+    await loadAdmin()
+  } catch (err) {
+    adminMessage.value = messageOf(err)
+  }
+}
+
+async function adminDeleteAppVersion(row: AppVersionRow) {
+  if (!window.confirm(`删除版本 v${row.version} 及其安装包？`)) return
+  try {
+    await api.adminDeleteAppVersion(row.id)
+    adminMessage.value = `v${row.version} 已删除`
     await loadAdmin()
   } catch (err) {
     adminMessage.value = messageOf(err)
@@ -2700,7 +2764,7 @@ onMounted(loadMe)
 
       <section v-else-if="active === 'admin'" class="view">
         <div class="admin-tabs">
-          <button v-for="tab in ([['overview','总览'],['users','用户管理'],['products','产品管理'],['indices','指数管理'],['settings','系统设置'],['files','文件管理'],['stocks','股票数据'],['notes','交易笔记'],['transfers','转让'],['notifications','通知'],['versions','版本'],['feedback','反馈']] as const)" :key="tab[0]" class="button" :class="{ primary: adminTab === tab[0] }" type="button" @click="switchAdmin(tab[0])">{{ tab[1] }}</button>
+          <button v-for="tab in ([['overview','总览'],['users','用户管理'],['products','产品管理'],['indices','指数管理'],['settings','系统设置'],['stocks','股票数据'],['notes','交易笔记'],['transfers','转让'],['notifications','通知'],['versions','APP管理'],['feedback','反馈']] as const)" :key="tab[0]" class="button" :class="{ primary: adminTab === tab[0] }" type="button" @click="switchAdmin(tab[0])">{{ tab[1] }}</button>
         </div>
         <p v-if="adminMessage" class="form-message">{{ adminMessage }}</p>
 
@@ -2723,7 +2787,7 @@ onMounted(loadMe)
           </div>
           <div class="panel">
             <div class="panel-head"><div><p class="eyebrow">ANDROID APP</p><h2>APP 安装包</h2></div><a class="button primary" href="/downloads/mm888-android-latest.apk">下载最新安装包</a></div>
-            <p class="muted">最新 Android 客户端为 v3.0.0（arm64）。安装包位于 <code>/downloads/</code>，不在「文件管理」列表中；完整版本记录在「版本」页。</p>
+            <p class="muted">最新 Android 客户端与安装包统一在「APP管理」中维护，APP 内支持检查更新与断点续传下载。</p>
           </div>
         </template>
 
@@ -2807,22 +2871,6 @@ onMounted(loadMe)
           </div>
         </div>
 
-        <div v-else-if="adminTab === 'files'" class="panel">
-          <div class="panel-head"><div><p class="eyebrow">FILES</p><h2>文件管理</h2></div><span class="muted">{{ adminFiles.length }} 个</span></div>
-          <div class="panel" style="margin: 0 0 16px; background: rgba(157, 255, 90, 0.06);">
-            <div class="panel-head"><div><p class="eyebrow">APP PACKAGE</p><h2>Android 安装包</h2></div><a class="button primary" href="/downloads/mm888-android-latest.apk">下载</a></div>
-            <p class="muted">APP 安装包不属于上传文件，存放在 <code>/downloads/</code>，请点右侧下载或到「版本」页查看历史版本。</p>
-          </div>
-          <div class="table-wrap"><table><thead><tr><th>文件名</th><th>模块</th><th>类型</th><th>大小</th><th>版本</th><th>时间</th><th>操作</th></tr></thead><tbody>
-            <tr v-for="row in adminFiles" :key="row.id">
-              <td><strong>{{ row.original_name || row.filename }}</strong><small>{{ row.file_path }}</small></td>
-              <td>{{ row.module || '—' }}</td><td>{{ row.file_type }}</td><td>{{ bytes(row.file_size) }}</td><td>{{ row.app_version || '—' }}</td><td>{{ dateTime(row.created_at) }}</td>
-              <td><button class="text-button danger" type="button" @click="adminDeleteFile(row)">删除</button></td>
-            </tr>
-            <tr v-if="!adminFiles.length"><td colspan="7" class="empty">暂无文件</td></tr>
-          </tbody></table></div>
-        </div>
-
         <div v-else-if="adminTab === 'stocks'" class="panel">
           <div class="panel-head"><div><p class="eyebrow">STOCK DATA</p><h2>股票数据</h2></div><span class="muted">{{ adminStocksList.length }} 支</span></div>
           <div class="table-wrap"><table><thead><tr><th>代码</th><th>名称</th><th>现价</th><th>昨收</th><th>涨跌幅</th><th>成交额</th><th>更新时间</th><th></th></tr></thead><tbody>
@@ -2852,11 +2900,35 @@ onMounted(loadMe)
 
         <div v-else-if="adminTab === 'versions'" class="panel">
           <div class="panel-head">
-            <div><p class="eyebrow">ANDROID APP</p><h2>安装包与版本</h2></div>
-            <a v-if="adminVersions.length" class="button primary" :href="adminVersions[0].file_path" target="_blank" rel="noopener">下载最新安装包</a>
+            <div><p class="eyebrow">APP MANAGEMENT</p><h2>APP管理</h2></div>
+            <a class="button primary" href="/downloads/mm888-android-latest.apk" target="_blank" rel="noopener">下载最新安装包</a>
           </div>
-          <p class="muted">安装包文件托管在 <code>/downloads/</code>，不会出现在「文件管理」中；下方「安装包」列可直接下载。</p>
-          <div class="table-wrap"><table><thead><tr><th>版本</th><th>代码</th><th>平台</th><th>大小</th><th>安装包</th><th>状态</th><th>创建时间</th></tr></thead><tbody><tr v-for="row in adminVersions" :key="row.id"><td>{{ row.version }}</td><td>{{ row.version_code }}</td><td>{{ row.platform }}</td><td>{{ bytes(row.file_size) }}</td><td><a v-if="row.file_path" class="text-button" :href="row.file_path" target="_blank" rel="noopener">下载</a><span v-else class="muted">—</span></td><td>{{ row.status ? '启用' : '停用' }}</td><td>{{ dateTime(row.created_at) }}</td></tr><tr v-if="!adminVersions.length"><td colspan="7" class="empty">暂无版本</td></tr></tbody></table></div>
+          <p class="muted">上传生产签名 APK 后自动发布到 test 分组并更新 <code>/downloads/mm888-android-latest.apk</code>。APP 内检查更新支持断网续传。</p>
+          <div class="form-grid" style="margin-bottom: 18px;">
+            <label><span>版本号</span><input v-model="appForm.version" placeholder="如 3.0.4" /></label>
+            <label><span>版本代码</span><input v-model="appForm.version_code" inputmode="numeric" placeholder="如 3000004" /></label>
+            <label><span>平台</span><select v-model="appForm.platform"><option value="android">android</option><option value="harmony">harmony</option><option value="ios">ios</option><option value="both">both</option></select></label>
+            <label class="full"><span>APK 文件</span><input :key="appFileKey" type="file" accept=".apk,application/vnd.android.package-archive" @change="onAppFileChange" /></label>
+            <label class="full"><span>更新说明</span><textarea v-model="appForm.update_log" rows="3" placeholder="本次更新内容"></textarea></label>
+            <label><span>强制更新</span><select v-model="appForm.is_force"><option value="0">否</option><option value="1">是</option></select></label>
+            <label><span>状态</span><select v-model="appForm.status"><option value="1">启用</option><option value="0">停用</option></select></label>
+            <label><span>推送 test</span><select v-model="appForm.push_test"><option value="1">是</option><option value="0">否</option></select></label>
+            <label><span>推送 early</span><select v-model="appForm.push_early"><option value="0">否</option><option value="1">是</option></select></label>
+            <label><span>推送 formal</span><select v-model="appForm.push_formal"><option value="0">否</option><option value="1">是</option></select></label>
+            <div class="full"><button class="button primary" type="button" :disabled="appUploading" @click="adminUploadApp">{{ appUploading ? '上传中…' : '上传并发布' }}</button></div>
+          </div>
+          <div class="table-wrap"><table><thead><tr><th>版本</th><th>代码</th><th>平台</th><th>大小</th><th>SHA256</th><th>状态</th><th>推送</th><th>时间</th><th>操作</th></tr></thead><tbody>
+            <tr v-for="row in adminVersions" :key="row.id">
+              <td><strong>{{ row.version }}</strong><small :title="row.update_log">{{ row.update_log || '—' }}</small></td>
+              <td>{{ row.version_code }}</td><td>{{ row.platform }}</td><td>{{ bytes(row.file_size) }}</td>
+              <td><code :title="row.sha256">{{ row.sha256 ? row.sha256.slice(0, 12) : '—' }}</code></td>
+              <td><button class="text-button" :class="{ danger: row.status }" type="button" @click="adminToggleAppVersion(row)">{{ row.status ? '停用' : '启用' }}</button></td>
+              <td>{{ row.push_test ? 'T' : '' }}{{ row.push_early ? 'E' : '' }}{{ row.push_formal ? 'F' : '' }}{{ !row.push_test && !row.push_early && !row.push_formal ? '—' : '' }}</td>
+              <td>{{ dateTime(row.created_at) }}</td>
+              <td><a v-if="row.file_path" class="text-button" :href="row.file_path" target="_blank" rel="noopener">下载</a><button class="text-button danger" type="button" @click="adminDeleteAppVersion(row)">删除</button></td>
+            </tr>
+            <tr v-if="!adminVersions.length"><td colspan="9" class="empty">暂无版本</td></tr>
+          </tbody></table></div>
         </div>
 
         <div v-else class="panel"><div class="notice-list large"><div v-for="row in adminFeedback" :key="row.id" class="notice"><strong>{{ row.title }}</strong><span>{{ row.content }}</span><small>UID {{ row.uid }} · {{ row.type }} · {{ row.status }}</small></div><p v-if="!adminFeedback.length" class="empty">暂无反馈</p></div></div>

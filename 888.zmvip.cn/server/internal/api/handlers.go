@@ -503,7 +503,7 @@ func (a *App) latestApp(w http.ResponseWriter, r *http.Request) {
 	if platform == "" {
 		platform = "android"
 	}
-	row, err := a.queryOne(r.Context(), `SELECT id, version, version_code, platform, file_path, file_size, update_log, is_force, created_at
+	row, err := a.queryOne(r.Context(), `SELECT id, version, version_code, platform, file_path, file_size, sha256, update_log, is_force, created_at
 		FROM app_versions WHERE status = 1 AND platform IN ($1, 'both') ORDER BY version_code DESC LIMIT 1`, platform)
 	if err != nil {
 		fail(w, 404, 404, "暂无版本")
@@ -670,7 +670,7 @@ func (a *App) adminUpdateStock(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) adminAppVersions(w http.ResponseWriter, r *http.Request) {
-	rows, err := a.queryMaps(r.Context(), `SELECT id, version, version_code, platform, file_path, file_size, update_log,
+	rows, err := a.queryMaps(r.Context(), `SELECT id, version, version_code, platform, file_path, file_size, sha256, update_log,
 		is_force, status, push_test, push_early, push_formal, created_at FROM app_versions ORDER BY version_code DESC`)
 	if err != nil {
 		fail(w, 500, 500, "读取版本失败")

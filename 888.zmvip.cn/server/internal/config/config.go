@@ -12,6 +12,7 @@ type Config struct {
 	DatabaseURL  string
 	AutoMigrate  bool
 	PublicURL    string
+	DownloadDir  string
 	CORSOrigins  []string
 	MMBaseURL    string
 	MMAPIKey     string
@@ -29,6 +30,7 @@ func Load() Config {
 		DatabaseURL:  env("DATABASE_URL", ""),
 		AutoMigrate:  envBool("AUTO_MIGRATE", true),
 		PublicURL:    strings.TrimRight(env("PUBLIC_URL", "http://127.0.0.1:5173"), "/"),
+		DownloadDir:  env("DOWNLOAD_DIR", "../downloads"),
 		CORSOrigins:  split(env("CORS_ORIGINS", "http://127.0.0.1:5173,http://localhost:5173")),
 		MMBaseURL:    env("MM_BASE_URL", "https://mm.zmvip.cn"),
 		MMAPIKey:     env("MM_API_KEY", ""),

@@ -1,6 +1,7 @@
 import { ApiClient, NotePayload } from '../common/ApiClient';
 import { DuckDB } from '../common/DuckDB';
 import common from '@ohos.app.ability.common';
+import Want from '@ohos.app.ability.Want';
 import {
   AdminOverview,
   AppVersionRow,
@@ -50,6 +51,7 @@ const UP: string = '#F44336';
 const DOWN: string = '#4CAF50';
 const DANGER: string = '#F44336';
 const DIVIDER: string = '#E0E0E0';
+const APP_VERSION_CODE: number = 3000004;
 
 interface TabItem {
   id: string;
@@ -315,6 +317,9 @@ struct Index {
   @State fbBusy: boolean = false;
 
   @State statusMsg: string = '';
+  @State updateOpen: boolean = false;
+  @State updateInfo: AppVersionRow | null = null;
+  @State updateBusy: boolean = false;
 
   @State tab: string = 'home';
   @State homeTab: string = 'mine';
@@ -1412,12 +1417,49 @@ struct Index {
     }
   }
 
+  private currentVersionCode(): number {
+    return APP_VERSION_CODE;
+  }
+
   private async checkUpdate(): Promise<void> {
+    this.statusMsg = '正在检查更新…';
     try {
       const latest = await this.api.latestApp('android');
-      this.statusMsg = `最新版本 ${latest.version}，可在设置中检查更新或前往下载页。`;
+      if (latest.version_code <= this.currentVersionCode()) {
+        this.statusMsg = `当前已是最新版本 v${latest.version}`;
+        return;
+      }
+      this.updateInfo = latest;
+      this.updateOpen = true;
+      this.statusMsg = `发现新版本 v${latest.version}`;
     } catch (err) {
       this.statusMsg = (err as Error).message;
+    }
+  }
+
+  private async startAppUpdate(): Promise<void> {
+    if (this.updateInfo === null || this.updateBusy) return;
+    const info = this.updateInfo;
+    this.updateBusy = true;
+    try {
+      const context = getContext(this) as common.UIAbilityContext;
+      const want: Want = {
+        bundleName: 'cn.zmvip.mm888',
+        abilityName: 'cn.zmvip.mm888.UpdateActivity',
+        parameters: {
+          url: info.file_path,
+          version: info.version,
+          size: String(info.file_size),
+          sha256: info.sha256 === undefined ? '' : info.sha256,
+        },
+      };
+      await context.startAbility(want);
+      this.updateOpen = false;
+      this.statusMsg = `开始下载 v${info.version}，支持断点续传`;
+    } catch (err) {
+      this.statusMsg = (err as Error).message;
+    } finally {
+      this.updateBusy = false;
     }
   }
 
@@ -2753,7 +2795,7 @@ struct Index {
       Text('888').fontSize(40).fontWeight(FontWeight.Bold).fontColor(ACCENT)
       Text('炒股记录').fontSize(20).fontWeight(FontWeight.Bold).fontColor(TEXT).margin({ top: 6 })
       Text('资产、净值、基金与投资记录').fontSize(13).fontColor(MUTED).margin({ top: 6 })
-      Text('当前版本 3.0.3').fontSize(12).fontColor(MUTED).margin({ top: 20 })
+      Text('当前版本 3.0.4').fontSize(12).fontColor(MUTED).margin({ top: 20 })
       Text('本地数据由 DuckDB 缓存层保存，业务数据来自 888 Go API / PostgreSQL。')
         .fontSize(12).fontColor(MUTED).lineHeight(20).margin({ top: 20 })
       Button('检查更新').width('100%').height(44).fontSize(14).fontColor('#FFFFFF')
@@ -4414,11 +4456,49 @@ struct Index {
     }
   }
 
-  build() {
-    if (!this.loggedIn) {
-      this.loginView()
-    } else {
-      this.mainView()
+
+  @Builder
+  private updateDialog() {
+    Column() {
+      Column() {
+        Text('发现新版本').fontSize(18).fontWeight(FontWeight.Bold).fontColor(TEXT).width('100%')
+        if (this.updateInfo !== null) {
+          Text(`v${this.updateInfo.version} · ${(this.updateInfo.file_size / 1024 / 1024).toFixed(1)} MB`)
+            .fontSize(12).fontColor(MUTED).width('100%').margin({ top: 6 })
+          Text(this.updateInfo.update_log.length > 0 ? this.updateInfo.update_log : '优化体验并修复问题')
+            .fontSize(13).fontColor(TEXT).lineHeight(20).width('100%').margin({ top: 12 })
+        }
+        Row() {
+          Button('稍后').height(40).fontSize(14).fontColor(MUTED).backgroundColor(CARD_ALT)
+            .borderRadius(10).layoutWeight(1).onClick(() => { this.updateOpen = false; })
+          Button(this.updateBusy ? '打开中…' : '立即更新')
+            .height(40).fontSize(14).fontColor('#FFFFFF').backgroundColor(ACCENT)
+            .borderRadius(10).layoutWeight(1).margin({ left: 10 })
+            .enabled(!this.updateBusy)
+            .onClick(() => { this.startAppUpdate(); })
+        }
+        .width('100%').margin({ top: 20 })
+        Text('下载支持断网续传，完成后自动打开安装程序').fontSize(10).fontColor(MUTED)
+          .width('100%').textAlign(TextAlign.Center).margin({ top: 12 })
+      }
+      .width('88%').padding(20).backgroundColor(CARD).borderRadius(14)
     }
+    .width('100%').height('100%').backgroundColor('#66000000')
+    .justifyContent(FlexAlign.Center).alignItems(HorizontalAlign.Center)
+  }
+
+  build() {
+    Stack() {
+      if (!this.loggedIn) {
+        this.loginView()
+      } else {
+        this.mainView()
+      }
+      if (this.loggedIn && this.updateOpen) {
+        this.updateDialog()
+      }
+    }
+    .width('100%')
+    .height('100%')
   }
 }

@@ -182,6 +182,7 @@ export interface AppVersionRow {
   platform: string;
   file_path: string;
   file_size: number;
+  sha256?: string;
   update_log: string;
   is_force: number;
   status: number;

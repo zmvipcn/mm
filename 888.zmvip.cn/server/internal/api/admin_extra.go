@@ -224,30 +224,6 @@ func (a *App) adminSaveSettings(w http.ResponseWriter, r *http.Request) {
 	ok(w, map[string]any{"ok": true})
 }
 
-func (a *App) adminFiles(w http.ResponseWriter, r *http.Request) {
-	page, size := pagination(r)
-	rows, err := a.queryMaps(r.Context(), `SELECT id, filename, original_name, file_path, file_size, file_type,
-		mime_type, module, uid, app_version, app_platform, created_at
-		FROM file_management ORDER BY created_at DESC LIMIT $1 OFFSET $2`, size, (page-1)*size)
-	if err != nil {
-		fail(w, 500, 500, "读取文件失败")
-		return
-	}
-	var total int64
-	_ = a.pool.QueryRow(r.Context(), `SELECT COUNT(*) FROM file_management`).Scan(&total)
-	ok(w, map[string]any{"list": rows, "total": total, "page": page, "size": size})
-}
-
-func (a *App) adminDeleteFile(w http.ResponseWriter, r *http.Request) {
-	id, err := pathID(r, "id")
-	if err != nil {
-		fail(w, 400, 400, "文件 ID 不正确")
-		return
-	}
-	_, _ = a.pool.Exec(r.Context(), `DELETE FROM file_management WHERE id = $1`, id)
-	ok(w, map[string]any{"ok": true})
-}
-
 func (a *App) adminTradingNotes(w http.ResponseWriter, r *http.Request) {
 	page, size := pagination(r)
 	rows, err := a.queryMaps(r.Context(), `SELECT id, uid, stock_code, stock_name, title, content, tags, status, created_at, updated_at

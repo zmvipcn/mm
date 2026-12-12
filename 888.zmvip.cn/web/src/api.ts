@@ -170,9 +170,13 @@ export interface AppVersionRow {
   platform: string
   file_path: string
   file_size: number
+  sha256?: string
   update_log: string
   is_force: number
   status: number
+  push_test?: number
+  push_early?: number
+  push_formal?: number
   created_at: string
 }
 
@@ -464,21 +468,6 @@ export interface AdminIndexRow {
   chinext_change: number
 }
 
-export interface AdminFileRow {
-  id: number
-  filename: string
-  original_name: string
-  file_path: string
-  file_size: number
-  file_type: string
-  mime_type: string
-  module: string
-  uid: number
-  app_version: string
-  app_platform: string
-  created_at: string
-}
-
 export interface AdminNoteRow {
   id: number
   uid: number
@@ -759,6 +748,33 @@ export const api = {
   adminAppVersions() {
     return request<AppVersionRow[]>('/api/admin/app-versions')
   },
+  adminUploadAppVersion(form: FormData) {
+    const controller = new AbortController()
+    const timer = window.setTimeout(() => controller.abort(), 300000)
+    return fetch(`${BASE}/api/admin/app-versions/upload`, {
+      method: 'POST',
+      signal: controller.signal,
+      headers: {
+        Accept: 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: form,
+    })
+      .then(async (response) => {
+        const body = (await response.json().catch(() => null)) as ApiResponse<{ id: number }> | null
+        if (!response.ok || !body || body.code !== 0) {
+          throw new ApiError(body?.message || `HTTP ${response.status}`, response.status)
+        }
+        return body.data
+      })
+      .finally(() => window.clearTimeout(timer))
+  },
+  adminUpdateAppVersion(id: number, payload: Partial<AppVersionRow>) {
+    return request<{ ok: boolean }>(`/api/admin/app-versions/${id}`, { method: 'PUT', body: JSON.stringify(payload) })
+  },
+  adminDeleteAppVersion(id: number) {
+    return request<{ ok: boolean }>(`/api/admin/app-versions/${id}`, { method: 'DELETE' })
+  },
   adminFeedback(page = 1, size = 50) {
     return request<Paged<FeedbackRow>>(`/api/admin/feedback${query({ page, size })}`)
   },
@@ -788,12 +804,6 @@ export const api = {
   },
   adminSaveSettings(settings: Record<string, unknown>) {
     return request<{ ok: boolean }>('/api/admin/settings', { method: 'PUT', body: JSON.stringify({ settings }) })
-  },
-  adminFiles(page = 1, size = 30) {
-    return request<Paged<AdminFileRow>>(`/api/admin/files${query({ page, size })}`)
-  },
-  adminDeleteFile(id: number) {
-    return request<{ ok: boolean }>(`/api/admin/files/${id}`, { method: 'DELETE' })
   },
   adminTradingNotes(page = 1, size = 30) {
     return request<Paged<AdminNoteRow>>(`/api/admin/trading-notes${query({ page, size })}`)
