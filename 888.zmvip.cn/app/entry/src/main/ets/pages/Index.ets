@@ -1434,6 +1434,11 @@ struct Index {
       this.goBack();
       return true;
     }
+    if (this.homeTab !== 'mine') {
+      this.closeDetail();
+      this.homeTab = 'mine';
+      return true;
+    }
     return false;
   }
 
