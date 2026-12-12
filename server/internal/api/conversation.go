@@ -150,7 +150,9 @@ func (a *App) ListConversations(c *gin.Context) {
 	a.ensureSubscriptionConversations(uid)
 	rows, err := a.DB.Query(`SELECT c.id FROM conversations c
 		JOIN conversation_members cm ON cm.conversation_id = c.id
-		WHERE cm.user_uid = ? ORDER BY c.updated_at DESC LIMIT 200`, uid)
+		LEFT JOIN subscription_accounts sa ON sa.id = c.subscription_id
+		WHERE cm.user_uid = ? AND (c.subscription_id IS NULL OR sa.status = 1)
+		ORDER BY c.updated_at DESC LIMIT 200`, uid)
 	if err != nil {
 		util.ServerError(c, "读取会话失败")
 		return

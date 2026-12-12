@@ -93,7 +93,7 @@ func (a *App) loadSubscription(id int64, withModules bool) (*model.SubscriptionA
 		return nil, err
 	}
 	if withModules {
-		mods, err := a.loadSubscriptionModules(id, true)
+		mods, err := a.loadSubscriptionModules(id, false)
 		if err == nil {
 			sub.Modules = mods
 		}
