@@ -1,4 +1,6 @@
 import { ApiClient, NotePayload } from '../common/ApiClient';
+import { DuckDB } from '../common/DuckDB';
+import common from '@ohos.app.ability.common';
 import {
   AdminOverview,
   AppVersionRow,
@@ -27,26 +29,36 @@ import {
   NetValueRow,
   NoteRow,
   NotificationRow,
+  Overview,
   ProductRow,
+  ReturnChart,
   Profile,
   StockRow,
   TransferRow,
 } from '../common/Models';
 
-const BG: string = '#07111F';
-const CARD: string = '#0D1A2B';
-const CARD_ALT: string = '#081321';
-const TEXT: string = '#EEF6FF';
-const MUTED: string = '#8FA6BD';
-const ACCENT: string = '#9DFF5A';
-const CYAN: string = '#44D9FF';
-const UP: string = '#FF6B6B';
-const DOWN: string = '#3DDC97';
-const DANGER: string = '#FF7B7B';
+const BG: string = '#F5F5F5';
+const CARD: string = '#FFFFFF';
+const CARD_ALT: string = '#FAFAFA';
+const TEXT: string = '#212121';
+const MUTED: string = '#757575';
+const ACCENT: string = '#2196F3';
+const PRIMARY_DARK: string = '#1976D2';
+const CYAN: string = '#1976D2';
+const UP: string = '#F44336';
+const DOWN: string = '#4CAF50';
+const DANGER: string = '#F44336';
+const DIVIDER: string = '#E0E0E0';
 
 interface TabItem {
   id: string;
   label: string;
+}
+
+interface ProfitCell {
+  label: string;
+  value: number;
+  rate: number;
 }
 
 const TABS: TabItem[] = [
@@ -271,10 +283,171 @@ struct Index {
 
   @State statusMsg: string = '';
 
+  @State tab: string = 'home';
+  @State homeTab: string = 'mine';
+  @State addTab: string = 'asset';
+  @State moreTab: string = 'invest';
+  @State assetFormDate: string = todayStr();
+  @State assetFormTotal: string = '';
+  @State assetMsg: string = '';
+  @State assetBusy: boolean = false;
+  @State profitTab: string = 'day';
+  @State returnPeriod: string = 'this_month';
+  @State returnChart: ReturnChart | null = null;
+  @State returnStart: string = monthsAgo(1);
+  @State returnEnd: string = todayStr();
+  @State netPeriod: string = '6m';
+  @State cacheNote: string = '';
+  @State aboutOpen: boolean = false;
+
   private api: ApiClient = new ApiClient();
+  private db: DuckDB = new DuckDB();
 
   aboutToAppear(): void {
-    this.booting = false;
+    this.bootstrap();
+  }
+
+  private async bootstrap(): Promise<void> {
+    try {
+      await this.db.open(getContext(this) as common.UIAbilityContext);
+      const token = await this.db.get('auth_token');
+      const account = await this.db.get('auth_account');
+      if (token.length > 0) {
+        this.api.setToken(token);
+        this.account = account;
+        const rawUser = await this.db.get('auth_user');
+        if (rawUser.length > 0) {
+          try {
+            this.applyUser(JSON.parse(rawUser) as MMUser);
+          } catch (err) {
+          }
+        }
+        try {
+          const me = await this.api.me();
+          this.applyUser(me.user);
+          if (me.profile !== null) this.realName = me.profile.real_name;
+          await this.db.put('auth_user', JSON.stringify(me.user), 0);
+          this.loggedIn = true;
+          this.view = 'main';
+          this.tab = 'home';
+          await this.loadMain();
+          this.cacheNote = '已读取本地缓存';
+        } catch (err) {
+          const msg = (err as Error).message.toLowerCase();
+          if (msg.indexOf('401') >= 0 || msg.indexOf('unauthorized') >= 0 || msg.indexOf('invalid token') >= 0) {
+            this.api.setToken('');
+            await this.db.remove('auth_token');
+            this.loggedIn = false;
+          } else {
+            this.loggedIn = true;
+            this.view = 'main';
+            this.tab = 'home';
+            await this.loadMain();
+            this.cacheNote = '离线模式：显示本地缓存';
+          }
+        }
+      }
+    } catch (err) {
+    } finally {
+      this.booting = false;
+    }
+  }
+
+  private async cachePut(key: string, value: Object, ttl: number = 86400): Promise<void> {
+    try {
+      await this.db.put(key, JSON.stringify(value), ttl);
+    } catch (err) {
+    }
+  }
+
+  private async cacheGet<T>(key: string): Promise<T | null> {
+    try {
+      const raw = await this.db.get(key);
+      if (raw.length === 0) return null;
+      return JSON.parse(raw) as T;
+    } catch (err) {
+      return null;
+    }
+  }
+
+  private async loadMain(): Promise<void> {
+    this.loading = true;
+    this.error = '';
+    try {
+      await this.loadDashboard();
+      this.fundPage = 1;
+      this.investPage = 1;
+      this.fund = await this.api.fundSummary(1, 20, '', '', '', '');
+      await this.cachePut(`fund:${this.userUid}`, this.fund);
+      this.invest = await this.api.investSummary(1, 20, '', '', '', '');
+      await this.cachePut(`invest:${this.userUid}`, this.invest);
+      this.notes = await this.api.notes();
+      await this.cachePut(`notes:${this.userUid}`, this.notes);
+      await this.loadReturnChart();
+    } catch (err) {
+      const ov = await this.cacheGet<Overview>(`dashboard:${this.userUid}`);
+      if (ov !== null) {
+        this.applyOverview(ov);
+      }
+      const fund = await this.cacheGet<FundSummary>(`fund:${this.userUid}`);
+      if (fund !== null) this.fund = fund;
+      const invest = await this.cacheGet<InvestSummary>(`invest:${this.userUid}`);
+      if (invest !== null) this.invest = invest;
+      const notes = await this.cacheGet<NoteRow[]>(`notes:${this.userUid}`);
+      if (notes !== null) this.notes = notes;
+      const net = await this.cacheGet<NetValueRow[]>(`net:${this.userUid}`);
+      if (net !== null) { this.netValues = net; this.netSeries = net; }
+      const assets = await this.cacheGet<AssetRow[]>(`assets:${this.userUid}`);
+      if (assets !== null) this.assets = assets;
+      const rc = await this.cacheGet<ReturnChart>(`return:${this.userUid}:${this.returnPeriod}`);
+      if (rc !== null) this.returnChart = rc;
+      this.error = '网络不可用，当前显示本地缓存数据';
+    } finally {
+      this.loading = false;
+    }
+  }
+
+  private applyOverview(ov: Overview): void {
+    const asset = ov.latest_asset;
+    if (asset !== null) {
+      this.hasAsset = true;
+      this.assetDate = asset.asset_date;
+      this.totalAsset = asset.total_asset;
+      this.totalCash = asset.cash;
+      this.stockValue = asset.stock_value;
+      this.dailyProfit = asset.daily_profit;
+      this.dailyRate = asset.daily_rate;
+      this.weeklyProfit = asset.weekly_profit;
+      this.monthlyProfit = asset.monthly_profit;
+      this.assetNet = asset.net_value;
+    } else {
+      this.hasAsset = false;
+    }
+    const idx = ov.indices;
+    if (idx !== null) {
+      this.hasIndices = true;
+      this.shIndex = idx.shanghai_index;
+      this.shChange = idx.shanghai_change;
+      this.szIndex = idx.shenzhen_index;
+      this.szChange = idx.shenzhen_change;
+      this.cyIndex = idx.chinext_index;
+      this.cyChange = idx.chinext_change;
+    } else {
+      this.hasIndices = false;
+    }
+    this.dashUnread = ov.unread;
+    this.dashNotices = ov.notifications;
+    this.dashStocks = ov.my_stocks;
+  }
+
+  private async loadReturnChart(): Promise<void> {
+    try {
+      this.returnChart = await this.api.assetReturnChart(this.returnPeriod,
+        this.returnPeriod === 'custom' ? this.returnStart : '',
+        this.returnPeriod === 'custom' ? this.returnEnd : '');
+      await this.cachePut(`return:${this.userUid}:${this.returnPeriod}`, this.returnChart);
+    } catch (err) {
+    }
   }
 
   private isAdmin(): boolean {
@@ -314,8 +487,13 @@ struct Index {
         this.realName = me.profile.real_name;
       }
       this.loggedIn = true;
-      this.view = 'dashboard';
-      await this.loadView('dashboard');
+      this.view = 'main';
+      this.tab = 'home';
+      this.homeTab = 'mine';
+      await this.db.put('auth_token', result.token, 0);
+      await this.db.put('auth_account', this.account.trim(), 0);
+      await this.db.put('auth_user', JSON.stringify(result.user), 0);
+      await this.loadMain();
     } catch (err) {
       this.loginError = (err as Error).message;
     } finally {
@@ -325,7 +503,11 @@ struct Index {
 
   private logout(): void {
     this.api.setToken('');
+    this.db.remove('auth_token');
+    this.db.remove('auth_account');
     this.loggedIn = false;
+    this.view = 'main';
+    this.tab = 'home';
     this.password = '';
     this.hasAsset = false;
     this.hasIndices = false;
@@ -352,6 +534,10 @@ struct Index {
     this.view = id;
     this.transferMsg = '';
     this.noteMsg = '';
+    if (id === 'main') {
+      await this.loadMain();
+      return;
+    }
     await this.loadView(id);
   }
 
@@ -370,15 +556,14 @@ struct Index {
         this.stocks = await this.api.stocks();
         this.myStocks = await this.api.myStocks();
         this.indexRows = await this.api.indices();
-      } else if (id === 'transfers') {
+      } else if (id === 'transfers' || id === 'products' || id === 'investors') {
         this.detail = null;
         this.fund = await this.api.fundSummary(this.fundPage, 20, this.fundDate,
           this.fundProduct, this.fundInvestor, this.fundType);
-      } else if (id === 'products') {
-        this.detail = null;
-        this.invest = await this.api.investSummary(this.investPage, 20, this.investDateFilter,
-          this.investProductFilter, this.investManagerFilter, this.investTypeFilter);
+        await this.cachePut(`fund:${this.userUid}`, this.fund);
       } else if (id === 'ttrading') {
+        this.statusMsg = '';
+      } else if (id === 'about') {
         this.statusMsg = '';
       } else if (id === 'notifications') {
         const page = await this.api.notifications();
@@ -400,37 +585,13 @@ struct Index {
 
   private async loadDashboard(): Promise<void> {
     const ov = await this.api.overview();
-    const asset = ov.latest_asset;
-    if (asset !== null) {
-      this.hasAsset = true;
-      this.assetDate = asset.asset_date;
-      this.totalAsset = asset.total_asset;
-      this.totalCash = asset.cash;
-      this.stockValue = asset.stock_value;
-      this.dailyProfit = asset.daily_profit;
-      this.dailyRate = asset.daily_rate;
-      this.weeklyProfit = asset.weekly_profit;
-      this.monthlyProfit = asset.monthly_profit;
-      this.assetNet = asset.net_value;
-    } else {
-      this.hasAsset = false;
-    }
-    const idx = ov.indices;
-    if (idx !== null) {
-      this.hasIndices = true;
-      this.shIndex = idx.shanghai_index;
-      this.shChange = idx.shanghai_change;
-      this.szIndex = idx.shenzhen_index;
-      this.szChange = idx.shenzhen_change;
-      this.cyIndex = idx.chinext_index;
-      this.cyChange = idx.chinext_change;
-    } else {
-      this.hasIndices = false;
-    }
-    this.dashUnread = ov.unread;
-    this.dashNotices = ov.notifications;
-    this.dashStocks = ov.my_stocks;
+    this.applyOverview(ov);
     this.netSeries = await this.api.netValues(monthsAgo(6), todayStr());
+    this.netValues = this.netSeries;
+    this.assets = await this.api.dailyAssets(monthsAgo(6), todayStr());
+    await this.cachePut(`net:${this.userUid}`, this.netValues);
+    await this.cachePut(`assets:${this.userUid}`, this.assets);
+    await this.cachePut(`dashboard:${this.userUid}`, ov);
   }
 
   private async reloadFund(page: number = 1): Promise<void> {
@@ -924,6 +1085,141 @@ struct Index {
     }
   }
 
+  private profitRows(): ProfitCell[] {
+    const out: ProfitCell[] = [];
+    if (this.profitTab === 'day') {
+      const rows = this.assets.slice().reverse();
+      for (let i = 0; i < rows.length && i < 16; i++) {
+        out.push({ label: rows[i].asset_date.slice(5), value: rows[i].daily_profit, rate: rows[i].daily_rate });
+      }
+      return out;
+    }
+    const grouped: Map<string, ProfitCell> = new Map();
+    for (let i = 0; i < this.assets.length; i++) {
+      const row = this.assets[i];
+      const key = this.profitTab === 'month' ? row.asset_date.slice(0, 7) : row.asset_date.slice(0, 4);
+      const prev = grouped.get(key);
+      if (prev === undefined) {
+        grouped.set(key, { label: key, value: row.daily_profit, rate: row.daily_rate });
+      } else {
+        prev.value += row.daily_profit;
+        prev.rate += row.daily_rate;
+        grouped.set(key, prev);
+      }
+    }
+    grouped.forEach((value: ProfitCell, key: string) => {
+      out.push(value);
+    });
+    out.reverse();
+    return out.slice(0, 18);
+  }
+
+  private netSlice(): NetValueRow[] {
+    let size = this.netValues.length;
+    if (this.netPeriod === '1m') size = 22;
+    else if (this.netPeriod === '3m') size = 66;
+    else if (this.netPeriod === '6m') size = 132;
+    else if (this.netPeriod === '1y') size = 264;
+    return this.netValues.slice(Math.max(0, this.netValues.length - size));
+  }
+
+  private returnValues(): number[] {
+    if (this.returnChart === null) return [];
+    return this.returnChart.my_returns.slice(Math.max(0, this.returnChart.my_returns.length - 30));
+  }
+
+  private chartMin(values: number[]): number {
+    let min = 0;
+    for (let i = 0; i < values.length; i++) {
+      if (values[i] < min) min = values[i];
+    }
+    return min;
+  }
+
+  private chartMax(values: number[]): number {
+    let max = 1;
+    for (let i = 0; i < values.length; i++) {
+      if (values[i] > max) max = values[i];
+    }
+    return max;
+  }
+
+  private barHeight(value: number, min: number, max: number): number {
+    const span = max - min;
+    if (span <= 0) return 6;
+    const ratio = (value - min) / span;
+    return 6 + ratio * 58;
+  }
+
+  private async switchTab(tab: string): Promise<void> {
+    this.tab = tab;
+    this.view = 'main';
+    this.statusMsg = '';
+    if (tab === 'home') {
+      await this.loadView('dashboard');
+      if (this.homeTab === 'fund') await this.reloadInvest(1);
+    } else if (tab === 'more') {
+      await this.loadView('notes');
+      await this.reloadFund(1);
+      await this.reloadInvest(1);
+    } else if (tab === 'profile') {
+      this.statusMsg = '';
+    }
+  }
+
+  private async submitAsset(): Promise<void> {
+    if (this.assetBusy) return;
+    const total = Number(this.assetFormTotal);
+    if (this.assetFormDate.length === 0 || total <= 0) {
+      this.assetMsg = '请填写日期与总资产';
+      return;
+    }
+    this.assetBusy = true;
+    this.assetMsg = '';
+    try {
+      await this.api.addAsset({ asset_date: this.assetFormDate, total_asset: total });
+      this.assetMsg = '资产记录已提交';
+      this.assetFormTotal = '';
+      await this.loadDashboard();
+      this.assets = await this.api.dailyAssets(monthsAgo(6), todayStr());
+    } catch (err) {
+      this.assetMsg = (err as Error).message;
+    } finally {
+      this.assetBusy = false;
+    }
+  }
+
+  private async checkUpdate(): Promise<void> {
+    try {
+      const latest = await this.api.latestApp('android');
+      this.statusMsg = `最新版本 ${latest.version}，可在设置中检查更新或前往下载页。`;
+    } catch (err) {
+      this.statusMsg = (err as Error).message;
+    }
+  }
+
+  private async clearCache(): Promise<void> {
+    await this.db.clear();
+    this.cacheNote = '缓存已清理';
+    this.statusMsg = '本地缓存已清理';
+  }
+
+  private subTitle(): string {
+    if (this.view === 'settings') return '个人设置';
+    if (this.view === 'feedback') return '帮助与反馈';
+    if (this.view === 'admin') return '管理后台';
+    if (this.view === 'notifications') return '通知中心';
+    if (this.view === 'notes') return '炒股笔记';
+    if (this.view === 'investors') return '我的投资人';
+    if (this.view === 'products') return '基金产品';
+    if (this.view === 'assets') return '资产记录';
+    if (this.view === 'net') return '净值明细';
+    if (this.view === 'stocks') return '交易持仓';
+    if (this.view === 'ttrading') return '做T记录';
+    if (this.view === 'about') return '关于 888';
+    return '888';
+  }
+
   @Builder
   private mark() {
     Text('888')
@@ -932,7 +1228,7 @@ struct Index {
       .textAlign(TextAlign.Center)
       .fontSize(14)
       .fontWeight(FontWeight.Bold)
-      .fontColor('#071108')
+      .fontColor('#FFFFFF')
       .backgroundColor(ACCENT)
       .borderRadius(12)
   }
@@ -940,15 +1236,10 @@ struct Index {
   @Builder
   private panelHead(eyebrow: string, title: string) {
     Column() {
-      Text(eyebrow)
-        .fontSize(9)
-        .letterSpacing(2)
-        .fontColor(CYAN)
       Text(title)
         .fontSize(16)
         .fontWeight(FontWeight.Bold)
         .fontColor(TEXT)
-        .margin({ top: 3 })
     }
     .alignItems(HorizontalAlign.Start)
     .width('100%')
@@ -975,7 +1266,8 @@ struct Index {
     .layoutWeight(1)
     .padding(12)
     .backgroundColor(CARD)
-    .borderRadius(12)
+    .borderRadius(10)
+    .border({ width: 1, color: DIVIDER })
   }
 
   @Builder
@@ -1037,7 +1329,7 @@ struct Index {
         .width('100%')
         .backgroundColor(CARD)
         .fontColor(TEXT)
-        .placeholderColor('#5B7189')
+        .placeholderColor('#9E9E9E')
         .borderRadius(12)
         .margin({ top: 6, bottom: 14 })
 
@@ -1054,7 +1346,7 @@ struct Index {
         .width('100%')
         .backgroundColor(CARD)
         .fontColor(TEXT)
-        .placeholderColor('#5B7189')
+        .placeholderColor('#9E9E9E')
         .borderRadius(12)
         .margin({ top: 6, bottom: 14 })
 
@@ -1070,7 +1362,7 @@ struct Index {
         .width('100%')
         .height(48)
         .fontSize(15)
-        .fontColor('#071108')
+        .fontColor('#FFFFFF')
         .backgroundColor(ACCENT)
         .borderRadius(12)
         .enabled(!this.loginBusy)
@@ -1091,118 +1383,194 @@ struct Index {
   }
 
   @Builder
+  private topTab(label: string, active: boolean, onTap: () => void) {
+    Text(label)
+      .fontSize(16)
+      .fontWeight(active ? FontWeight.Bold : FontWeight.Normal)
+      .fontColor('#FFFFFF')
+      .opacity(active ? 1 : 0.62)
+      .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+      .onClick(onTap)
+  }
+
+  @Builder
+  private appBar() {
+    Row() {
+      if (this.view !== 'main') {
+        Text('‹')
+          .fontSize(34)
+          .fontColor('#FFFFFF')
+          .width(42)
+          .textAlign(TextAlign.Center)
+          .onClick(() => {
+            this.view = 'main';
+          })
+        Text(this.subTitle())
+          .fontSize(18)
+          .fontWeight(FontWeight.Bold)
+          .fontColor('#FFFFFF')
+        Blank()
+      } else if (this.tab === 'home') {
+        Row() {
+          this.topTab('我的', this.homeTab === 'mine', () => {
+            this.homeTab = 'mine';
+          })
+          this.topTab('基金', this.homeTab === 'fund', () => {
+            this.homeTab = 'fund';
+            this.reloadInvest(1);
+          })
+        }
+        Blank()
+        Text('＋')
+          .fontSize(28)
+          .fontColor('#FFFFFF')
+          .width(44)
+          .textAlign(TextAlign.Center)
+          .onClick(() => {
+            this.tab = 'add';
+            this.addTab = 'asset';
+          })
+      } else if (this.tab === 'add') {
+        Row() {
+          this.topTab('资产记录', this.addTab === 'asset', () => {
+            this.addTab = 'asset';
+          })
+          this.topTab('投资记录', this.addTab === 'transfer', () => {
+            this.addTab = 'transfer';
+          })
+        }
+        Blank()
+      } else {
+        Text(this.tab === 'more' ? '更多' : '我')
+          .fontSize(18)
+          .fontWeight(FontWeight.Bold)
+          .fontColor('#FFFFFF')
+        Blank()
+        if (this.tab === 'more') {
+          Text('⟳')
+            .fontSize(20)
+            .fontColor('#FFFFFF')
+            .width(44)
+            .textAlign(TextAlign.Center)
+            .onClick(() => {
+              this.reloadFund(1);
+              this.reloadInvest(1);
+              this.statusMsg = '已刷新';
+            })
+        }
+      }
+    }
+    .width('100%')
+    .height(56)
+    .padding({ left: 6, right: 8 })
+    .backgroundColor(ACCENT)
+    .alignItems(VerticalAlign.Center)
+  }
+
+  @Builder
+  private bottomItem(id: string, label: string) {
+    Column() {
+      Text(label === '添加' ? '＋' : label === '首页' ? '⌂' : label === '更多' ? '≡' : '○')
+        .fontSize(label === '添加' ? 24 : 18)
+        .fontColor(this.tab === id ? ACCENT : '#9E9E9E')
+        .height(26)
+        .textAlign(TextAlign.Center)
+      Text(label)
+        .fontSize(11)
+        .fontColor(this.tab === id ? ACCENT : '#9E9E9E')
+        .margin({ top: 1 })
+    }
+    .layoutWeight(1)
+    .height(56)
+    .justifyContent(FlexAlign.Center)
+    .onClick(() => {
+      this.switchTab(id);
+    })
+  }
+
+  @Builder
+  private bottomNav() {
+    Row() {
+      this.bottomItem('home', '首页')
+      this.bottomItem('more', '更多')
+      this.bottomItem('add', '添加')
+      this.bottomItem('profile', '我')
+    }
+    .width('100%')
+    .height(58)
+    .backgroundColor('#FFFFFF')
+    .border({ width: { top: 1 }, color: DIVIDER })
+  }
+
+  @Builder
   private mainView() {
     Column() {
-      Row() {
-        this.mark()
-        Column() {
-          Text('888.zmvip.cn')
-            .fontSize(16)
-            .fontWeight(FontWeight.Bold)
-            .fontColor(TEXT)
-          Text(this.userGroupLabel())
-            .fontSize(10)
-            .fontColor(CYAN)
-            .margin({ top: 3 })
-        }
-        .alignItems(HorizontalAlign.Start)
-        .margin({ left: 10 })
-        Blank()
-        Column() {
-          Text(this.nickname.length > 0 ? this.nickname : this.username)
-            .fontSize(12)
-            .fontColor(TEXT)
-          Text(`UID ${this.userUid}`)
-            .fontSize(10)
-            .fontColor(MUTED)
-            .margin({ top: 2 })
-        }
-        .alignItems(HorizontalAlign.End)
-        Button('退出')
-          .height(30)
-          .fontSize(11)
-          .fontColor(MUTED)
-          .backgroundColor(CARD)
-          .borderRadius(8)
-          .margin({ left: 10 })
-          .onClick(() => {
-            this.logout();
-          })
-      }
-      .width('100%')
-      .padding({ left: 16, right: 16, top: 14, bottom: 10 })
-
-      Scroll() {
-        Row() {
-          ForEach(this.visibleTabs(), (tab: TabItem) => {
-            Button(tab.label)
-              .height(34)
-              .fontSize(12)
-              .fontColor(this.view === tab.id ? '#071108' : MUTED)
-              .backgroundColor(this.view === tab.id ? ACCENT : CARD)
-              .borderRadius(9)
-              .margin({ right: 8 })
-              .onClick(() => {
-                this.selectView(tab.id);
-              })
-          }, (tab: TabItem) => tab.id)
-        }
-        .padding({ left: 16, right: 16 })
-      }
-      .scrollable(ScrollDirection.Horizontal)
-      .scrollBar(BarState.Off)
-      .width('100%')
-      .margin({ bottom: 8 })
-
-      Scroll() {
-        Column() {
-          if (this.error.length > 0) {
-            Text(this.error)
-              .width('100%')
-              .fontSize(12)
-              .fontColor('#FFB86B')
-              .padding(10)
-              .backgroundColor('#241A12')
-              .borderRadius(10)
-              .margin({ bottom: 10 })
+      this.appBar()
+      if (this.view !== 'main') {
+        Scroll() {
+          Column() {
+            this.subPageView()
+            if (this.actionOpen) { this.actionDialog() }
+            if (this.editOpen) { this.editInvestorDialog() }
+            if (this.detail !== null || this.detailBusy) { this.detailCard() }
           }
-          if (this.loading) {
-            Text('加载中…')
-              .fontSize(12)
-              .fontColor(MUTED)
-              .margin({ bottom: 8 })
-          }
-          if (this.view === 'dashboard') {
-            this.dashboardView()
-          } else if (this.view === 'assets') {
-            this.assetsView()
-          } else if (this.view === 'net') {
-            this.netView()
-          } else if (this.view === 'stocks') {
-            this.stocksView()
-          } else if (this.view === 'ttrading') {
-            this.ttradingView()
-          } else if (this.view === 'transfers') {
-            this.fundView()
-          } else if (this.view === 'products') {
-            this.investView()
-          } else if (this.view === 'notifications') {
-            this.notificationsView()
-          } else if (this.view === 'notes') {
-            this.notesView()
-          } else if (this.view === 'feedback') {
-            this.feedbackView()
-          } else if (this.view === 'settings') {
-            this.settingsView()
-          } else if (this.view === 'admin') {
-            this.adminView()
-          }
+          .width('100%')
+          .padding(12)
         }
-        .width('100%')
-        .padding({ left: 16, right: 16, bottom: 24 })
+        .layoutWeight(1)
+        .scrollBar(BarState.Off)
+      } else if (this.tab === 'home') {
+        Scroll() {
+          Column() {
+            if (this.homeTab === 'mine') {
+              this.homeMineView()
+            } else {
+              this.homeFundView()
+            }
+            if (this.actionOpen) { this.actionDialog() }
+            if (this.editOpen) { this.editInvestorDialog() }
+            if (this.detail !== null || this.detailBusy) { this.detailCard() }
+          }
+          .width('100%')
+          .padding({ left: 10, right: 10, bottom: 16 })
+        }
+        .layoutWeight(1)
+        .scrollBar(BarState.Off)
+      } else if (this.tab === 'add') {
+        Scroll() {
+          Column() {
+            this.addView()
+          }
+          .width('100%')
+          .padding(12)
+        }
+        .layoutWeight(1)
+        .scrollBar(BarState.Off)
+      } else if (this.tab === 'more') {
+        Scroll() {
+          Column() {
+            this.moreView()
+            if (this.actionOpen) { this.actionDialog() }
+            if (this.editOpen) { this.editInvestorDialog() }
+            if (this.detail !== null || this.detailBusy) { this.detailCard() }
+          }
+          .width('100%')
+          .padding({ left: 10, right: 10, bottom: 16 })
+        }
+        .layoutWeight(1)
+        .scrollBar(BarState.Off)
+      } else {
+        Scroll() {
+          Column() {
+            this.profileView()
+          }
+          .width('100%')
+          .padding(12)
+        }
+        .layoutWeight(1)
+        .scrollBar(BarState.Off)
       }
-      .layoutWeight(1)
-      .scrollBar(BarState.Off)
+      this.bottomNav()
     }
     .width('100%')
     .height('100%')
@@ -1210,134 +1578,836 @@ struct Index {
   }
 
   @Builder
-  private dashboardView() {
+  private subPageView() {
+    if (this.view === 'settings') {
+      this.settingsView()
+    } else if (this.view === 'feedback') {
+      this.feedbackView()
+    } else if (this.view === 'admin') {
+      this.adminView()
+    } else if (this.view === 'notifications') {
+      this.notificationsView()
+    } else if (this.view === 'notes') {
+      this.notesView()
+    } else if (this.view === 'assets') {
+      this.assetsView()
+    } else if (this.view === 'net') {
+      this.netView()
+    } else if (this.view === 'stocks') {
+      this.stocksView()
+    } else if (this.view === 'ttrading') {
+      this.ttradingView()
+    } else if (this.view === 'investors') {
+      this.investorsView()
+    } else if (this.view === 'products') {
+      this.fundProductsView()
+    } else if (this.view === 'about') {
+      this.aboutView()
+    }
+  }
+
+  @Builder
+  private cardTitle(title: string) {
+    Text(title)
+      .fontSize(16)
+      .fontWeight(FontWeight.Bold)
+      .fontColor(TEXT)
+      .width('100%')
+      .margin({ bottom: 12 })
+  }
+
+  @Builder
+  private labeledValue(label: string, value: string, color: string) {
+    Column() {
+      Text(label).fontSize(12).fontColor(MUTED)
+      Text(value).fontSize(18).fontWeight(FontWeight.Bold).fontColor(color).margin({ top: 4 })
+    }
+    .layoutWeight(1)
+    .alignItems(HorizontalAlign.Start)
+  }
+
+  @Builder
+  private barChart(values: number[], color: string, min: number, max: number) {
     Row() {
-      this.stat('总资产', this.hasAsset ? `¥${money(this.totalAsset)}` : '—', ACCENT,
-        this.hasAsset ? this.assetDate : '暂无资产记录')
-      Column() {}.width(10)
-      this.stat('今日盈亏', this.hasAsset ? signedMoney(this.dailyProfit) : '—',
-        toneColor(this.dailyProfit), this.hasAsset ? signedPct(this.dailyRate) : '—')
+      ForEach(values, (value: number, index: number) => {
+        Column()
+          .width(7)
+          .height(this.barHeight(value, min, max))
+          .backgroundColor(color)
+          .borderRadius(2)
+          .margin({ right: 3 })
+      }, (value: number, index: number) => `${index}-${value}`)
     }
     .width('100%')
-    .margin({ bottom: 10 })
+    .height(72)
+    .alignItems(VerticalAlign.Bottom)
+  }
 
-    Row() {
-      this.stat('本周盈亏', this.hasAsset ? signedMoney(this.weeklyProfit) : '—',
-        toneColor(this.weeklyProfit), '最近一次记录')
-      Column() {}.width(10)
-      this.stat('本月盈亏', this.hasAsset ? signedMoney(this.monthlyProfit) : '—',
-        toneColor(this.monthlyProfit), '最近一次记录')
+  @Builder
+  private homeMineView() {
+    if (this.cacheNote.length > 0) {
+      Text(this.cacheNote).fontSize(10).fontColor(MUTED).width('100%').margin({ bottom: 6 })
     }
-    .width('100%')
-    .margin({ bottom: 12 })
-
     Column() {
-      this.panelHead('NET VALUE', '净值走势')
-      if (this.netSeries.length > 0) {
-        this.kv('最新净值', Number(this.netSeries[this.netSeries.length - 1].net_value).toFixed(6), CYAN)
-        this.kv('记录数', `${this.netSeries.length} 条`, TEXT)
-        ForEach(this.netSeries.slice(-5), (row: NetValueRow) => {
-          this.kv(dateText(row.value_date), Number(row.net_value).toFixed(6), toneColor(row.daily_change))
-        }, (row: NetValueRow) => `${row.id}`)
-      } else {
-        Text('暂无净值记录').fontSize(12).fontColor(MUTED)
-      }
-    }
-    .width('100%')
-    .padding(14)
-    .backgroundColor(CARD)
-    .borderRadius(14)
-    .margin({ bottom: 12 })
-
-    Column() {
-      this.panelHead('MARKET', '指数行情')
-      if (this.hasIndices) {
-        this.kv('上证指数', money(this.shIndex), TEXT)
-        this.kv('涨跌幅', signedPct(this.shChange), toneColor(this.shChange))
-        this.kv('深证成指', money(this.szIndex), TEXT)
-        this.kv('涨跌幅', signedPct(this.szChange), toneColor(this.szChange))
-        this.kv('创业板指', money(this.cyIndex), TEXT)
-        this.kv('涨跌幅', signedPct(this.cyChange), toneColor(this.cyChange))
-      } else {
-        Text('暂无指数数据').fontSize(12).fontColor(MUTED)
-      }
-    }
-    .width('100%')
-    .padding(14)
-    .backgroundColor(CARD)
-    .borderRadius(14)
-    .margin({ bottom: 12 })
-
-    Column() {
+      Text('总资产').fontSize(14).fontColor(MUTED)
+      Text(this.hasAsset ? `¥${money(this.totalAsset)}` : '¥0.00')
+        .fontSize(32).fontWeight(FontWeight.Bold).fontColor(TEXT).margin({ top: 6 })
       Row() {
-        this.panelHead('NOTICES', '最新通知')
-        Blank()
-        Text(`${this.dashUnread} 未读`).fontSize(10).fontColor(CYAN)
+        this.labeledValue('日收益', this.hasAsset ? signedMoney(this.dailyProfit) : '¥0.00',
+          this.hasAsset ? toneColor(this.dailyProfit) : MUTED)
+        this.labeledValue('日收益率', this.hasAsset ? signedPct(this.dailyRate) : '0.00%',
+          this.hasAsset ? toneColor(this.dailyRate) : MUTED)
+      }
+      .width('100%').margin({ top: 14 })
+      Text(this.hasAsset ? `更新于 ${this.assetDate}` : '暂无资产记录').fontSize(10).fontColor(MUTED).margin({ top: 8 })
+    }
+    .width('100%').padding(16).backgroundColor(CARD).borderRadius(10)
+    .shadow({ radius: 2, color: '#14000000', offsetY: 1 }).margin({ top: 8 })
+
+    Column() {
+      this.cardTitle('大盘指数')
+      Row() {
+        this.indexCell('上证指数', this.shIndex, this.shChange)
+        Column().width(1).height(52).backgroundColor(DIVIDER)
+        this.indexCell('深证成指', this.szIndex, this.szChange)
+        Column().width(1).height(52).backgroundColor(DIVIDER)
+        this.indexCell('创业板指', this.cyIndex, this.cyChange)
       }
       .width('100%')
-      if (this.dashNotices.length > 0) {
-        ForEach(this.dashNotices, (item: NotificationRow) => {
+    }
+    .width('100%').padding(16).backgroundColor(CARD).borderRadius(10)
+    .shadow({ radius: 2, color: '#14000000', offsetY: 1 }).margin({ top: 8 })
+
+    Column() {
+      this.cardTitle('收益明细')
+      Row() {
+        this.labeledValue('日收益', signedMoney(this.dailyProfit), toneColor(this.dailyProfit))
+        this.labeledValue('近7日收益', signedMoney(this.weeklyProfit), toneColor(this.weeklyProfit))
+        this.labeledValue('月收益', signedMoney(this.monthlyProfit), toneColor(this.monthlyProfit))
+      }
+      .width('100%')
+      Row() {
+        this.segment('日收益', this.profitTab === 'day', () => { this.profitTab = 'day'; })
+        this.segment('月收益', this.profitTab === 'month', () => { this.profitTab = 'month'; })
+        this.segment('年收益', this.profitTab === 'year', () => { this.profitTab = 'year'; })
+      }
+      .width('100%').margin({ top: 12 })
+      Column() {
+        if (this.profitRows().length === 0) {
+          Text('暂无收益记录').fontSize(12).fontColor(MUTED).padding(12)
+        }
+        ForEach(this.profitRows(), (row: ProfitCell) => {
+          Row() {
+            Text(row.label).fontSize(12).fontColor(MUTED).width(70)
+            Text(signedMoney(row.value)).fontSize(13).fontWeight(FontWeight.Bold).fontColor(toneColor(row.value))
+            Blank()
+            Text(signedPct(row.rate)).fontSize(11).fontColor(toneColor(row.rate))
+          }
+          .width('100%').padding({ top: 7, bottom: 7 }).border({ width: { bottom: 1 }, color: DIVIDER })
+        }, (row: ProfitCell) => row.label)
+      }
+      .width('100%').margin({ top: 8 })
+    }
+    .width('100%').padding(16).backgroundColor(CARD).borderRadius(10)
+    .shadow({ radius: 2, color: '#14000000', offsetY: 1 }).margin({ top: 8 })
+
+    Column() {
+      this.cardTitle('收益率走势')
+      Row() {
+        this.segment('本月', this.returnPeriod === 'this_month', () => { this.returnPeriod = 'this_month'; this.loadReturnChart(); })
+        this.segment('上月', this.returnPeriod === 'last_month', () => { this.returnPeriod = 'last_month'; this.loadReturnChart(); })
+        this.segment('本年', this.returnPeriod === 'this_year', () => { this.returnPeriod = 'this_year'; this.loadReturnChart(); })
+        this.segment('全部', this.returnPeriod === 'all', () => { this.returnPeriod = 'all'; this.loadReturnChart(); })
+        this.segment('自定义', this.returnPeriod === 'custom', () => { this.returnPeriod = 'custom'; })
+      }
+      .width('100%')
+      if (this.returnPeriod === 'custom') {
+        Row() {
+          TextInput({ placeholder: '开始', text: this.returnStart })
+            .onChange((value: string) => { this.returnStart = value; })
+            .height(32).layoutWeight(1).fontSize(11).backgroundColor(CARD_ALT).borderRadius(6)
+          TextInput({ placeholder: '结束', text: this.returnEnd })
+            .onChange((value: string) => { this.returnEnd = value; })
+            .height(32).layoutWeight(1).fontSize(11).backgroundColor(CARD_ALT).borderRadius(6).margin({ left: 6 })
+          Button('确定').height(32).fontSize(11).fontColor('#FFFFFF').backgroundColor(ACCENT)
+            .borderRadius(6).margin({ left: 6 }).onClick(() => { this.loadReturnChart(); })
+        }
+        .width('100%').margin({ top: 8 })
+      }
+      if (this.returnChart !== null) {
+        Text(`我的账户 ${signedPct(this.returnChart.my_cumulative_return)}  ·  上证 ${signedPct(this.returnChart.shanghai_cumulative_return)}`)
+          .fontSize(11).fontColor(MUTED).margin({ top: 10 })
+        this.barChart(this.returnValues(), toneColor(this.returnChart.my_cumulative_return),
+          this.chartMin(this.returnValues()), this.chartMax(this.returnValues()))
+        Row() {
+          Text(`跑赢大盘  ${signedPct(this.returnChart.outperform)}`)
+            .fontSize(16).fontWeight(FontWeight.Bold).fontColor(toneColor(this.returnChart.outperform))
+          Blank()
+          Text(`${this.returnChart.start_date} ~ ${this.returnChart.end_date}`).fontSize(10).fontColor(MUTED)
+        }
+        .width('100%').margin({ top: 8 })
+        Row() {
+          this.labeledValue('我的累计', signedPct(this.returnChart.my_cumulative_return), toneColor(this.returnChart.my_cumulative_return))
+          this.labeledValue('我的当日', signedPct(this.returnChart.my_daily_return), toneColor(this.returnChart.my_daily_return))
+          this.labeledValue('上证当日', signedPct(this.returnChart.shanghai_daily_return), toneColor(this.returnChart.shanghai_daily_return))
+        }
+        .width('100%').margin({ top: 10 })
+      } else {
+        Text('暂无收益率数据').fontSize(12).fontColor(MUTED).margin({ top: 10 })
+      }
+    }
+    .width('100%').padding(16).backgroundColor(CARD).borderRadius(10)
+    .shadow({ radius: 2, color: '#14000000', offsetY: 1 }).margin({ top: 8 })
+
+    Column() {
+      this.cardTitle('资产记录')
+      if (this.assets.length === 0) {
+        Text('暂无资产记录').fontSize(12).fontColor(MUTED)
+      }
+      ForEach(this.assets.slice().reverse().slice(0, 20), (row: AssetRow) => {
+        Row() {
           Column() {
-            Text(item.title)
-              .fontSize(13)
-              .fontWeight(FontWeight.Bold)
-              .fontColor(TEXT)
-            Text(item.content)
-              .fontSize(11)
-              .fontColor(MUTED)
-              .maxLines(2)
-              .textOverflow({ overflow: TextOverflow.Ellipsis })
-              .margin({ top: 4 })
-            Text(dateTime(item.created_at))
-              .fontSize(10)
-              .fontColor('#5B7189')
-              .margin({ top: 4 })
+            Text(row.asset_date).fontSize(14).fontWeight(FontWeight.Bold).fontColor(TEXT)
+            Row() {
+              Text(`净值 ${Number(row.net_value).toFixed(4)}`).fontSize(11).fontColor(MUTED).margin({ right: 10 })
+              Text(`日盈亏 ${signedMoney(row.daily_profit)}`).fontSize(11).fontColor(toneColor(row.daily_profit)).margin({ right: 10 })
+              Text(`收益率 ${signedPct(row.daily_rate)}`).fontSize(11).fontColor(toneColor(row.daily_rate))
+            }
+            .margin({ top: 4 })
           }
           .alignItems(HorizontalAlign.Start)
-          .width('100%')
-          .padding({ top: 8, bottom: 8 })
-          .onClick(() => {
-            this.selectView('notifications');
-          })
-        }, (item: NotificationRow) => `${item.id}`)
-      } else {
-        Text('暂无通知').fontSize(12).fontColor(MUTED)
+          Blank()
+          Text(`¥${money(row.total_asset)}`).fontSize(16).fontWeight(FontWeight.Bold).fontColor(ACCENT)
+        }
+        .width('100%').padding({ top: 10, bottom: 10 }).border({ width: { bottom: 1 }, color: DIVIDER })
+      }, (row: AssetRow) => `${row.id}`)
+      Row() {
+        Text('查看全部').fontSize(12).fontColor(ACCENT).onClick(() => { this.selectView('assets'); })
+        Blank()
+        Text(`${this.assets.length} 条记录`).fontSize(11).fontColor(MUTED)
       }
+      .width('100%').margin({ top: 10 })
     }
-    .width('100%')
-    .padding(14)
-    .backgroundColor(CARD)
-    .borderRadius(14)
-    .margin({ bottom: 12 })
+    .width('100%').padding(16).backgroundColor(CARD).borderRadius(10)
+    .shadow({ radius: 2, color: '#14000000', offsetY: 1 }).margin({ top: 8 })
 
     Column() {
       Row() {
-        this.panelHead('HOLDINGS', '我的持仓')
+        this.cardTitle('净值走势图')
         Blank()
-        Button('查看全部')
-          .height(28)
-          .fontSize(11)
-          .fontColor(MUTED)
-          .backgroundColor(CARD_ALT)
-          .borderRadius(8)
-          .onClick(() => {
-            this.selectView('stocks');
-          })
       }
-      .width('100%')
-      if (this.dashStocks.length > 0) {
-        ForEach(this.dashStocks, (row: MyStockRow) => {
-          this.kv(`${row.stock_name.length > 0 ? row.stock_name : row.stock_code}`,
-            `${signedPct(row.change_percent)}`, toneColor(row.change_percent))
-        }, (row: MyStockRow) => `${row.id}`)
+      Row() {
+        this.segment('1月', this.netPeriod === '1m', () => { this.netPeriod = '1m'; })
+        this.segment('3月', this.netPeriod === '3m', () => { this.netPeriod = '3m'; })
+        this.segment('6月', this.netPeriod === '6m', () => { this.netPeriod = '6m'; })
+        this.segment('1年', this.netPeriod === '1y', () => { this.netPeriod = '1y'; })
+        this.segment('全部', this.netPeriod === 'all', () => { this.netPeriod = 'all'; })
+      }
+      .width('100%').margin({ bottom: 10 })
+      if (this.netSlice().length === 0) {
+        Text('暂无净值记录').fontSize(12).fontColor(MUTED)
       } else {
-        Text('暂无持仓').fontSize(12).fontColor(MUTED)
+        Row() {
+          ForEach(this.netSlice(), (row: NetValueRow) => {
+            Column().width(5).height(6 + Math.abs(row.net_value) * 22).backgroundColor(ACCENT)
+              .borderRadius(2).margin({ right: 3 })
+          }, (row: NetValueRow) => `${row.id}`)
+        }
+        .width('100%').height(72).alignItems(VerticalAlign.Bottom)
+        Row() {
+          Text('最新净值').fontSize(11).fontColor(MUTED)
+          Blank()
+          Text(Number(this.netSlice()[this.netSlice().length - 1].net_value).toFixed(4))
+            .fontSize(14).fontWeight(FontWeight.Bold).fontColor(ACCENT)
+        }
+        .width('100%').margin({ top: 6 })
       }
     }
-    .width('100%')
-    .padding(14)
-    .backgroundColor(CARD)
-    .borderRadius(14)
+    .width('100%').padding(16).backgroundColor(CARD).borderRadius(10)
+    .shadow({ radius: 2, color: '#14000000', offsetY: 1 }).margin({ top: 8, bottom: 8 })
+  }
+
+  @Builder
+  private indexCell(name: string, value: number, change: number) {
+    Column() {
+      Text(name).fontSize(12).fontWeight(FontWeight.Bold).fontColor(TEXT)
+      Text(money(value)).fontSize(16).fontWeight(FontWeight.Bold).fontColor(TEXT).margin({ top: 4 })
+      Text(signedPct(change)).fontSize(12).fontColor(toneColor(change)).margin({ top: 2 })
+    }
+    .layoutWeight(1)
+    .alignItems(HorizontalAlign.Center)
+  }
+
+  @Builder
+  private segment(label: string, active: boolean, onTap: () => void) {
+    Text(label)
+      .fontSize(12)
+      .fontColor(active ? '#FFFFFF' : MUTED)
+      .backgroundColor(active ? ACCENT : CARD_ALT)
+      .padding({ left: 8, right: 8, top: 5, bottom: 5 })
+      .borderRadius(4)
+      .margin({ right: 5 })
+      .onClick(onTap)
+  }
+
+  @Builder
+  private homeFundView() {
+    if (this.investMsg.length > 0) {
+      Text(this.investMsg).fontSize(11).fontColor(ACCENT).width('100%')
+        .padding(8).backgroundColor('#E3F2FD').borderRadius(6).margin({ bottom: 8 })
+    }
+    Column() {
+      this.cardTitle('对外投资')
+      Row() {
+        this.labeledValue('总资产', this.invest !== null ? `¥${money(this.invest.totals.total_asset)}` : '¥0.00', TEXT)
+        this.labeledValue('本金', this.invest !== null ? `¥${money(this.invest.totals.total_principal)}` : '¥0.00', TEXT)
+      }
+      .width('100%')
+      Row() {
+        this.labeledValue('总盈亏', this.invest !== null ? signedMoney(this.invest.totals.total_profit) : '¥0.00',
+          this.invest !== null ? toneColor(this.invest.totals.total_profit) : MUTED)
+        this.labeledValue('日盈亏', this.invest !== null ? signedMoney(this.invest.totals.daily_profit) : '¥0.00',
+          this.invest !== null ? toneColor(this.invest.totals.daily_profit) : MUTED)
+      }
+      .width('100%').margin({ top: 12 })
+    }
+    .width('100%').padding(16).backgroundColor(CARD).borderRadius(10)
+    .shadow({ radius: 2, color: '#14000000', offsetY: 1 }).margin({ top: 8 })
+
+    Column() {
+      this.cardTitle('投资基金')
+      if (this.invest === null || this.invest.invest_records.length === 0) {
+        Text('暂无投资基金').fontSize(12).fontColor(MUTED).padding(8)
+      }
+      ForEach(this.invest !== null ? this.invest.invest_records : [], (row: InvestRecord) => {
+        Column() {
+          Row() {
+            Text(row.manager_name.length > 0 ? row.manager_name : `ID:${row.manager_id}`)
+              .fontSize(14).fontWeight(FontWeight.Bold).fontColor(ACCENT)
+            Blank()
+            Text(`¥${money(row.total_asset)}`).fontSize(14).fontWeight(FontWeight.Bold).fontColor(TEXT)
+          }
+          .width('100%')
+          Row() {
+            Text(row.product_id).fontSize(12).fontColor(MUTED)
+            Blank()
+            Text(`本金 ¥${money(row.principal)}  ·  ${money(row.shares)} 份`)
+              .fontSize(11).fontColor(MUTED)
+          }
+          .width('100%').margin({ top: 6 })
+          Row() {
+            Text(`盈亏 ${signedMoney(row.profit)}`).fontSize(13).fontColor(toneColor(row.profit))
+            Blank()
+            Text('查看详情 ›').fontSize(11).fontColor(ACCENT)
+          }
+          .width('100%').margin({ top: 6 })
+        }
+        .width('100%').padding({ top: 10, bottom: 10 }).border({ width: { bottom: 1 }, color: DIVIDER })
+        .onClick(() => { this.openInvestDetail(row); })
+      }, (row: InvestRecord) => `${row.manager_id}-${row.product_id}`)
+    }
+    .width('100%').padding(16).backgroundColor(CARD).borderRadius(10)
+    .shadow({ radius: 2, color: '#14000000', offsetY: 1 }).margin({ top: 8 })
+
+    Column() {
+      this.cardTitle('资金流水记录')
+      Row() {
+        TextInput({ placeholder: '日期', text: this.investDateFilter })
+          .onChange((value: string) => { this.investDateFilter = value; })
+          .height(34).layoutWeight(1).fontSize(11).backgroundColor(CARD_ALT).borderRadius(6)
+        TextInput({ placeholder: '产品', text: this.investProductFilter })
+          .onChange((value: string) => { this.investProductFilter = value; })
+          .height(34).layoutWeight(1).fontSize(11).backgroundColor(CARD_ALT).borderRadius(6).margin({ left: 4 })
+      }
+      .width('100%')
+      Row() {
+        TextInput({ placeholder: '基金经理', text: this.investManagerFilter })
+          .onChange((value: string) => { this.investManagerFilter = value; })
+          .height(34).layoutWeight(1).fontSize(11).backgroundColor(CARD_ALT).borderRadius(6)
+        TextInput({ placeholder: '类型 in/out', text: this.investTypeFilter })
+          .onChange((value: string) => { this.investTypeFilter = value; })
+          .height(34).layoutWeight(1).fontSize(11).backgroundColor(CARD_ALT).borderRadius(6).margin({ left: 4 })
+      }
+      .width('100%').margin({ top: 6 })
+      Row() {
+        Button('查询').height(30).fontSize(11).fontColor('#FFFFFF').backgroundColor(ACCENT).borderRadius(6)
+          .onClick(() => { this.reloadInvest(1); })
+        Button('重置').height(30).fontSize(11).fontColor(MUTED).backgroundColor(CARD_ALT).borderRadius(6)
+          .margin({ left: 8 }).onClick(() => {
+            this.investDateFilter = '';
+            this.investProductFilter = '';
+            this.investManagerFilter = '';
+            this.investTypeFilter = '';
+            this.reloadInvest(1);
+          })
+        Blank()
+        Text(`第 ${this.investPage} 页`).fontSize(11).fontColor(MUTED)
+      }
+      .width('100%').margin({ top: 8, bottom: 4 })
+      if (this.invest === null || this.invest.transfers.length === 0) {
+        Text('暂无资金流水').fontSize(12).fontColor(MUTED).padding(8)
+      }
+      ForEach(this.invest !== null ? this.invest.transfers : [], (row: FundTransfer) => {
+        Column() {
+          Row() {
+            Text(row.transfer_date).fontSize(12).fontColor(MUTED).layoutWeight(1)
+            Text(row.product_id.length > 0 ? row.product_id : '-').fontSize(13).fontColor(TEXT)
+            Text(row.transfer_type === 'in' ? '买入' : '赎回').fontSize(11).fontColor('#FFFFFF')
+              .backgroundColor(row.transfer_type === 'in' ? UP : DOWN)
+              .padding({ left: 8, right: 8, top: 2, bottom: 2 }).borderRadius(10).margin({ left: 6 })
+          }
+          .width('100%')
+          Row() {
+            this.labeledValue('金额', `¥${money(row.amount)}`, TEXT)
+            this.labeledValue('单价', Number(row.price_per_share).toFixed(4), TEXT)
+            this.labeledValue('基金经理', row.manager_name.length > 0 ? row.manager_name : `ID:${row.from_uid}`, TEXT)
+          }
+          .width('100%').margin({ top: 6 })
+          Row() {
+            this.labeledValue('份额', money(row.shares), TEXT)
+            this.labeledValue('剩余份额', money(row.remaining_shares), TEXT)
+            this.labeledValue('状态', row.delete_requested === 1 ? '删除待确认' : row.confirmed === 1 ? '已确认' : '待确认',
+              row.delete_requested === 1 ? '#FF9800' : row.confirmed === 1 ? DOWN : MUTED)
+          }
+          .width('100%').margin({ top: 4 })
+        }
+        .width('100%').padding({ top: 10, bottom: 10 }).border({ width: { bottom: 1 }, color: DIVIDER })
+      }, (row: FundTransfer) => `${row.id}`)
+      Row() {
+        Button('上一页').height(28).fontSize(11).fontColor(MUTED).backgroundColor(CARD_ALT)
+          .borderRadius(6).enabled(this.investPage > 1).onClick(() => { this.reloadInvest(this.investPage - 1); })
+        Blank()
+        Button('下一页').height(28).fontSize(11).fontColor(MUTED).backgroundColor(CARD_ALT)
+          .borderRadius(6).onClick(() => { this.reloadInvest(this.investPage + 1); })
+      }
+      .width('100%').margin({ top: 8 })
+    }
+    .width('100%').padding(16).backgroundColor(CARD).borderRadius(10)
+    .shadow({ radius: 2, color: '#14000000', offsetY: 1 }).margin({ top: 8, bottom: 8 })
+  }
+
+  @Builder
+  private addView() {
+    if (this.addTab === 'asset') {
+      Column() {
+        this.cardTitle('资产记录')
+        TextInput({ placeholder: '日期 YYYY-MM-DD', text: this.assetFormDate })
+          .onChange((value: string) => { this.assetFormDate = value; })
+          .height(46).width('100%').backgroundColor(CARD_ALT).borderRadius(6)
+        TextInput({ placeholder: '总资产', text: this.assetFormTotal })
+          .type(InputType.NUMBER_DECIMAL)
+          .onChange((value: string) => { this.assetFormTotal = value; })
+          .height(46).width('100%').backgroundColor(CARD_ALT).borderRadius(6).margin({ top: 12 })
+        if (this.assetMsg.length > 0) {
+          Text(this.assetMsg).fontSize(11).fontColor(ACCENT).margin({ top: 8 })
+        }
+        Button(this.assetBusy ? '提交中…' : '申请添加记录')
+          .width('100%').height(46).fontSize(14).fontColor('#FFFFFF')
+          .backgroundColor(ACCENT).borderRadius(23).margin({ top: 20 })
+          .enabled(!this.assetBusy).onClick(() => { this.submitAsset(); })
+      }
+      .width('100%').padding(16).backgroundColor(CARD).borderRadius(10)
+      .shadow({ radius: 2, color: '#14000000', offsetY: 1 })
+    } else {
+      Column() {
+        this.cardTitle('投资记录')
+        Row() {
+          Button('买入').height(36).fontSize(13).layoutWeight(1)
+            .fontColor(this.invType === 'in' ? '#FFFFFF' : MUTED)
+            .backgroundColor(this.invType === 'in' ? ACCENT : CARD_ALT).borderRadius(6)
+            .onClick(() => { this.changeInvestType('in'); })
+          Button('赎回').height(36).fontSize(13).layoutWeight(1).margin({ left: 8 })
+            .fontColor(this.invType === 'out' ? '#FFFFFF' : MUTED)
+            .backgroundColor(this.invType === 'out' ? ACCENT : CARD_ALT).borderRadius(6)
+            .onClick(() => { this.changeInvestType('out'); })
+        }
+        .width('100%').margin({ bottom: 12 })
+        Button(this.invManagerName.length > 0 ? `基金经理：${this.invManagerName}` : '点击选择基金经理')
+          .width('100%').height(44).fontSize(12).fontColor(TEXT).backgroundColor(CARD_ALT)
+          .borderRadius(6).margin({ bottom: 12 }).onClick(() => { this.openManagerPicker(); })
+        TextInput({ placeholder: '日期 YYYY-MM-DD', text: this.invDate })
+          .onChange((value: string) => { this.invDate = value; })
+          .height(44).width('100%').backgroundColor(CARD_ALT).borderRadius(6).margin({ bottom: 12 })
+        TextInput({ placeholder: '备注', text: this.invNotes })
+          .onChange((value: string) => { this.invNotes = value; })
+          .height(44).width('100%').backgroundColor(CARD_ALT).borderRadius(6).margin({ bottom: 12 })
+        Button(this.invProductName.length > 0 ? `产品：${this.invProductName}` : '点击选择产品')
+          .width('100%').height(44).fontSize(12).fontColor(TEXT).backgroundColor(CARD_ALT)
+          .borderRadius(6).margin({ bottom: 12 }).onClick(() => { this.openProductPicker(); })
+        TextInput({ placeholder: '交易密码（6 位数字）', text: this.invPwd })
+          .type(InputType.Password)
+          .onChange((value: string) => { this.invPwd = value; })
+          .height(44).width('100%').backgroundColor(CARD_ALT).borderRadius(6).margin({ bottom: 12 })
+        Row() {
+          TextInput({ placeholder: '金额', text: this.invAmount })
+            .type(InputType.NUMBER_DECIMAL)
+            .onChange((value: string) => { this.invAmount = value; })
+            .height(44).layoutWeight(1).backgroundColor(CARD_ALT).borderRadius(6)
+          if (this.invType === 'out') {
+            Button('转出全部').height(44).fontSize(11).fontColor(ACCENT).backgroundColor(CARD_ALT)
+              .borderRadius(6).margin({ left: 8 }).onClick(() => { this.redeemAll(); })
+          }
+        }
+        .width('100%')
+        Text(this.invType === 'out'
+          ? (this.investAssetBusy ? '正在读取可赎回金额…' : `可赎回上限 ¥${money(this.investAsset !== null ? this.investAsset.total_asset : 0)}`)
+          : '单笔买入最高 10 万元')
+          .fontSize(11).fontColor(MUTED).margin({ top: 8 })
+        if (this.investMsg.length > 0) {
+          Text(this.investMsg).fontSize(11).fontColor(DANGER).margin({ top: 8 })
+        }
+        Button(this.investBusy ? '提交中…' : '申请添加记录')
+          .width('100%').height(46).fontSize(14).fontColor('#FFFFFF')
+          .backgroundColor(ACCENT).borderRadius(23).margin({ top: 20 })
+          .enabled(!this.investBusy).onClick(() => { this.submitInvestRequest(); })
+
+        if (this.pickerOpen === 'manager') {
+          Text('选择基金经理').fontSize(13).fontWeight(FontWeight.Bold).fontColor(ACCENT).margin({ top: 14, bottom: 6 })
+          Row() {
+            TextInput({ placeholder: '搜索姓名或 UID', text: this.pickerKeyword })
+              .onChange((value: string) => { this.pickerKeyword = value; })
+              .height(36).layoutWeight(1).backgroundColor(CARD_ALT).borderRadius(6)
+            Button('搜索').height(36).fontSize(11).fontColor('#FFFFFF').backgroundColor(ACCENT)
+              .borderRadius(6).margin({ left: 6 }).onClick(() => { this.searchManagers(); })
+          }
+          ForEach(this.friends, (row: FriendUser) => {
+            Button(`${row.real_name.length > 0 ? row.real_name : 'ID:' + row.uid} · ID:${row.id}${row.id === this.userUid ? '（本人）' : ''}`)
+              .width('100%').height(38).fontSize(11).fontColor(TEXT).backgroundColor(CARD_ALT)
+              .borderRadius(6).margin({ top: 5 }).onClick(() => { this.selectManager(row); })
+          }, (row: FriendUser) => `${row.id}`)
+        }
+        if (this.pickerOpen === 'product') {
+          Text('选择产品').fontSize(13).fontWeight(FontWeight.Bold).fontColor(ACCENT).margin({ top: 14, bottom: 6 })
+          ForEach(this.managerProductList, (row: ManagerProduct) => {
+            Button(`${row.product_id} · ${row.product_type}类 · ${row.dividend_method} ${Number(row.dividend_ratio).toFixed(2)}%`)
+              .width('100%').height(40).fontSize(11).fontColor(TEXT).backgroundColor(CARD_ALT)
+              .borderRadius(6).margin({ top: 5 }).onClick(() => { this.selectProduct(row); })
+          }, (row: ManagerProduct) => `${row.id}`)
+        }
+      }
+      .width('100%').padding(16).backgroundColor(CARD).borderRadius(10)
+      .shadow({ radius: 2, color: '#14000000', offsetY: 1 })
+    }
+  }
+
+  @Builder
+  private moreView() {
+    Column() {
+      Row() {
+        Column() {
+          Text('我的分红').fontSize(16).fontWeight(FontWeight.Bold).fontColor('#FFFFFF')
+          Row() {
+            this.dividendCell('总资产', this.fund !== null ? `¥${money(this.fund.dividends.total_asset)}` : '¥0.00')
+            this.dividendCell('盈亏', this.fund !== null ? signedMoney(this.fund.dividends.profit) : '¥0.00')
+            Column() {
+              Text('明细').fontSize(11).fontColor('#CCFFFFFF')
+              Text(this.fund !== null ? `净值 ¥${money(this.fund.dividends.net_value_total)}` : '净值 ¥0.00')
+                .fontSize(11).fontColor('#FFFFFF').margin({ top: 4 })
+              Text(this.fund !== null ? `投资人 ¥${money(this.fund.dividends.investor_total)}` : '投资人 ¥0.00')
+                .fontSize(11).fontColor('#FFFFFF').margin({ top: 2 })
+            }
+            .layoutWeight(1)
+            .padding(8).backgroundColor('#26FFFFFF').borderRadius(4)
+          }
+          .width('100%').margin({ top: 10 })
+        }
+        .width('100%')
+      }
+      .width('100%').padding(12).backgroundColor('#2C3E50').borderRadius(10)
+    }
+    .width('100%').margin({ top: 8 })
+
+    Row() {
+      this.moreShortcut('基金产品', () => { this.selectView('products'); })
+      Column().width(1).height(48).backgroundColor(DIVIDER)
+      this.moreShortcut('我的投资人', () => { this.selectView('investors'); })
+      Column().width(1).height(48).backgroundColor(DIVIDER)
+      this.moreShortcut('更多', () => { this.view = 'about'; })
+    }
+    .width('100%').padding({ top: 10, bottom: 10 }).backgroundColor(CARD)
+    .borderRadius(10).margin({ top: 8 })
+
+    Row() {
+      this.moreTabItem('投资记录', 'invest')
+      this.moreTabItem('炒股笔记', 'notes')
+      this.moreTabItem('做T记录', 'ttrading')
+      this.moreTabItem('资金记录', 'transfers')
+    }
+    .width('100%').backgroundColor(CARD).border({ width: { bottom: 1 }, color: DIVIDER })
+
+    Column() {
+      if (this.moreTab === 'invest') {
+        if (this.invest === null || this.invest.invest_records.length === 0) {
+          Text('暂无投资记录').fontSize(12).fontColor(MUTED).padding(16)
+        }
+        ForEach(this.invest !== null ? this.invest.invest_records : [], (row: InvestRecord) => {
+          Column() {
+            Row() {
+              Text(row.manager_name.length > 0 ? row.manager_name : `ID:${row.manager_id}`)
+                .fontSize(14).fontWeight(FontWeight.Bold).fontColor(ACCENT)
+              Blank()
+              Text(`¥${money(row.total_asset)}`).fontSize(14).fontWeight(FontWeight.Bold).fontColor(TEXT)
+            }
+            .width('100%')
+            Row() {
+              Text(`${row.product_id} · 本金 ¥${money(row.principal)}`).fontSize(11).fontColor(MUTED)
+              Blank()
+              Text(`${money(row.shares)} 份`).fontSize(11).fontColor(MUTED)
+            }
+            .width('100%').margin({ top: 5 })
+            Row() {
+              Text(`盈亏 ${signedMoney(row.profit)}`).fontSize(12).fontColor(toneColor(row.profit))
+              Blank()
+              Text('查看 ›').fontSize(11).fontColor(ACCENT)
+            }
+            .width('100%').margin({ top: 5 })
+          }
+          .width('100%').padding(12).border({ width: { bottom: 1 }, color: DIVIDER })
+          .onClick(() => { this.openInvestDetail(row); })
+        }, (row: InvestRecord) => `${row.manager_id}-${row.product_id}`)
+      } else if (this.moreTab === 'notes') {
+        Row() {
+          Text('炒股笔记').fontSize(14).fontWeight(FontWeight.Bold).fontColor(TEXT)
+          Blank()
+          Text('查看全部 ›').fontSize(11).fontColor(ACCENT).onClick(() => { this.selectView('notes'); })
+        }
+        .width('100%').padding(12)
+        if (this.notes.length === 0) {
+          Text('暂无笔记').fontSize(12).fontColor(MUTED).padding(16)
+        }
+        ForEach(this.notes.slice(0, 5), (row: NoteRow) => {
+          Column() {
+            Text(row.title.length > 0 ? row.title : row.stock_name).fontSize(13).fontWeight(FontWeight.Bold).fontColor(TEXT)
+            Text(row.content).fontSize(11).fontColor(MUTED).maxLines(2).margin({ top: 4 })
+          }
+          .alignItems(HorizontalAlign.Start).width('100%').padding(12)
+          .border({ width: { bottom: 1 }, color: DIVIDER })
+        }, (row: NoteRow) => `${row.id}`)
+      } else if (this.moreTab === 'ttrading') {
+        Column() {
+          Text('做T记录功能正在开发中').fontSize(15).fontColor(MUTED)
+        }
+        .width('100%').padding(48).alignItems(HorizontalAlign.Center)
+      } else {
+        if (this.fund === null || this.fund.transfers.length === 0) {
+          Text('暂无资金记录').fontSize(12).fontColor(MUTED).padding(16)
+        }
+        ForEach(this.fund !== null ? this.fund.transfers : [], (row: FundTransfer) => {
+          Column() {
+            Row() {
+              Text(row.transfer_date).fontSize(12).fontColor(MUTED)
+              Text(row.transfer_type === 'in' ? '买入' : '赎回').fontSize(11)
+                .fontColor(row.transfer_type === 'in' ? UP : DOWN).margin({ left: 6 })
+              Blank()
+              Text(`¥${money(row.amount)}`).fontSize(14).fontWeight(FontWeight.Bold).fontColor(TEXT)
+            }
+            .width('100%')
+            Row() {
+              Text(`${row.product_id.length > 0 ? row.product_id : '-'} · 剩余 ${money(row.remaining_shares)} 份`)
+                .fontSize(11).fontColor(MUTED)
+              Blank()
+              Text(row.delete_requested === 1 ? '删除待确认' : row.confirmed === 1 ? '已确认' : '待确认')
+                .fontSize(11).fontColor(row.delete_requested === 1 ? '#FF9800' : row.confirmed === 1 ? DOWN : MUTED)
+            }
+            .width('100%').margin({ top: 5 })
+          }
+          .width('100%').padding(12).border({ width: { bottom: 1 }, color: DIVIDER })
+        }, (row: FundTransfer) => `${row.id}`)
+      }
+    }
+    .width('100%').backgroundColor(CARD).margin({ bottom: 8 })
+  }
+
+  @Builder
+  private dividendCell(label: string, value: string) {
+    Column() {
+      Text(label).fontSize(11).fontColor('#CCFFFFFF')
+      Text(value).fontSize(15).fontWeight(FontWeight.Bold).fontColor('#FFFFFF').margin({ top: 3 })
+    }
+    .layoutWeight(1).padding(8).backgroundColor('#26FFFFFF').borderRadius(4).margin({ right: 6 })
+  }
+
+  @Builder
+  private moreShortcut(label: string, onTap: () => void) {
+    Column() {
+      Text('◆').fontSize(22).fontColor(ACCENT)
+      Text(label).fontSize(12).fontColor(TEXT).margin({ top: 4 })
+    }
+    .layoutWeight(1).padding(10).alignItems(HorizontalAlign.Center).onClick(onTap)
+  }
+
+  @Builder
+  private moreTabItem(label: string, id: string) {
+    Text(label)
+      .fontSize(13)
+      .fontColor(this.moreTab === id ? ACCENT : MUTED)
+      .fontWeight(this.moreTab === id ? FontWeight.Bold : FontWeight.Normal)
+      .layoutWeight(1)
+      .textAlign(TextAlign.Center)
+      .padding({ top: 12, bottom: 12 })
+      .border({ width: { bottom: this.moreTab === id ? 2 : 0 }, color: ACCENT })
+      .onClick(() => { this.moreTab = id; })
+  }
+
+  @Builder
+  private profileView() {
+    Column() {
+      Row() {
+        Text(this.username.length > 0 ? this.username.slice(0, 1).toUpperCase() : '8')
+          .width(60).height(60).fontSize(26).fontWeight(FontWeight.Bold)
+          .fontColor('#FFFFFF').textAlign(TextAlign.Center)
+          .backgroundColor(ACCENT).borderRadius(30)
+        Column() {
+          Text(this.nickname.length > 0 ? this.nickname : this.username)
+            .fontSize(18).fontWeight(FontWeight.Bold).fontColor(TEXT)
+          Text(`ID: ${this.userUid}  ·  ${this.userGroupLabel()}`).fontSize(12).fontColor(MUTED).margin({ top: 5 })
+          if (this.realName.length > 0) {
+            Text(`真实姓名：${this.realName}`).fontSize(11).fontColor(MUTED).margin({ top: 3 })
+          }
+        }
+        .alignItems(HorizontalAlign.Start).margin({ left: 14 })
+        Blank()
+        Text('›').fontSize(24).fontColor('#BDBDBD')
+      }
+      .width('100%').padding(16).backgroundColor(CARD).borderRadius(10)
+      .shadow({ radius: 2, color: '#14000000', offsetY: 1 })
+      .onClick(() => { this.selectView('settings'); })
+    }
+    .width('100%').margin({ top: 8 })
+
+    Column() {
+      this.profileRow('个人设置', () => { this.selectView('settings'); })
+      this.profileRow('帮助与反馈', () => { this.selectView('feedback'); })
+      this.profileRow('通知中心', () => { this.selectView('notifications'); })
+      this.profileRow('检查更新', () => { this.checkUpdate(); })
+      this.profileRow('清理缓存', () => { this.clearCache(); })
+      if (this.isAdmin()) {
+        this.profileRow('管理后台', () => { this.selectView('admin'); })
+      }
+      this.profileRow('关于 888', () => { this.view = 'about'; })
+    }
+    .width('100%').backgroundColor(CARD).borderRadius(10).margin({ top: 10 })
+
+    if (this.statusMsg.length > 0) {
+      Text(this.statusMsg).fontSize(11).fontColor(MUTED).width('100%').margin({ top: 10 })
+    }
+    if (this.cacheNote.length > 0) {
+      Text(this.cacheNote).fontSize(11).fontColor(MUTED).width('100%').margin({ top: 6 })
+    }
+
+    Button('退出登录')
+      .width('100%').height(46).fontSize(14).fontColor(DANGER).backgroundColor(CARD)
+      .borderRadius(10).margin({ top: 16 })
+      .onClick(() => { this.logout(); })
+  }
+
+  @Builder
+  private profileRow(label: string, onTap: () => void) {
+    Row() {
+      Text(label).fontSize(15).fontColor(TEXT)
+      Blank()
+      Text('›').fontSize(20).fontColor('#BDBDBD')
+    }
+    .width('100%').height(52).padding({ left: 16, right: 16 })
+    .border({ width: { bottom: 1 }, color: DIVIDER })
+    .onClick(onTap)
+  }
+
+  @Builder
+  private investorsView() {
+    Column() {
+      this.cardTitle('我的投资人')
+      if (this.fund === null || this.fund.investors.length === 0) {
+        Text('暂无投资人').fontSize(12).fontColor(MUTED).padding(12)
+      }
+      ForEach(this.fund !== null ? this.fund.investors : [], (row: FundInvestor) => {
+        Column() {
+          Row() {
+            Text(row.real_name.length > 0 ? row.real_name : `ID:${row.investor_id}`)
+              .fontSize(15).fontWeight(FontWeight.Bold).fontColor(TEXT)
+            Text(`ID:${row.investor_id}`).fontSize(11).fontColor(MUTED).margin({ left: 6 })
+            Blank()
+            Text(row.status === 'active' ? '进行中' : '已停止').fontSize(11)
+              .fontColor(row.status === 'active' ? DOWN : MUTED)
+          }
+          .width('100%')
+          Row() {
+            this.labeledValue('份额', money(row.total_shares), TEXT)
+            this.labeledValue('状态', row.status === 'active' ? '进行中' : '已停止', TEXT)
+            this.labeledValue('开始日期', row.start_date, TEXT)
+          }
+          .width('100%').margin({ top: 6 })
+          Row() {
+            Text(row.notes.length > 0 ? `备注：${row.notes}` : '').fontSize(11).fontColor(MUTED)
+            Blank()
+            if (row.status === 'active') {
+              Text('修改').fontSize(12).fontColor(ACCENT).margin({ right: 12 }).onClick(() => { this.openEditInvestor(row); })
+              Text('移除').fontSize(12).fontColor(DANGER).onClick(() => {
+                this.openAction('remove-investor', row.id, 'remove', '移除投资人', '仅当份额低于 0.001 时允许移除。');
+              })
+            }
+          }
+          .width('100%').margin({ top: 8 })
+        }
+        .width('100%').padding(12).border({ width: { bottom: 1 }, color: DIVIDER })
+      }, (row: FundInvestor) => `${row.id}`)
+    }
+    .width('100%').padding(16).backgroundColor(CARD).borderRadius(10).margin({ top: 8 })
+  }
+
+  @Builder
+  private fundProductsView() {
+    Column() {
+      this.cardTitle('基金产品')
+      if (this.fund === null || this.fund.products.length === 0) {
+        Text('暂无产品').fontSize(12).fontColor(MUTED).padding(12)
+      }
+      ForEach(this.fund !== null ? this.fund.products : [], (row: FundProduct) => {
+        Column() {
+          Row() {
+            Text(row.display_name).fontSize(15).fontWeight(FontWeight.Bold).fontColor(TEXT)
+            Blank()
+            Text(row.user_status ? '已启用' : '已禁用').fontSize(11)
+              .fontColor(row.user_status ? DOWN : MUTED)
+          }
+          .width('100%')
+          Row() {
+            Text(`${row.product_type}类 · ${row.dividend_method} ${Number(row.dividend_ratio).toFixed(2)}%`)
+              .fontSize(12).fontColor(MUTED)
+            Blank()
+            if (row.can_disable === 1) {
+              Text(row.user_status ? '禁用' : '启用').fontSize(12).fontColor(ACCENT)
+                .onClick(() => { this.toggleFundProduct(row); })
+            }
+          }
+          .width('100%').margin({ top: 6 })
+          if (row.remark.length > 0) {
+            Text(row.remark).fontSize(11).fontColor(MUTED).margin({ top: 4 })
+          }
+        }
+        .width('100%').padding(12).border({ width: { bottom: 1 }, color: DIVIDER })
+      }, (row: FundProduct) => `${row.id}`)
+    }
+    .width('100%').padding(16).backgroundColor(CARD).borderRadius(10).margin({ top: 8 })
+  }
+
+  @Builder
+  private aboutView() {
+    Column() {
+      Text('888').fontSize(40).fontWeight(FontWeight.Bold).fontColor(ACCENT)
+      Text('炒股记录').fontSize(20).fontWeight(FontWeight.Bold).fontColor(TEXT).margin({ top: 6 })
+      Text('资产、净值、基金与投资记录').fontSize(13).fontColor(MUTED).margin({ top: 6 })
+      Text('当前版本 3.0.1').fontSize(12).fontColor(MUTED).margin({ top: 20 })
+      Text('本地数据由 DuckDB 缓存层保存，业务数据来自 888 Go API / PostgreSQL。')
+        .fontSize(12).fontColor(MUTED).lineHeight(20).margin({ top: 20 })
+      Button('检查更新').width('100%').height(44).fontSize(14).fontColor('#FFFFFF')
+        .backgroundColor(ACCENT).borderRadius(22).margin({ top: 24 }).onClick(() => { this.checkUpdate(); })
+      if (this.statusMsg.length > 0) {
+        Text(this.statusMsg).fontSize(11).fontColor(MUTED).margin({ top: 10 })
+      }
+    }
+    .width('100%').padding(24).backgroundColor(CARD).borderRadius(10)
+    .alignItems(HorizontalAlign.Center).margin({ top: 8 })
   }
 
   @Builder
@@ -1503,29 +2573,29 @@ struct Index {
           this.toUid = value;
         })
         .height(42).width('100%').backgroundColor(CARD_ALT).fontColor(TEXT)
-        .placeholderColor('#5B7189').borderRadius(10).margin({ bottom: 10 })
+        .placeholderColor('#9E9E9E').borderRadius(10).margin({ bottom: 10 })
       TextInput({ placeholder: '金额 0.00', text: this.amount })
         .type(InputType.NUMBER_DECIMAL)
         .onChange((value: string) => {
           this.amount = value;
         })
         .height(42).width('100%').backgroundColor(CARD_ALT).fontColor(TEXT)
-        .placeholderColor('#5B7189').borderRadius(10).margin({ bottom: 10 })
+        .placeholderColor('#9E9E9E').borderRadius(10).margin({ bottom: 10 })
       TextInput({ placeholder: '交易密码（6 位数字）', text: this.tradePwd })
         .type(InputType.Password)
         .onChange((value: string) => {
           this.tradePwd = value;
         })
         .height(42).width('100%').backgroundColor(CARD_ALT).fontColor(TEXT)
-        .placeholderColor('#5B7189').borderRadius(10).margin({ bottom: 10 })
+        .placeholderColor('#9E9E9E').borderRadius(10).margin({ bottom: 10 })
       TextInput({ placeholder: '备注（可选）', text: this.transferNotes })
         .onChange((value: string) => {
           this.transferNotes = value;
         })
         .height(42).width('100%').backgroundColor(CARD_ALT).fontColor(TEXT)
-        .placeholderColor('#5B7189').borderRadius(10).margin({ bottom: 12 })
+        .placeholderColor('#9E9E9E').borderRadius(10).margin({ bottom: 12 })
       Button('提交转让')
-        .width('100%').height(44).fontSize(14).fontColor('#071108')
+        .width('100%').height(44).fontSize(14).fontColor('#FFFFFF')
         .backgroundColor(ACCENT).borderRadius(10)
         .onClick(() => {
           this.submitTransfer();
@@ -1555,13 +2625,13 @@ struct Index {
             }
             .width('100%')
             this.kv('时间', dateTime(row.created_at), MUTED)
-            this.kv('状态', row.confirmed === 1 ? '已确认' : '待确认', row.confirmed === 1 ? DOWN : '#FFB86B')
+            this.kv('状态', row.confirmed === 1 ? '已确认' : '待确认', row.confirmed === 1 ? DOWN : '#EF6C00')
             if (row.notes.length > 0) {
               this.kv('备注', row.notes, MUTED)
             }
             if (this.canConfirm(row)) {
               Button('确认')
-                .height(30).fontSize(11).fontColor('#071108').backgroundColor(ACCENT)
+                .height(30).fontSize(11).fontColor('#FFFFFF').backgroundColor(ACCENT)
                 .borderRadius(8).margin({ top: 8 })
                 .onClick(() => {
                   this.confirmTransfer(row);
@@ -1633,12 +2703,12 @@ struct Index {
           this.actionPassword = value;
         })
         .height(42).width('100%').backgroundColor(CARD_ALT).fontColor(TEXT)
-        .placeholderColor('#5B7189').borderRadius(10).margin({ top: 10 })
+        .placeholderColor('#9E9E9E').borderRadius(10).margin({ top: 10 })
       if (this.actionMsg.length > 0) {
         Text(this.actionMsg).fontSize(11).fontColor(DANGER).margin({ top: 8 })
       }
       Button('确认操作')
-        .width('100%').height(42).fontSize(13).fontColor('#071108')
+        .width('100%').height(42).fontSize(13).fontColor('#FFFFFF')
         .backgroundColor(ACCENT).borderRadius(10).margin({ top: 10 })
         .onClick(() => {
           this.runAction();
@@ -1646,9 +2716,9 @@ struct Index {
     }
     .width('100%')
     .padding(14)
-    .backgroundColor('#10263B')
+    .backgroundColor(CARD)
     .borderRadius(14)
-    .border({ width: 1, color: CYAN })
+    .border({ width: 1, color: ACCENT })
     .margin({ bottom: 12 })
   }
 
@@ -1671,22 +2741,22 @@ struct Index {
           this.editStart = value;
         })
         .height(40).width('100%').backgroundColor(CARD_ALT).fontColor(TEXT)
-        .placeholderColor('#5B7189').borderRadius(10).margin({ bottom: 8 })
+        .placeholderColor('#9E9E9E').borderRadius(10).margin({ bottom: 8 })
       TextInput({ placeholder: '备注（可选）', text: this.editNotes })
         .onChange((value: string) => {
           this.editNotes = value;
         })
         .height(40).width('100%').backgroundColor(CARD_ALT).fontColor(TEXT)
-        .placeholderColor('#5B7189').borderRadius(10).margin({ bottom: 8 })
+        .placeholderColor('#9E9E9E').borderRadius(10).margin({ bottom: 8 })
       TextInput({ placeholder: '交易密码', text: this.editPwd })
         .type(InputType.Password)
         .onChange((value: string) => {
           this.editPwd = value;
         })
         .height(40).width('100%').backgroundColor(CARD_ALT).fontColor(TEXT)
-        .placeholderColor('#5B7189').borderRadius(10).margin({ bottom: 10 })
+        .placeholderColor('#9E9E9E').borderRadius(10).margin({ bottom: 10 })
       Button('提交修改请求')
-        .width('100%').height(42).fontSize(13).fontColor('#071108')
+        .width('100%').height(42).fontSize(13).fontColor('#FFFFFF')
         .backgroundColor(ACCENT).borderRadius(10)
         .onClick(() => {
           this.submitEditInvestor();
@@ -1694,9 +2764,9 @@ struct Index {
     }
     .width('100%')
     .padding(14)
-    .backgroundColor('#10263B')
+    .backgroundColor(CARD)
     .borderRadius(14)
-    .border({ width: 1, color: CYAN })
+    .border({ width: 1, color: ACCENT })
     .margin({ bottom: 12 })
   }
 
@@ -1737,9 +2807,9 @@ struct Index {
       }
       .width('100%')
       .padding(14)
-      .backgroundColor('#0B2033')
+      .backgroundColor(CARD)
       .borderRadius(14)
-      .border({ width: 1, color: CYAN })
+      .border({ width: 1, color: ACCENT })
       .margin({ bottom: 12 })
     }
   }
@@ -1758,7 +2828,7 @@ struct Index {
   private fundView() {
     if (this.fundMsg.length > 0) {
       Text(this.fundMsg).width('100%').fontSize(11).fontColor(CYAN)
-        .padding(10).backgroundColor('#0B2033').borderRadius(10).margin({ bottom: 10 })
+        .padding(10).backgroundColor(CARD).borderRadius(10).margin({ bottom: 10 })
     }
     if (this.actionOpen) {
       this.actionDialog()
@@ -1775,7 +2845,7 @@ struct Index {
     Row() {
       this.stat('当前份额', this.fund !== null ? money(this.fund.stats.total_shares) : '—', ACCENT, '份')
       Column() {}.width(8)
-      this.stat('待处理', this.fund !== null ? `${this.fund.pending_transfers.length}` : '—', '#FFB86B', '条记录')
+      this.stat('待处理', this.fund !== null ? `${this.fund.pending_transfers.length}` : '—', '#EF6C00', '条记录')
     }
     .width('100%').margin({ bottom: 12 })
 
@@ -1800,7 +2870,7 @@ struct Index {
           Column() {
             Row() {
               Text(row.transfer_type === 'in' ? '买入' : '赎回')
-                .fontSize(10).fontColor('#071108')
+                .fontSize(10).fontColor('#FFFFFF')
                 .backgroundColor(row.transfer_type === 'in' ? UP : DOWN)
                 .borderRadius(6).padding({ left: 6, right: 6, top: 2, bottom: 2 })
               Text(row.product_id.length > 0 ? row.product_id : '-').fontSize(11).fontColor(CYAN).margin({ left: 6 })
@@ -1811,16 +2881,16 @@ struct Index {
             this.kv('日期 / 对方', `${row.transfer_date} / ${row.from_uid === this.userUid ? (row.investor_name || row.to_uid.toString()) : (row.from_name || row.from_uid.toString())}`, MUTED)
             if (row.confirmed === 0) {
               if (row.to_uid === this.userUid && row.from_uid !== this.userUid) {
-                Text('等待对方确认').fontSize(10).fontColor('#FFB86B')
+                Text('等待对方确认').fontSize(10).fontColor('#EF6C00')
                 Button('撤销申请').height(30).fontSize(11).fontColor(MUTED).backgroundColor(CARD_ALT)
                   .borderRadius(8).margin({ top: 6 })
                   .onClick(() => {
                     this.openAction('fund-transfer', row.id, 'cancel', '撤销申请', '确定撤销该笔资金申请吗？');
                   })
               } else {
-                Text('对方申请与您交易，请确认').fontSize(10).fontColor('#FFB86B')
+                Text('对方申请与您交易，请确认').fontSize(10).fontColor('#EF6C00')
                 Row() {
-                  Button('确认').height(30).fontSize(11).fontColor('#071108').backgroundColor(ACCENT)
+                  Button('确认').height(30).fontSize(11).fontColor('#FFFFFF').backgroundColor(ACCENT)
                     .borderRadius(8)
                     .onClick(() => {
                       this.openAction('fund-transfer', row.id, 'confirm', '确认记录', '确定确认该笔资金记录吗？');
@@ -1835,7 +2905,7 @@ struct Index {
               }
             } else if (row.delete_requested === 1) {
               if (row.delete_requester_id === this.userUid) {
-                Text('已申请删除，等待对方确认').fontSize(10).fontColor('#FFB86B')
+                Text('已申请删除，等待对方确认').fontSize(10).fontColor('#EF6C00')
                 Button('撤销删除申请').height(30).fontSize(11).fontColor(MUTED).backgroundColor(CARD_ALT)
                   .borderRadius(8).margin({ top: 6 })
                   .onClick(() => {
@@ -1871,7 +2941,7 @@ struct Index {
               this.kv('备注', `${req.old_notes.length > 0 ? req.old_notes : '无'} → ${req.new_notes.length > 0 ? req.new_notes : '无'}`, CYAN)
             }
             Row() {
-              Button('确认').height(30).fontSize(11).fontColor('#071108').backgroundColor(ACCENT)
+              Button('确认').height(30).fontSize(11).fontColor('#FFFFFF').backgroundColor(ACCENT)
                 .borderRadius(8).onClick(() => {
                   this.openAction('fund-change', req.id, 'confirm', '确认修改', '确定确认该投资人修改请求吗？');
                 })
@@ -1931,13 +3001,13 @@ struct Index {
             this.fundDate = value;
           })
           .height(36).layoutWeight(1).backgroundColor(CARD_ALT).fontColor(TEXT)
-          .placeholderColor('#5B7189').borderRadius(8)
+          .placeholderColor('#9E9E9E').borderRadius(8)
         TextInput({ placeholder: '产品', text: this.fundProduct })
           .onChange((value: string) => {
             this.fundProduct = value;
           })
           .height(36).layoutWeight(1).backgroundColor(CARD_ALT).fontColor(TEXT)
-          .placeholderColor('#5B7189').borderRadius(8).margin({ left: 6 })
+          .placeholderColor('#9E9E9E').borderRadius(8).margin({ left: 6 })
       }
       .width('100%').margin({ top: 6 })
       Row() {
@@ -1946,17 +3016,17 @@ struct Index {
             this.fundInvestor = value;
           })
           .height(36).layoutWeight(1).backgroundColor(CARD_ALT).fontColor(TEXT)
-          .placeholderColor('#5B7189').borderRadius(8)
+          .placeholderColor('#9E9E9E').borderRadius(8)
         TextInput({ placeholder: '类型 in/out', text: this.fundType })
           .onChange((value: string) => {
             this.fundType = value;
           })
           .height(36).layoutWeight(1).backgroundColor(CARD_ALT).fontColor(TEXT)
-          .placeholderColor('#5B7189').borderRadius(8).margin({ left: 6 })
+          .placeholderColor('#9E9E9E').borderRadius(8).margin({ left: 6 })
       }
       .width('100%').margin({ top: 6 })
       Row() {
-        Button('查询').height(32).fontSize(11).fontColor('#071108').backgroundColor(ACCENT)
+        Button('查询').height(32).fontSize(11).fontColor('#FFFFFF').backgroundColor(ACCENT)
           .borderRadius(8).onClick(() => {
             this.reloadFund(1);
           })
@@ -1991,7 +3061,7 @@ struct Index {
             }
             if (row.notes !== '初始资金') {
               if (row.delete_requested === 1) {
-                Text('删除申请处理中').fontSize(10).fontColor('#FFB86B').margin({ top: 4 })
+                Text('删除申请处理中').fontSize(10).fontColor('#EF6C00').margin({ top: 4 })
                 if (row.delete_requester_id === this.userUid) {
                   Button('撤销删除').height(28).fontSize(10).fontColor(MUTED).backgroundColor(CARD_ALT)
                     .borderRadius(7).margin({ top: 5 }).onClick(() => {
@@ -2112,7 +3182,7 @@ struct Index {
   private investView() {
     if (this.investMsg.length > 0) {
       Text(this.investMsg).width('100%').fontSize(11).fontColor(CYAN)
-        .padding(10).backgroundColor('#0B2033').borderRadius(10).margin({ bottom: 10 })
+        .padding(10).backgroundColor(CARD).borderRadius(10).margin({ bottom: 10 })
     }
     if (this.actionOpen) {
       this.actionDialog()
@@ -2147,14 +3217,14 @@ struct Index {
             .width('100%')
             this.kv('经理 / 日期', `${row.manager_name.length > 0 ? row.manager_name : 'ID:' + row.from_uid} / ${row.transfer_date}`, MUTED)
             if (row.confirmed === 0) {
-              Text('等待基金经理确认').fontSize(10).fontColor('#FFB86B')
+              Text('等待基金经理确认').fontSize(10).fontColor('#EF6C00')
               Button('撤销').height(30).fontSize(11).fontColor(MUTED).backgroundColor(CARD_ALT)
                 .borderRadius(8).margin({ top: 6 }).onClick(() => {
                   this.openAction('invest-transfer', row.id, 'cancel', '撤销申请', '确定撤销该笔对外投资申请吗？');
                 })
             } else if (row.delete_requested === 1) {
               if (row.delete_requester_id === this.userUid) {
-                Text('已申请删除，等待基金经理确认').fontSize(10).fontColor('#FFB86B')
+                Text('已申请删除，等待基金经理确认').fontSize(10).fontColor('#EF6C00')
                 Button('撤销删除申请').height(30).fontSize(11).fontColor(MUTED).backgroundColor(CARD_ALT)
                   .borderRadius(8).margin({ top: 6 }).onClick(() => {
                     this.openAction('invest-transfer', row.id, 'delete-cancel', '撤销删除申请', '确定撤销删除申请吗？');
@@ -2188,7 +3258,7 @@ struct Index {
               this.kv('备注', `${req.old_notes.length > 0 ? req.old_notes : '无'} → ${req.new_notes.length > 0 ? req.new_notes : '无'}`, CYAN)
             }
             Row() {
-              Button('确认').height(30).fontSize(11).fontColor('#071108').backgroundColor(ACCENT)
+              Button('确认').height(30).fontSize(11).fontColor('#FFFFFF').backgroundColor(ACCENT)
                 .borderRadius(8).onClick(() => {
                   this.openAction('invest-change', req.id, 'confirm', '确认修改', '确定确认该基金经理修改请求吗？');
                 })
@@ -2209,13 +3279,13 @@ struct Index {
       this.panelHead('NEW INVESTMENT', '申请添加记录')
       Row() {
         Button('买入').height(34).fontSize(11)
-          .fontColor(this.invType === 'in' ? '#071108' : MUTED)
+          .fontColor(this.invType === 'in' ? '#FFFFFF' : MUTED)
           .backgroundColor(this.invType === 'in' ? ACCENT : CARD_ALT).borderRadius(8)
           .onClick(() => {
             this.changeInvestType('in');
           })
         Button('赎回').height(34).fontSize(11).margin({ left: 8 })
-          .fontColor(this.invType === 'out' ? '#071108' : MUTED)
+          .fontColor(this.invType === 'out' ? '#FFFFFF' : MUTED)
           .backgroundColor(this.invType === 'out' ? ACCENT : CARD_ALT).borderRadius(8)
           .onClick(() => {
             this.changeInvestType('out');
@@ -2239,14 +3309,14 @@ struct Index {
           this.invDate = value;
         })
         .height(38).width('100%').backgroundColor(CARD_ALT).fontColor(TEXT)
-        .placeholderColor('#5B7189').borderRadius(8).margin({ bottom: 8 })
+        .placeholderColor('#9E9E9E').borderRadius(8).margin({ bottom: 8 })
       TextInput({ placeholder: '金额', text: this.invAmount })
         .type(InputType.NUMBER_DECIMAL)
         .onChange((value: string) => {
           this.invAmount = value;
         })
         .height(38).width('100%').backgroundColor(CARD_ALT).fontColor(TEXT)
-        .placeholderColor('#5B7189').borderRadius(8).margin({ bottom: 8 })
+        .placeholderColor('#9E9E9E').borderRadius(8).margin({ bottom: 8 })
       if (this.invType === 'in') {
         Text('单笔买入最高 10 万元').fontSize(10).fontColor(MUTED).margin({ bottom: 8 })
       } else if (this.invType === 'out') {
@@ -2254,7 +3324,7 @@ struct Index {
           `可赎回上限 ¥${money(this.investAsset !== null ? this.investAsset.total_asset : 0)}`)
           .fontSize(10).fontColor(MUTED).margin({ bottom: 5 })
         if (this.investAsset !== null) {
-          Button('赎回全部').height(30).fontSize(10).fontColor('#FFB86B').backgroundColor(CARD_ALT)
+          Button('赎回全部').height(30).fontSize(10).fontColor('#EF6C00').backgroundColor(CARD_ALT)
             .borderRadius(7).margin({ bottom: 8 }).onClick(() => {
               this.redeemAll();
             })
@@ -2266,15 +3336,15 @@ struct Index {
           this.invPwd = value;
         })
         .height(38).width('100%').backgroundColor(CARD_ALT).fontColor(TEXT)
-        .placeholderColor('#5B7189').borderRadius(8).margin({ bottom: 8 })
+        .placeholderColor('#9E9E9E').borderRadius(8).margin({ bottom: 8 })
       TextInput({ placeholder: '备注（可选）', text: this.invNotes })
         .onChange((value: string) => {
           this.invNotes = value;
         })
         .height(38).width('100%').backgroundColor(CARD_ALT).fontColor(TEXT)
-        .placeholderColor('#5B7189').borderRadius(8).margin({ bottom: 10 })
+        .placeholderColor('#9E9E9E').borderRadius(8).margin({ bottom: 10 })
       Button(this.investBusy ? '提交中…' : '申请添加记录')
-        .width('100%').height(44).fontSize(13).fontColor('#071108')
+        .width('100%').height(44).fontSize(13).fontColor('#FFFFFF')
         .backgroundColor(ACCENT).borderRadius(10).enabled(!this.investBusy)
         .onClick(() => {
           this.submitInvestRequest();
@@ -2288,8 +3358,8 @@ struct Index {
               this.pickerKeyword = value;
             })
             .height(34).layoutWeight(1).backgroundColor(CARD_ALT).fontColor(TEXT)
-            .placeholderColor('#5B7189').borderRadius(7)
-          Button('搜索').height(34).fontSize(10).fontColor('#071108').backgroundColor(ACCENT)
+            .placeholderColor('#9E9E9E').borderRadius(7)
+          Button('搜索').height(34).fontSize(10).fontColor('#FFFFFF').backgroundColor(ACCENT)
             .borderRadius(7).margin({ left: 6 }).onClick(() => {
               this.searchManagers();
             })
@@ -2386,13 +3456,13 @@ struct Index {
             this.investDateFilter = value;
           })
           .height(36).layoutWeight(1).backgroundColor(CARD_ALT).fontColor(TEXT)
-          .placeholderColor('#5B7189').borderRadius(8)
+          .placeholderColor('#9E9E9E').borderRadius(8)
         TextInput({ placeholder: '产品', text: this.investProductFilter })
           .onChange((value: string) => {
             this.investProductFilter = value;
           })
           .height(36).layoutWeight(1).backgroundColor(CARD_ALT).fontColor(TEXT)
-          .placeholderColor('#5B7189').borderRadius(8).margin({ left: 6 })
+          .placeholderColor('#9E9E9E').borderRadius(8).margin({ left: 6 })
       }
       .width('100%').margin({ top: 6 })
       Row() {
@@ -2401,17 +3471,17 @@ struct Index {
             this.investManagerFilter = value;
           })
           .height(36).layoutWeight(1).backgroundColor(CARD_ALT).fontColor(TEXT)
-          .placeholderColor('#5B7189').borderRadius(8)
+          .placeholderColor('#9E9E9E').borderRadius(8)
         TextInput({ placeholder: '类型 in/out', text: this.investTypeFilter })
           .onChange((value: string) => {
             this.investTypeFilter = value;
           })
           .height(36).layoutWeight(1).backgroundColor(CARD_ALT).fontColor(TEXT)
-          .placeholderColor('#5B7189').borderRadius(8).margin({ left: 6 })
+          .placeholderColor('#9E9E9E').borderRadius(8).margin({ left: 6 })
       }
       .width('100%').margin({ top: 6 })
       Row() {
-        Button('查询').height(32).fontSize(11).fontColor('#071108').backgroundColor(ACCENT)
+        Button('查询').height(32).fontSize(11).fontColor('#FFFFFF').backgroundColor(ACCENT)
           .borderRadius(8).onClick(() => {
             this.reloadInvest(1);
           })
@@ -2442,7 +3512,7 @@ struct Index {
             this.kv('份额 / 剩余', `${money(row.shares)} / ${money(row.remaining_shares)}`, TEXT)
             this.kv('单价 / 状态', `${Number(row.price_per_share).toFixed(5)} / ${row.delete_requested === 1 ? '待确认删除' : '已确认'}`, CYAN)
             if (row.delete_requested === 1) {
-              Text('删除申请处理中').fontSize(10).fontColor('#FFB86B').margin({ top: 4 })
+              Text('删除申请处理中').fontSize(10).fontColor('#EF6C00').margin({ top: 4 })
             } else if (row.confirmed === 1) {
               Button('申请删除').height(28).fontSize(10).fontColor(DANGER).backgroundColor(CARD_ALT)
                 .borderRadius(7).margin({ top: 5 }).onClick(() => {
@@ -2480,24 +3550,24 @@ struct Index {
           this.fbTitle = value;
         })
         .height(40).width('100%').backgroundColor(CARD_ALT).fontColor(TEXT)
-        .placeholderColor('#5B7189').borderRadius(10).margin({ bottom: 8 })
+        .placeholderColor('#9E9E9E').borderRadius(10).margin({ bottom: 8 })
       TextInput({ placeholder: '类型：功能建议 / 问题反馈 / 其他', text: this.fbType })
         .onChange((value: string) => {
           this.fbType = value;
         })
         .height(40).width('100%').backgroundColor(CARD_ALT).fontColor(TEXT)
-        .placeholderColor('#5B7189').borderRadius(10).margin({ bottom: 8 })
+        .placeholderColor('#9E9E9E').borderRadius(10).margin({ bottom: 8 })
       TextArea({ placeholder: '请详细描述你的建议或问题', text: this.fbContent })
         .onChange((value: string) => {
           this.fbContent = value;
         })
         .height(110).width('100%').backgroundColor(CARD_ALT).fontColor(TEXT)
-        .placeholderColor('#5B7189').borderRadius(10).margin({ bottom: 10 })
+        .placeholderColor('#9E9E9E').borderRadius(10).margin({ bottom: 10 })
       if (this.fbMsg.length > 0) {
         Text(this.fbMsg).fontSize(11).fontColor(CYAN).margin({ bottom: 8 })
       }
       Button(this.fbBusy ? '提交中…' : '提交反馈')
-        .width('100%').height(44).fontSize(13).fontColor('#071108')
+        .width('100%').height(44).fontSize(13).fontColor('#FFFFFF')
         .backgroundColor(ACCENT).borderRadius(10).enabled(!this.fbBusy)
         .onClick(() => {
           this.submitFeedback();
@@ -2519,7 +3589,7 @@ struct Index {
             }
             .width('100%')
             Text(row.content).fontSize(11).fontColor(MUTED).margin({ top: 4 }).lineHeight(18)
-            Text(`${row.type} · ${dateTime(row.created_at)}`).fontSize(10).fontColor('#5B7189').margin({ top: 4 })
+            Text(`${row.type} · ${dateTime(row.created_at)}`).fontSize(10).fontColor('#9E9E9E').margin({ top: 4 })
             if (row.admin_reply.length > 0) {
               Text(`回复：${row.admin_reply}`).fontSize(11).fontColor(ACCENT).margin({ top: 6 })
             }
@@ -2550,13 +3620,13 @@ struct Index {
               Text(row.title).fontSize(13).fontWeight(FontWeight.Bold).fontColor(TEXT)
               Blank()
               if (row.is_read === 0) {
-                Text('未读').fontSize(9).fontColor('#071108').backgroundColor(ACCENT)
+                Text('未读').fontSize(9).fontColor('#FFFFFF').backgroundColor(ACCENT)
                   .borderRadius(6).padding({ left: 6, right: 6, top: 2, bottom: 2 })
               }
             }
             .width('100%')
             Text(row.content).fontSize(11).fontColor(MUTED).margin({ top: 6 }).lineHeight(18)
-            Text(dateTime(row.created_at)).fontSize(10).fontColor('#5B7189').margin({ top: 6 })
+            Text(dateTime(row.created_at)).fontSize(10).fontColor('#9E9E9E').margin({ top: 6 })
           }
           .alignItems(HorizontalAlign.Start)
           .width('100%')
@@ -2586,14 +3656,14 @@ struct Index {
             this.noteCode = value;
           })
           .height(40).layoutWeight(1).backgroundColor(CARD_ALT).fontColor(TEXT)
-          .placeholderColor('#5B7189').borderRadius(10)
+          .placeholderColor('#9E9E9E').borderRadius(10)
         Column() {}.width(8)
         TextInput({ placeholder: '股票名称', text: this.noteName })
           .onChange((value: string) => {
             this.noteName = value;
           })
           .height(40).layoutWeight(1).backgroundColor(CARD_ALT).fontColor(TEXT)
-          .placeholderColor('#5B7189').borderRadius(10)
+          .placeholderColor('#9E9E9E').borderRadius(10)
       }
       .width('100%')
       .margin({ bottom: 10 })
@@ -2602,22 +3672,22 @@ struct Index {
           this.noteTitle = value;
         })
         .height(40).width('100%').backgroundColor(CARD_ALT).fontColor(TEXT)
-        .placeholderColor('#5B7189').borderRadius(10).margin({ bottom: 10 })
+        .placeholderColor('#9E9E9E').borderRadius(10).margin({ bottom: 10 })
       TextArea({ placeholder: '记录你的判断与复盘', text: this.noteContent })
         .onChange((value: string) => {
           this.noteContent = value;
         })
         .height(120).width('100%').backgroundColor(CARD_ALT).fontColor(TEXT)
-        .placeholderColor('#5B7189').borderRadius(10).margin({ bottom: 10 })
+        .placeholderColor('#9E9E9E').borderRadius(10).margin({ bottom: 10 })
       TextInput({ placeholder: '标签，用逗号分隔', text: this.noteTags })
         .onChange((value: string) => {
           this.noteTags = value;
         })
         .height(40).width('100%').backgroundColor(CARD_ALT).fontColor(TEXT)
-        .placeholderColor('#5B7189').borderRadius(10).margin({ bottom: 12 })
+        .placeholderColor('#9E9E9E').borderRadius(10).margin({ bottom: 12 })
       Row() {
         Button(this.noteId > 0 ? '保存修改' : '保存笔记')
-          .layoutWeight(1).height(42).fontSize(13).fontColor('#071108')
+          .layoutWeight(1).height(42).fontSize(13).fontColor('#FFFFFF')
           .backgroundColor(ACCENT).borderRadius(10)
           .onClick(() => {
             this.saveNote();
@@ -2708,7 +3778,7 @@ struct Index {
         .fontColor(MUTED)
         .lineHeight(18)
       Button('退出当前账号')
-        .width('100%').height(44).fontSize(14).fontColor('#071108')
+        .width('100%').height(44).fontSize(14).fontColor('#FFFFFF')
         .backgroundColor(ACCENT).borderRadius(10).margin({ top: 14 })
         .onClick(() => {
           this.logout();
@@ -2727,7 +3797,7 @@ struct Index {
         ForEach(ADMIN_TABS, (tab: TabItem) => {
           Button(tab.label)
             .height(32).fontSize(11)
-            .fontColor(this.adminTab === tab.id ? '#071108' : MUTED)
+            .fontColor(this.adminTab === tab.id ? '#FFFFFF' : MUTED)
             .backgroundColor(this.adminTab === tab.id ? ACCENT : CARD)
             .borderRadius(8).margin({ right: 8 })
             .onClick(() => {
@@ -2794,10 +3864,10 @@ struct Index {
             }
             .width('100%')
             this.kv('时间', dateTime(row.created_at), MUTED)
-            this.kv('状态', row.confirmed === 1 ? '已确认' : '待确认', row.confirmed === 1 ? DOWN : '#FFB86B')
+            this.kv('状态', row.confirmed === 1 ? '已确认' : '待确认', row.confirmed === 1 ? DOWN : '#EF6C00')
             if (row.confirmed !== 1) {
               Button('确认')
-                .height(28).fontSize(10).fontColor('#071108').backgroundColor(ACCENT)
+                .height(28).fontSize(10).fontColor('#FFFFFF').backgroundColor(ACCENT)
                 .borderRadius(6).margin({ top: 6 })
                 .onClick(() => {
                   this.adminConfirm(row);
@@ -2817,33 +3887,33 @@ struct Index {
             this.noticeUid = value;
           })
           .height(40).width('100%').backgroundColor(CARD_ALT).fontColor(TEXT)
-          .placeholderColor('#5B7189').borderRadius(10).margin({ bottom: 8 })
+          .placeholderColor('#9E9E9E').borderRadius(10).margin({ bottom: 8 })
         TextInput({ placeholder: '类型，默认 system', text: this.noticeType })
           .onChange((value: string) => {
             this.noticeType = value;
           })
           .height(40).width('100%').backgroundColor(CARD_ALT).fontColor(TEXT)
-          .placeholderColor('#5B7189').borderRadius(10).margin({ bottom: 8 })
+          .placeholderColor('#9E9E9E').borderRadius(10).margin({ bottom: 8 })
         TextInput({ placeholder: '标题', text: this.noticeTitle })
           .onChange((value: string) => {
             this.noticeTitle = value;
           })
           .height(40).width('100%').backgroundColor(CARD_ALT).fontColor(TEXT)
-          .placeholderColor('#5B7189').borderRadius(10).margin({ bottom: 8 })
+          .placeholderColor('#9E9E9E').borderRadius(10).margin({ bottom: 8 })
         TextArea({ placeholder: '内容', text: this.noticeContent })
           .onChange((value: string) => {
             this.noticeContent = value;
           })
           .height(90).width('100%').backgroundColor(CARD_ALT).fontColor(TEXT)
-          .placeholderColor('#5B7189').borderRadius(10).margin({ bottom: 8 })
+          .placeholderColor('#9E9E9E').borderRadius(10).margin({ bottom: 8 })
         TextInput({ placeholder: '链接（可选）', text: this.noticeLink })
           .onChange((value: string) => {
             this.noticeLink = value;
           })
           .height(40).width('100%').backgroundColor(CARD_ALT).fontColor(TEXT)
-          .placeholderColor('#5B7189').borderRadius(10).margin({ bottom: 10 })
+          .placeholderColor('#9E9E9E').borderRadius(10).margin({ bottom: 10 })
         Button('发送')
-          .width('100%').height(42).fontSize(13).fontColor('#071108')
+          .width('100%').height(42).fontSize(13).fontColor('#FFFFFF')
           .backgroundColor(ACCENT).borderRadius(10)
           .onClick(() => {
             this.sendNotice();
@@ -2857,7 +3927,7 @@ struct Index {
           Column() {
             Text(row.title).fontSize(12).fontWeight(FontWeight.Bold).fontColor(TEXT)
             Text(row.content).fontSize(11).fontColor(MUTED).margin({ top: 4 })
-            Text(`UID ${row.uid} · ${dateTime(row.created_at)}`).fontSize(10).fontColor('#5B7189').margin({ top: 4 })
+            Text(`UID ${row.uid} · ${dateTime(row.created_at)}`).fontSize(10).fontColor('#9E9E9E').margin({ top: 4 })
           }
           .alignItems(HorizontalAlign.Start).width('100%').padding(10)
           .backgroundColor(CARD_ALT).borderRadius(10).margin({ bottom: 8 })
@@ -2890,7 +3960,7 @@ struct Index {
           Column() {
             Text(row.title).fontSize(12).fontWeight(FontWeight.Bold).fontColor(TEXT)
             Text(row.content).fontSize(11).fontColor(MUTED).margin({ top: 4 })
-            Text(`UID ${row.uid} · ${row.type} · ${row.status}`).fontSize(10).fontColor('#5B7189').margin({ top: 4 })
+            Text(`UID ${row.uid} · ${row.type} · ${row.status}`).fontSize(10).fontColor('#9E9E9E').margin({ top: 4 })
           }
           .alignItems(HorizontalAlign.Start).width('100%').padding(10)
           .backgroundColor(CARD_ALT).borderRadius(10).margin({ bottom: 8 })

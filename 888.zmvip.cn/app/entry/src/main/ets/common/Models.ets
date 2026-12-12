@@ -505,3 +505,27 @@ export interface AdminOverview {
   daily_assets: number;
   feedback: number;
 }
+export interface ReturnChart {
+  dates: string[];
+  my_returns: number[];
+  shanghai_returns: number[];
+  my_daily_returns: number[];
+  shanghai_daily_returns: number[];
+  my_cumulative_return: number;
+  shanghai_cumulative_return: number;
+  my_daily_return: number;
+  shanghai_daily_return: number;
+  outperform: number;
+  start_date: string;
+  end_date: string;
+}
+
+export interface AddAssetPayload {
+  asset_date: string;
+  total_asset: number;
+}
+
+export interface IdMessage {
+  id: number;
+  message: string;
+}

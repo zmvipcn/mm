@@ -1,6 +1,7 @@
 import http from '@ohos.net.http';
 import {
   AdminOverview,
+  AddAssetPayload,
   ApiEnvelope,
   AppVersionRow,
   AssetRow,
@@ -23,6 +24,7 @@ import {
   InvestOptions,
   InvestRequestPayload,
   InvestSummary,
+  IdMessage,
   ManagerProduct,
   MeResult,
   MyStockRow,
@@ -34,6 +36,7 @@ import {
   Overview,
   Paged,
   ProductRow,
+  ReturnChart,
   Profile,
   SiteConfig,
   StockRow,
@@ -136,6 +139,21 @@ export class ApiClient {
 
   dailyAssets(from: string, to: string): Promise<AssetRow[]> {
     return this.get<AssetRow[]>(`/assets/daily${range(from, to)}`);
+  }
+
+  addAsset(payload: AddAssetPayload): Promise<IdMessage> {
+    return this.post<IdMessage>('/assets/daily', JSON.stringify(payload));
+  }
+
+  deleteAsset(id: number): Promise<ActionMessage> {
+    return this.del<ActionMessage>(`/assets/daily/${id}`);
+  }
+
+  assetReturnChart(period: string, startDate: string = '', endDate: string = ''): Promise<ReturnChart> {
+    let query = `?period=${encodeURIComponent(period)}`;
+    if (startDate.length > 0) query += `&start_date=${encodeURIComponent(startDate)}`;
+    if (endDate.length > 0) query += `&end_date=${encodeURIComponent(endDate)}`;
+    return this.get<ReturnChart>(`/assets/return-chart${query}`);
   }
 
   netValues(from: string, to: string): Promise<NetValueRow[]> {

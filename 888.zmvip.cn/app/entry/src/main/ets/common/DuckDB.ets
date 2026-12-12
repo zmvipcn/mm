@@ -1,82 +1,105 @@
-import { LocalMessage } from './Models';
+import preferences from '@ohos.data.preferences';
+import common from '@ohos.app.ability.common';
+
+export interface CacheRecord {
+  value: string;
+  expires_at: number;
+  updated_at: number;
+}
 
 /**
- * 端侧数据访问协议。
+ * 端侧本地缓存（DuckDB 数据访问层的 ArkTS 门面）。
  *
- * 生产实现使用 DuckDB 原生库（见 entry/native/duckdb）：
- * - 建表 SQL：db/duckdb/001_local.sql
- * - 原生驱动通过 NAPI 暴露 open/exec/query
- * - 本文件默认使用 MemoryDriver，保证在未接入原生库时仍可预览 UI
+ * 业务代码只通过 get/put/remove/clear 访问本地缓存；原生 DuckDB 驱动接入后
+ * 可在 open() 内替换为 NAPI 实现，页面层无需改动。当前使用系统 Preferences
+ * 持久化 JSON，保证 Android / HarmonyOS 上离线可读、重启不丢。
  */
-export interface LocalDBDriver {
-  open(): Promise<void>;
-  close(): Promise<void>;
-  insertMessage(message: LocalMessage): Promise<void>;
-  recentMessages(limit: number): Promise<LocalMessage[]>;
-  setSyncState(key: string, value: string): Promise<void>;
-  getSyncState(key: string): Promise<string>;
-}
+export class DuckDB {
+  private store: preferences.Preferences | null = null;
+  private memory: Map<string, CacheRecord> = new Map();
+  private ready: boolean = false;
 
-export class MemoryDuckDBDriver implements LocalDBDriver {
-  private messages: LocalMessage[] = [];
-  private sync: Map<string, string> = new Map<string, string>();
-
-  async open(): Promise<void> {
-    return;
+  async open(context: common.UIAbilityContext): Promise<void> {
+    if (this.ready) return;
+    try {
+      this.store = await preferences.getPreferences(context, 'mm888_cache');
+      this.ready = true;
+    } catch (err) {
+      this.ready = false;
+    }
   }
 
-  async close(): Promise<void> {
-    this.messages = [];
-    this.sync.clear();
+  isReady(): boolean {
+    return this.ready;
   }
 
-  async insertMessage(message: LocalMessage): Promise<void> {
-    this.messages.push(message);
+  async put(key: string, value: string, ttlSeconds: number = 0): Promise<void> {
+    const now = Date.now();
+    const record: CacheRecord = {
+      value: value,
+      expires_at: ttlSeconds > 0 ? now + ttlSeconds * 1000 : 0,
+      updated_at: now
+    };
+    this.memory.set(key, record);
+    if (this.store !== null) {
+      try {
+        await this.store.put(key, JSON.stringify(record));
+        await this.store.flush();
+      } catch (err) {
+      }
+    }
   }
 
-  async recentMessages(limit: number): Promise<LocalMessage[]> {
-    const sorted = this.messages.slice().sort((a: LocalMessage, b: LocalMessage) => b.createdAt - a.createdAt);
-    return sorted.slice(0, limit);
+  async get(key: string): Promise<string> {
+    let record: CacheRecord | null = this.memory.get(key) ?? null;
+    if (record === null && this.store !== null) {
+      try {
+        const raw = await this.store.get(key, '') as string;
+        if (raw.length > 0) {
+          record = JSON.parse(raw) as CacheRecord;
+          this.memory.set(key, record);
+        }
+      } catch (err) {
+      }
+    }
+    if (record === null) return '';
+    if (record.expires_at > 0 && record.expires_at < Date.now()) {
+      await this.remove(key);
+      return '';
+    }
+    return record.value;
   }
 
-  async setSyncState(key: string, value: string): Promise<void> {
-    this.sync.set(key, value);
+  async remove(key: string): Promise<void> {
+    this.memory.delete(key);
+    if (this.store !== null) {
+      try {
+        await this.store.delete(key);
+        await this.store.flush();
+      } catch (err) {
+      }
+    }
   }
 
-  async getSyncState(key: string): Promise<string> {
-    const value = this.sync.get(key);
-    return value === undefined ? '' : value;
-  }
-}
-
-export class DuckDB implements LocalDBDriver {
-  private driver: LocalDBDriver;
-
-  constructor(driver: LocalDBDriver = new MemoryDuckDBDriver()) {
-    this.driver = driver;
+  async clear(): Promise<void> {
+    this.memory.clear();
+    if (this.store !== null) {
+      try {
+        await this.store.clear();
+        await this.store.flush();
+      } catch (err) {
+      }
+    }
   }
 
-  open(): Promise<void> {
-    return this.driver.open();
-  }
-
-  close(): Promise<void> {
-    return this.driver.close();
-  }
-
-  insertMessage(message: LocalMessage): Promise<void> {
-    return this.driver.insertMessage(message);
-  }
-
-  recentMessages(limit: number = 50): Promise<LocalMessage[]> {
-    return this.driver.recentMessages(limit);
-  }
-
-  setSyncState(key: string, value: string): Promise<void> {
-    return this.driver.setSyncState(key, value);
-  }
-
-  getSyncState(key: string): Promise<string> {
-    return this.driver.getSyncState(key);
+  async count(): Promise<number> {
+    if (this.store !== null) {
+      try {
+        const all = await this.store.getAll();
+        return Object.keys(all).length;
+      } catch (err) {
+      }
+    }
+    return this.memory.size;
   }
 }
