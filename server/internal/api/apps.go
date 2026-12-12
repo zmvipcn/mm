@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"fmt"
 	"io"
+	"log"
 	"mime/multipart"
 	"net/http"
 	"os"
@@ -142,6 +143,10 @@ func (a *App) AdminCreateApp(c *gin.Context) {
 	build := atoiDefault(c.PostForm("build"), 0)
 	changelog := strings.TrimSpace(c.PostForm("changelog"))
 	force := c.PostForm("force_update") == "1" || c.PostForm("force_update") == "true"
+	forceValue := 0
+	if force {
+		forceValue = 1
+	}
 	target := c.PostForm("target_group")
 	if target == "" {
 		target = "test"
@@ -178,12 +183,14 @@ func (a *App) AdminCreateApp(c *gin.Context) {
 	}
 	dir := filepath.Join(a.Cfg.DownloadDir, "apps", platform)
 	if err := os.MkdirAll(dir, 0755); err != nil {
+		log.Printf("admin create app: mkdir %s: %v", dir, err)
 		util.ServerError(c, "创建安装包目录失败")
 		return
 	}
 	name := fmt.Sprintf("%s-%d-%s%s", version, time.Now().Unix(), uuid.NewString()[:8], ext)
 	dst := filepath.Join(dir, name)
 	if err := saveMultipartFile(header, dst); err != nil {
+		log.Printf("admin create app: save %s: %v", dst, err)
 		util.ServerError(c, "保存安装包失败")
 		return
 	}
@@ -191,8 +198,9 @@ func (a *App) AdminCreateApp(c *gin.Context) {
 	id, err := a.DB.InsertReturningID(`INSERT INTO app_releases
 		(platform, version, build, file_name, file_url, file_size, changelog, force_update, target_group, target_site, status, created_by)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?)`,
-		platform, version, build, header.Filename, url, header.Size, changelog, force, target, targetSite, currentUID(c))
+		platform, version, build, header.Filename, url, header.Size, changelog, forceValue, target, targetSite, currentUID(c))
 	if err != nil {
+		log.Printf("admin create app: insert release %s %s build %d: %v", platform, version, build, err)
 		_ = os.Remove(dst)
 		util.ServerError(c, "保存客户端版本失败")
 		return
@@ -265,7 +273,11 @@ func (a *App) AdminUpdateApp(c *gin.Context) {
 	}
 	if req.ForceUpdate != nil {
 		sets = append(sets, "force_update = ?")
-		args = append(args, *req.ForceUpdate)
+		v := 0
+		if *req.ForceUpdate {
+			v = 1
+		}
+		args = append(args, v)
 	}
 	if req.TargetGroup != nil {
 		if !validTargetGroup(*req.TargetGroup) {
