@@ -46,6 +46,7 @@ import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.EmojiEmotions
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Image
@@ -82,6 +83,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
@@ -116,10 +118,11 @@ private val stickerTabs = listOf(
 )
 
 @Composable
-fun ChatScreen(vm: MainViewModel) {
+fun ChatScreen(vm: MainViewModel, onOpenUrl: (String) -> Unit) {
     val conversation = vm.active ?: return
     val me = vm.user
     val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
     val listState = rememberLazyListState()
     val focusManager = LocalFocusManager.current
     var text by rememberSaveable(conversation.id) { mutableStateOf("") }
@@ -269,6 +272,11 @@ fun ChatScreen(vm: MainViewModel) {
                         onSticker = {
                             showAttach = false
                             showStickerPanel = true
+                        },
+                        onPaste = {
+                            showAttach = false
+                            val clip = clipboard.getText()?.text
+                            if (!clip.isNullOrEmpty()) text += clip
                         }
                     )
                 }
@@ -392,7 +400,8 @@ fun ChatScreen(vm: MainViewModel) {
                                 mine = msg.senderUid == me?.uid,
                                 showSender = conversation.isGroup && msg.senderUid != me?.uid,
                                 onImageClick = { previewImage = it },
-                                onVideoClick = { previewVideo = it }
+                                onVideoClick = { previewVideo = it },
+                                onOpenUrl = onOpenUrl
                             )
                         }
                         if (vm.typingUsers.isNotEmpty()) {
@@ -438,7 +447,8 @@ private fun AttachPanel(
     onAlbum: () -> Unit,
     onCamera: () -> Unit,
     onFile: () -> Unit,
-    onSticker: () -> Unit
+    onSticker: () -> Unit,
+    onPaste: () -> Unit
 ) {
     Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
         Row(
@@ -451,6 +461,7 @@ private fun AttachPanel(
             AttachAction(Icons.Rounded.CameraAlt, "拍照", Color(0xFF0EA5E9), onCamera)
             AttachAction(Icons.Rounded.Folder, "文件", Color(0xFFF59E0B), onFile)
             AttachAction(Icons.Rounded.EmojiEmotions, "表情", Color(0xFFEC4899), onSticker)
+            AttachAction(Icons.Rounded.ContentPaste, "粘贴", Color(0xFF10B981), onPaste)
         }
     }
 }
@@ -726,7 +737,8 @@ private fun MessageRow(
     mine: Boolean,
     showSender: Boolean,
     onImageClick: (String) -> Unit,
-    onVideoClick: (String) -> Unit
+    onVideoClick: (String) -> Unit,
+    onOpenUrl: (String) -> Unit
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -833,12 +845,15 @@ private fun MessageRow(
                         }
 
                         else -> {
-                            Text(
+                            val textColor = bubbleTextColor(mine)
+                            LinkText(
                                 text = message.content,
-                                color = bubbleTextColor(mine),
                                 fontSize = 14.5.sp,
                                 lineHeight = 21.sp,
-                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp)
+                                color = textColor,
+                                linkColor = if (mine) Color.White else MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
+                                onOpenUrl = onOpenUrl
                             )
                         }
                     }

@@ -1,5 +1,12 @@
 # MM Android（Kotlin + Jetpack Compose）
 
+## 1.0.15 内置浏览器与复制粘贴
+
+- 新增内置浏览器：我的 → 内置浏览器，支持地址栏、后退/前进/刷新、粘贴并打开。
+- 聊天消息中的 `http(s)://`、`www.` 链接自动识别并高亮，点击在 APP 内打开。
+- 消息文本支持长按自由选择复制；输入区「+」面板新增「粘贴」，地址栏也可读取剪贴板。
+- 允许内置浏览器打开 http 页面（`usesCleartextTraffic=true`）。
+
 纯原生 Android 客户端，使用 Kotlin、Jetpack Compose、Material 3、OkHttp、Coil。
 
 ## 1.0.9 更新页优化

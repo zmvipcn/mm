@@ -21,6 +21,10 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color as ComposeColor
@@ -28,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cn.zmvip.mm.ui.BrandGradient
+import cn.zmvip.mm.ui.BrowserScreen
 import cn.zmvip.mm.ui.ChatScreen
 import cn.zmvip.mm.ui.LoginScreen
 import cn.zmvip.mm.ui.MMTheme
@@ -52,6 +57,24 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun MMApp(vm: MainViewModel) {
+    var browserUrl by rememberSaveable { mutableStateOf<String?>(null) }
+    val openUrl: (String) -> Unit = { raw ->
+        val value = raw.trim()
+        if (value.isNotEmpty()) {
+            browserUrl = if (value.startsWith("http://", true) || value.startsWith("https://", true)) {
+                value
+            } else {
+                "https://$value"
+            }
+        }
+    }
+
+    val currentUrl = browserUrl
+    if (currentUrl != null) {
+        BrowserScreen(initialUrl = currentUrl, onClose = { browserUrl = null })
+        return
+    }
+
     when {
         vm.booting -> SplashScreen()
         vm.showLoginScreen || vm.user == null -> LoginScreen(
@@ -59,8 +82,8 @@ private fun MMApp(vm: MainViewModel) {
             adding = vm.addingAccount,
             onCancel = { vm.cancelAddAccount() }
         )
-        vm.active != null -> ChatScreen(vm)
-        else -> MainScreen(vm)
+        vm.active != null -> ChatScreen(vm, onOpenUrl = openUrl)
+        else -> MainScreen(vm, onOpenUrl = openUrl)
     }
 }
 

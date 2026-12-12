@@ -40,6 +40,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Message
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PersonAdd
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
@@ -86,7 +87,7 @@ import cn.zmvip.mm.data.FriendRequest
 import kotlinx.coroutines.delay
 
 @Composable
-fun MainScreen(vm: MainViewModel) {
+fun MainScreen(vm: MainViewModel, onOpenUrl: (String) -> Unit) {
     var tab by rememberSaveable { mutableStateOf(0) }
     var showNewChat by rememberSaveable { mutableStateOf(false) }
     var showAddFriend by rememberSaveable { mutableStateOf(false) }
@@ -217,7 +218,8 @@ fun MainScreen(vm: MainViewModel) {
                         onPersonalCenter = { showPersonalCenter = true },
                         onWallet = { showWallet = true },
                         onSettings = { showSettings = true },
-                        onAbout = { showAbout = true }
+                        onAbout = { showAbout = true },
+                        onBrowser = { onOpenUrl("https://mm.zmvip.cn/") }
                     )
                 }
             }
@@ -557,7 +559,8 @@ private fun ProfileTab(
     onPersonalCenter: () -> Unit,
     onWallet: () -> Unit,
     onSettings: () -> Unit,
-    onAbout: () -> Unit
+    onAbout: () -> Unit,
+    onBrowser: () -> Unit
 ) {
     val me = vm.user ?: return
     LaunchedEffect(Unit) { if (vm.wallet == null) vm.refreshWallet() }
@@ -661,6 +664,13 @@ private fun ProfileTab(
                 )
                 ProfileItem(Icons.Rounded.Settings, "设置", "账号、切换账号与退出") {
                     onSettings()
+                }
+                HorizontalDivider(
+                    modifier = Modifier.padding(start = 52.dp),
+                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                )
+                ProfileItem(Icons.Rounded.Public, "内置浏览器", "在 APP 内打开网页") {
+                    onBrowser()
                 }
                 HorizontalDivider(
                     modifier = Modifier.padding(start = 52.dp),
