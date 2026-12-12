@@ -13,8 +13,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -73,7 +72,6 @@ private fun normalizeUrl(raw: String): String {
 fun BrowserScreen(initialUrl: String, onClose: () -> Unit) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
-    var address by rememberSaveable { mutableStateOf(normalizeUrl(initialUrl)) }
     var input by rememberSaveable { mutableStateOf(normalizeUrl(initialUrl)) }
     var title by rememberSaveable { mutableStateOf("内置浏览器") }
     var progress by remember { mutableIntStateOf(0) }
@@ -87,7 +85,6 @@ fun BrowserScreen(initialUrl: String, onClose: () -> Unit) {
         if (url.isEmpty()) return
         editing = false
         input = url
-        address = url
         webView?.loadUrl(url)
     }
 
@@ -143,35 +140,77 @@ fun BrowserScreen(initialUrl: String, onClose: () -> Unit) {
             }
         }
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surface)
-                .padding(start = 10.dp, end = 6.dp, top = 4.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            OutlinedTextField(
-                value = input,
-                onValueChange = {
-                    input = it
-                    editing = true
-                },
-                placeholder = { Text("输入网址", fontSize = 12.sp) },
-                singleLine = true,
-                textStyle = MaterialTheme.typography.bodySmall,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
-                keyboardActions = KeyboardActions(onGo = { open(input) }),
-                modifier = Modifier.weight(1f)
-            )
-            IconButton(onClick = { pasteAndOpen() }) {
-                Icon(
-                    Icons.Rounded.ContentPaste,
-                    contentDescription = "粘贴并打开",
-                    tint = MaterialTheme.colorScheme.primary
+        Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(46.dp)
+                    .padding(start = 2.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    onClick = { webView?.goBack() },
+                    enabled = canBack,
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(
+                        Icons.Rounded.ArrowBack,
+                        contentDescription = "后退",
+                        tint = if (canBack) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+                IconButton(
+                    onClick = { webView?.goForward() },
+                    enabled = canForward,
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(
+                        Icons.Rounded.ArrowForward,
+                        contentDescription = "前进",
+                        tint = if (canForward) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+                IconButton(onClick = { webView?.reload() }, modifier = Modifier.size(32.dp)) {
+                    Icon(
+                        Icons.Rounded.Refresh,
+                        contentDescription = "刷新",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = {
+                        input = it
+                        editing = true
+                    },
+                    placeholder = { Text("输入网址", fontSize = 11.sp) },
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodySmall,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
+                    keyboardActions = KeyboardActions(onGo = { open(input) }),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(38.dp)
+                        .padding(start = 2.dp)
                 )
-            }
-            Button(onClick = { open(input) }, modifier = Modifier.height(40.dp)) {
-                Text("打开", fontSize = 12.sp)
+                IconButton(onClick = { pasteAndOpen() }, modifier = Modifier.size(32.dp)) {
+                    Icon(
+                        Icons.Rounded.ContentPaste,
+                        contentDescription = "粘贴并打开",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Button(
+                    onClick = { open(input) },
+                    modifier = Modifier.height(32.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp)
+                ) {
+                    Text("打开", fontSize = 11.sp)
+                }
             }
         }
 
@@ -187,49 +226,6 @@ fun BrowserScreen(initialUrl: String, onClose: () -> Unit) {
                         .fillMaxWidth(progress / 100f)
                         .height(2.dp)
                         .background(MaterialTheme.colorScheme.primary)
-                )
-            }
-        }
-
-        Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(38.dp)
-                    .padding(horizontal = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Start
-            ) {
-                IconButton(onClick = { webView?.goBack() }, enabled = canBack) {
-                    Icon(
-                        Icons.Rounded.ArrowBack,
-                        contentDescription = "后退",
-                        tint = if (canBack) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
-                    )
-                }
-                IconButton(onClick = { webView?.goForward() }, enabled = canForward) {
-                    Icon(
-                        Icons.Rounded.ArrowForward,
-                        contentDescription = "前进",
-                        tint = if (canForward) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
-                    )
-                }
-                IconButton(onClick = { webView?.reload() }) {
-                    Icon(
-                        Icons.Rounded.Refresh,
-                        contentDescription = "刷新",
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                }
-                Text(
-                    text = address,
-                    fontSize = 10.5.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(horizontal = 4.dp)
                 )
             }
         }
@@ -264,9 +260,8 @@ fun BrowserScreen(initialUrl: String, onClose: () -> Unit) {
                     webViewClient = object : WebViewClient() {
                         override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                             super.onPageStarted(view, url, favicon)
-                            if (!url.isNullOrBlank()) {
-                                address = url
-                                if (!editing) input = url
+                            if (!url.isNullOrBlank() && !editing) {
+                                input = url
                             }
                             canBack = view?.canGoBack() == true
                             canForward = view?.canGoForward() == true
@@ -275,7 +270,6 @@ fun BrowserScreen(initialUrl: String, onClose: () -> Unit) {
                         override fun onPageFinished(view: WebView?, url: String?) {
                             super.onPageFinished(view, url)
                             if (!url.isNullOrBlank()) {
-                                address = url
                                 input = url
                                 editing = false
                             }
