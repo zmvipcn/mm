@@ -3,6 +3,7 @@ import { DuckDB } from '../common/DuckDB';
 import common from '@ohos.app.ability.common';
 import Want from '@ohos.app.ability.Want';
 import Bridge from '@arkui-x.bridge';
+import webview from '@ohos.web.webview';
 import {
   AdminOverview,
   AppVersionRow,
@@ -52,11 +53,26 @@ const UP: string = '#F44336';
 const DOWN: string = '#4CAF50';
 const DANGER: string = '#F44336';
 const DIVIDER: string = '#E0E0E0';
-const APP_VERSION_CODE: number = 3000006;
+const APP_VERSION_CODE: number = 3000007;
 
 interface TabItem {
   id: string;
   label: string;
+}
+
+interface LinkPart {
+  key: string;
+  text: string;
+  url: string;
+  isLink: boolean;
+}
+
+interface WebPageEndEvent {
+  url: string;
+}
+
+interface WebTitleEvent {
+  title: string;
 }
 
 interface ProfitCell {
@@ -322,6 +338,10 @@ struct Index {
   @State updateInfo: AppVersionRow | null = null;
   @State updateBusy: boolean = false;
   @State updateError: string = '';
+  @State browserUrl: string = 'https://mm.zmvip.cn/';
+  @State browserInput: string = 'https://mm.zmvip.cn/';
+  @State browserTitle: string = '';
+  @State browserCanBack: boolean = false;
 
   @State tab: string = 'home';
   @State homeTab: string = 'mine';
@@ -345,6 +365,7 @@ struct Index {
   private api: ApiClient = new ApiClient();
   private db: DuckDB = new DuckDB();
   private returnCtx: CanvasRenderingContext2D = new CanvasRenderingContext2D(new RenderingContextSettings(true));
+  private browserController: webview.WebviewController = new webview.WebviewController();
 
   aboutToAppear(): void {
     this.profitMonth = todayStr().slice(0, 7);
@@ -1382,6 +1403,194 @@ struct Index {
     return 6 + ratio * 58;
   }
 
+  private splitLinks(content: string): LinkPart[] {
+    const out: LinkPart[] = [];
+    if (content.length === 0) return out;
+    const pattern = new RegExp('(https?:\\/\\/[^\\s<>"\']+|www\\.[^\\s<>"\']+)', 'g');
+    let last = 0;
+    let index = 0;
+    let match: RegExpExecArray | null = pattern.exec(content);
+    while (match !== null) {
+      const start = match.index;
+      const raw = match[0];
+      const trimmed = raw.replace(/[),.;:!?，。；：！？）】》]+$/, '');
+      if (start > last) {
+        out.push({ key: `t${index}`, text: content.slice(last, start), url: '', isLink: false });
+        index++;
+      }
+      const target = trimmed.startsWith('http') ? trimmed : `https://${trimmed}`;
+      out.push({ key: `l${index}`, text: trimmed, url: target, isLink: true });
+      index++;
+      last = start + trimmed.length;
+      pattern.lastIndex = last;
+      match = pattern.exec(content);
+    }
+    if (last < content.length) {
+      out.push({ key: `t${index}`, text: content.slice(last), url: '', isLink: false });
+    }
+    return out;
+  }
+
+  @Builder
+  private linkText(content: string, fontSize: number, color: string, topMargin: number, maxLines: number) {
+    Text() {
+      ForEach(this.splitLinks(content), (part: LinkPart) => {
+        Span(part.text)
+          .fontColor(part.isLink ? ACCENT : color)
+          .decoration({ type: part.isLink ? TextDecorationType.Underline : TextDecorationType.None })
+          .onClick(() => {
+            if (part.isLink) this.openBrowser(part.url);
+          })
+      }, (part: LinkPart) => part.key)
+    }
+    .fontSize(fontSize)
+    .lineHeight(fontSize + 7)
+    .width('100%')
+    .margin({ top: topMargin })
+    .maxLines(maxLines > 0 ? maxLines : 1000)
+    .textOverflow({ overflow: TextOverflow.Ellipsis })
+    .copyOption(CopyOptions.LocalDevice)
+  }
+
+  private openBrowser(raw: string): void {
+    let url = raw.trim();
+    if (url.length === 0) return;
+    if (!/^https?:\/\//i.test(url)) {
+      url = `https://${url}`;
+    }
+    this.browserUrl = url;
+    this.browserInput = url;
+    this.browserCanBack = false;
+    if (this.view === 'browser') {
+      try {
+        this.browserController.loadUrl(url);
+      } catch (err) {
+        this.statusMsg = (err as Error).message;
+      }
+    } else {
+      this.view = 'browser';
+    }
+  }
+
+  private browserGo(): void {
+    this.openBrowser(this.browserInput);
+  }
+
+  private browserBack(): void {
+    try {
+      if (this.browserController.accessBackward()) {
+        this.browserController.backward();
+      }
+    } catch (err) {
+      this.statusMsg = (err as Error).message;
+    }
+  }
+
+  private browserForward(): void {
+    try {
+      if (this.browserController.accessForward()) {
+        this.browserController.forward();
+      }
+    } catch (err) {
+      this.statusMsg = (err as Error).message;
+    }
+  }
+
+  private browserReload(): void {
+    try {
+      this.browserController.refresh();
+    } catch (err) {
+      this.statusMsg = (err as Error).message;
+    }
+  }
+
+  private async pasteBrowser(): Promise<void> {
+    try {
+      const bridge = Bridge.createBridge('mmUpdateBridge');
+      const result = await bridge.callMethod('readClipboard');
+      const text = String(result);
+      if (text.length > 0) {
+        this.browserInput = text;
+      } else {
+        this.statusMsg = '剪贴板为空';
+      }
+    } catch (err) {
+      this.statusMsg = '无法读取剪贴板';
+    }
+  }
+
+  @Builder
+  private browserView() {
+    Column() {
+      Row() {
+        TextInput({ placeholder: '输入网址', text: this.browserInput })
+          .onChange((value: string) => {
+            this.browserInput = value;
+          })
+          .onSubmit(() => {
+            this.browserGo();
+          })
+          .height(38).layoutWeight(1).fontSize(12)
+          .backgroundColor(CARD).fontColor(TEXT)
+          .borderRadius(8)
+          .copyOption(CopyOptions.LocalDevice)
+        Button('粘贴')
+          .height(38).fontSize(12).fontColor(TEXT).backgroundColor(CARD)
+          .borderRadius(8).margin({ left: 6 })
+          .onClick(() => {
+            this.pasteBrowser();
+          })
+        Button('打开')
+          .height(38).fontSize(12).fontColor('#FFFFFF').backgroundColor(ACCENT)
+          .borderRadius(8).margin({ left: 6 })
+          .onClick(() => {
+            this.browserGo();
+          })
+      }
+      .width('100%').padding({ left: 10, right: 10, top: 8, bottom: 6 })
+
+      Row() {
+        Text('‹').fontSize(26).fontColor(ACCENT).width(38).textAlign(TextAlign.Center)
+          .onClick(() => { this.browserBack(); })
+        Text('›').fontSize(26).fontColor(ACCENT).width(38).textAlign(TextAlign.Center)
+          .onClick(() => { this.browserForward(); })
+        Text('⟳').fontSize(20).fontColor(ACCENT).width(38).textAlign(TextAlign.Center)
+          .onClick(() => { this.browserReload(); })
+        Text(this.browserTitle.length > 0 ? this.browserTitle : '内置浏览器')
+          .fontSize(11).fontColor(MUTED).maxLines(1).layoutWeight(1)
+        Text('关闭').fontSize(12).fontColor(MUTED).padding({ left: 8, right: 4 })
+          .onClick(() => { this.view = 'main'; })
+      }
+      .width('100%').height(36).padding({ left: 4, right: 8 })
+      .backgroundColor(CARD_ALT)
+
+      Web({ src: this.browserUrl, controller: this.browserController })
+        .width('100%')
+        .layoutWeight(1)
+        .javaScriptAccess(true)
+        .domStorageAccess(true)
+        .onPageEnd((event: WebPageEndEvent) => {
+          if (event.url.length > 0) {
+            this.browserInput = event.url;
+            this.browserUrl = event.url;
+          }
+          try {
+            this.browserCanBack = this.browserController.accessBackward();
+          } catch (err) {
+            this.browserCanBack = false;
+          }
+        })
+        .onTitleReceive((event: WebTitleEvent) => {
+          if (event.title.length > 0) {
+            this.browserTitle = event.title;
+          }
+        })
+    }
+    .width('100%')
+    .layoutWeight(1)
+    .backgroundColor(BG)
+  }
+
   private closeDetail(): void {
     this.detail = null;
     this.detailBusy = false;
@@ -1398,6 +1607,17 @@ struct Index {
   }
 
   private goBack(): void {
+    if (this.view === 'browser') {
+      try {
+        if (this.browserController.accessBackward()) {
+          this.browserController.backward();
+          return;
+        }
+      } catch (err) {
+      }
+      this.view = 'main';
+      return;
+    }
     if (this.updateOpen) {
       this.updateOpen = false;
       return;
@@ -1424,6 +1644,10 @@ struct Index {
   }
 
   onBackPress(): boolean {
+    if (this.view === 'browser') {
+      this.goBack();
+      return true;
+    }
     if (this.updateOpen || this.actionOpen || this.editOpen) {
       this.goBack();
       return true;
@@ -1550,6 +1774,7 @@ struct Index {
   }
 
   private subTitle(): string {
+    if (this.view === 'browser') return '内置浏览器';
     if (this.view === 'settings') return '个人设置';
     if (this.view === 'feedback') return '帮助与反馈';
     if (this.view === 'admin') return '管理后台';
@@ -1626,6 +1851,7 @@ struct Index {
       Text(value)
         .fontSize(12)
         .fontColor(color)
+        .copyOption(CopyOptions.LocalDevice)
     }
     .width('100%')
     .padding({ top: 5, bottom: 5 })
@@ -1861,7 +2087,9 @@ struct Index {
   private mainView() {
     Column() {
       this.appBar()
-      if (this.view !== 'main') {
+      if (this.view === 'browser') {
+        this.browserView()
+      } else if (this.view !== 'main') {
         Scroll() {
           Column() {
             this.subPageView()
@@ -2625,7 +2853,7 @@ struct Index {
       Column().width(1).height(48).backgroundColor(DIVIDER)
       this.moreShortcut('我的投资人', 'investors')
       Column().width(1).height(48).backgroundColor(DIVIDER)
-      this.moreShortcut('更多', 'about')
+      this.moreShortcut('浏览器', 'browser')
     }
     .width('100%').padding({ top: 10, bottom: 10 }).backgroundColor(CARD)
     .borderRadius(10).margin({ top: 8 })
@@ -2681,7 +2909,7 @@ struct Index {
         ForEach(this.notes.slice(0, 5), (row: NoteRow) => {
           Column() {
             Text(row.title.length > 0 ? row.title : row.stock_name).fontSize(13).fontWeight(FontWeight.Bold).fontColor(TEXT)
-            Text(row.content).fontSize(11).fontColor(MUTED).maxLines(2).margin({ top: 4 })
+            this.linkText(row.content, 11, MUTED, 4, 2)
           }
           .alignItems(HorizontalAlign.Start).width('100%').padding(12)
           .border({ width: { bottom: 1 }, color: DIVIDER })
@@ -2710,8 +2938,7 @@ struct Index {
             Text(row.title.length > 0 ? row.title : '未命名记录').fontSize(12).fontColor(TEXT)
               .width('100%').margin({ top: 5 }).maxLines(1)
             if (row.content.length > 0) {
-              Text(row.content).fontSize(11).fontColor(MUTED).maxLines(2).margin({ top: 3 })
-                .textOverflow({ overflow: TextOverflow.Ellipsis })
+              this.linkText(row.content, 11, MUTED, 3, 2)
             }
           }
           .alignItems(HorizontalAlign.Start).width('100%').padding(12)
@@ -2775,6 +3002,8 @@ struct Index {
       this.selectView('investors');
     } else if (action === 'about') {
       this.selectView('about');
+    } else if (action === 'browser') {
+      this.openBrowser('https://mm.zmvip.cn/');
     }
   }
 
@@ -2823,6 +3052,7 @@ struct Index {
       this.profileRow('通知中心', 'notifications')
       this.profileRow('检查更新', 'check-update')
       this.profileRow('清理缓存', 'clear-cache')
+      this.profileRow('内置浏览器', 'browser')
       if (this.isAdmin()) {
         this.profileRow('管理后台', 'admin')
       }
@@ -2872,6 +3102,8 @@ struct Index {
       this.selectView('admin');
     } else if (action === 'about') {
       this.selectView('about');
+    } else if (action === 'browser') {
+      this.openBrowser('https://mm.zmvip.cn/');
     }
   }
 
@@ -2959,7 +3191,7 @@ struct Index {
       Text('888').fontSize(40).fontWeight(FontWeight.Bold).fontColor(ACCENT)
       Text('炒股记录').fontSize(20).fontWeight(FontWeight.Bold).fontColor(TEXT).margin({ top: 6 })
       Text('资产、净值、基金与投资记录').fontSize(13).fontColor(MUTED).margin({ top: 6 })
-      Text('当前版本 3.0.6').fontSize(12).fontColor(MUTED).margin({ top: 20 })
+      Text('当前版本 3.0.7').fontSize(12).fontColor(MUTED).margin({ top: 20 })
       Text('本地数据由 DuckDB 缓存层保存，业务数据来自 888 Go API / PostgreSQL。')
         .fontSize(12).fontColor(MUTED).lineHeight(20).margin({ top: 20 })
       Button('检查更新').width('100%').height(44).fontSize(14).fontColor('#FFFFFF')
@@ -3455,8 +3687,7 @@ struct Index {
           Text(row.title.length > 0 ? row.title : '未命名记录').fontSize(14).fontWeight(FontWeight.Bold)
             .fontColor(TEXT).width('100%').margin({ top: 8 })
           if (row.content.length > 0) {
-            Text(row.content).fontSize(12).fontColor(MUTED).lineHeight(19).maxLines(4)
-              .textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%').margin({ top: 5 })
+            this.linkText(row.content, 12, MUTED, 0, 4)
           }
           if (row.tags.length > 0) {
             Text(row.tags.split(',').map((tag: string) => `#${tag.trim()}`).join(' '))
@@ -4233,15 +4464,15 @@ struct Index {
         ForEach(this.feedbackList, (row: FeedbackRow) => {
           Column() {
             Row() {
-              Text(row.title).fontSize(12).fontWeight(FontWeight.Bold).fontColor(TEXT)
+              Text(row.title).fontSize(12).fontWeight(FontWeight.Bold).fontColor(TEXT).copyOption(CopyOptions.LocalDevice)
               Blank()
               Text(row.status).fontSize(10).fontColor(CYAN)
             }
             .width('100%')
-            Text(row.content).fontSize(11).fontColor(MUTED).margin({ top: 4 }).lineHeight(18)
+            this.linkText(row.content, 11, MUTED, 4, 0)
             Text(`${row.type} · ${dateTime(row.created_at)}`).fontSize(10).fontColor('#9E9E9E').margin({ top: 4 })
             if (row.admin_reply.length > 0) {
-              Text(`回复：${row.admin_reply}`).fontSize(11).fontColor(ACCENT).margin({ top: 6 })
+              this.linkText(`回复：${row.admin_reply}`, 11, ACCENT, 6, 0)
             }
           }
           .alignItems(HorizontalAlign.Start)
@@ -4267,7 +4498,7 @@ struct Index {
         ForEach(this.notices, (row: NotificationRow) => {
           Column() {
             Row() {
-              Text(row.title).fontSize(13).fontWeight(FontWeight.Bold).fontColor(TEXT)
+              Text(row.title).fontSize(13).fontWeight(FontWeight.Bold).fontColor(TEXT).copyOption(CopyOptions.LocalDevice)
               Blank()
               if (row.is_read === 0) {
                 Text('未读').fontSize(9).fontColor('#FFFFFF').backgroundColor(ACCENT)
@@ -4275,7 +4506,7 @@ struct Index {
               }
             }
             .width('100%')
-            Text(row.content).fontSize(11).fontColor(MUTED).margin({ top: 6 }).lineHeight(18)
+            this.linkText(row.content, 11, MUTED, 6, 0)
             Text(dateTime(row.created_at)).fontSize(10).fontColor('#9E9E9E').margin({ top: 6 })
           }
           .alignItems(HorizontalAlign.Start)
@@ -4286,6 +4517,7 @@ struct Index {
           .margin({ bottom: 8 })
           .onClick(() => {
             this.markRead(row);
+            if (row.link.length > 0) this.openBrowser(row.link);
           })
         }, (row: NotificationRow) => `${row.id}`)
       }
@@ -4370,7 +4602,7 @@ struct Index {
         ForEach(this.notes, (row: NoteRow) => {
           Column() {
             Row() {
-              Text(row.title).fontSize(13).fontWeight(FontWeight.Bold).fontColor(TEXT).layoutWeight(1)
+              Text(row.title).fontSize(13).fontWeight(FontWeight.Bold).fontColor(TEXT).copyOption(CopyOptions.LocalDevice).layoutWeight(1)
               Button('编辑').height(26).fontSize(10).fontColor(CYAN).backgroundColor(CARD_ALT)
                 .borderRadius(6).onClick(() => {
                   this.editNote(row);
@@ -4383,7 +4615,7 @@ struct Index {
             .width('100%')
             Text(`${row.stock_name.length > 0 ? row.stock_name : (row.stock_code.length > 0 ? row.stock_code : '未关联股票')} · ${dateText(row.created_at)}`)
               .fontSize(10).fontColor(MUTED).margin({ top: 4 })
-            Text(row.content).fontSize(11).fontColor('#C7D5E3').margin({ top: 6 }).lineHeight(18)
+            this.linkText(row.content, 11, TEXT, 6, 0)
             if (row.tags.length > 0) {
               Text(row.tags).fontSize(10).fontColor(CYAN).margin({ top: 6 })
             }
@@ -4575,8 +4807,8 @@ struct Index {
         this.panelHead('SENT', '已发通知')
         ForEach(this.adminNotices, (row: NotificationRow) => {
           Column() {
-            Text(row.title).fontSize(12).fontWeight(FontWeight.Bold).fontColor(TEXT)
-            Text(row.content).fontSize(11).fontColor(MUTED).margin({ top: 4 })
+            Text(row.title).fontSize(12).fontWeight(FontWeight.Bold).fontColor(TEXT).copyOption(CopyOptions.LocalDevice)
+            this.linkText(row.content, 11, MUTED, 4, 0)
             Text(`UID ${row.uid} · ${dateTime(row.created_at)}`).fontSize(10).fontColor('#9E9E9E').margin({ top: 4 })
           }
           .alignItems(HorizontalAlign.Start).width('100%').padding(10)
@@ -4608,8 +4840,8 @@ struct Index {
         this.panelHead('FEEDBACK', '用户反馈')
         ForEach(this.adminFeedback, (row: FeedbackRow) => {
           Column() {
-            Text(row.title).fontSize(12).fontWeight(FontWeight.Bold).fontColor(TEXT)
-            Text(row.content).fontSize(11).fontColor(MUTED).margin({ top: 4 })
+            Text(row.title).fontSize(12).fontWeight(FontWeight.Bold).fontColor(TEXT).copyOption(CopyOptions.LocalDevice)
+            this.linkText(row.content, 11, MUTED, 4, 0)
             Text(`UID ${row.uid} · ${row.type} · ${row.status}`).fontSize(10).fontColor('#9E9E9E').margin({ top: 4 })
           }
           .alignItems(HorizontalAlign.Start).width('100%').padding(10)

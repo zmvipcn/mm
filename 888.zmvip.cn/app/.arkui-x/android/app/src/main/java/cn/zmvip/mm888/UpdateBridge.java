@@ -1,6 +1,8 @@
 package cn.zmvip.mm888;
 
 import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 
@@ -14,6 +16,23 @@ public class UpdateBridge extends BridgePlugin {
     public UpdateBridge(Activity activity, String bridgeName, int instanceId) {
         super(activity, bridgeName, instanceId);
         this.appContext = activity.getApplicationContext();
+    }
+
+    public String readClipboard() {
+        try {
+            ClipboardManager manager = (ClipboardManager) appContext.getSystemService(Context.CLIPBOARD_SERVICE);
+            if (manager == null || !manager.hasPrimaryClip()) {
+                return "";
+            }
+            ClipData clip = manager.getPrimaryClip();
+            if (clip == null || clip.getItemCount() == 0) {
+                return "";
+            }
+            CharSequence text = clip.getItemAt(0).coerceToText(appContext);
+            return text == null ? "" : text.toString();
+        } catch (Exception err) {
+            return "";
+        }
     }
 
     public String startUpdate(String url, String version, String size, String sha256) {
