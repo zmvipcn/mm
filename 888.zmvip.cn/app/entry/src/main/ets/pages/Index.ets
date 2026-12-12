@@ -1829,8 +1829,6 @@ struct Index {
       this.fundProductsView()
     } else if (this.view === 'about') {
       this.aboutView()
-    } else if (this.view === 'detail') {
-      this.detailCard()
     }
   }
 
