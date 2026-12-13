@@ -38,3 +38,6 @@ app/entry/native/duckdb/third_party/
 *.ipa
 *.hap
 *.har
+
+# android signing props
+**/keystore.properties

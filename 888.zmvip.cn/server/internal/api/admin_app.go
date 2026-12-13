@@ -106,12 +106,10 @@ func (a *App) adminUploadAppVersion(w http.ResponseWriter, r *http.Request) {
 		fail(w, 500, 500, "写入版本记录失败")
 		return
 	}
-	if platform == "android" {
-		if pushTest == 1 {
-			_, _ = a.pool.Exec(r.Context(), `UPDATE app_versions SET push_test_at = NOW() WHERE id = $1`, id)
-		}
-		a.refreshAndroidLatest(r.Context())
+	if platform == "android" && pushTest == 1 {
+		_, _ = a.pool.Exec(r.Context(), `UPDATE app_versions SET push_test_at = NOW() WHERE id = $1`, id)
 	}
+	a.refreshLatestAll(r.Context())
 	ok(w, map[string]any{"id": id, "file_path": publicPath, "file_size": fileSize, "sha256": sum})
 }
 
@@ -150,7 +148,7 @@ func (a *App) adminUpdateAppVersion(w http.ResponseWriter, r *http.Request) {
 		fail(w, 404, 404, "版本不存在")
 		return
 	}
-	a.refreshAndroidLatest(r.Context())
+	a.refreshLatestAll(r.Context())
 	ok(w, map[string]any{"ok": true})
 }
 
@@ -172,15 +170,20 @@ func (a *App) adminDeleteAppVersion(w http.ResponseWriter, r *http.Request) {
 			_ = os.Remove(filepath.Join(a.cfg.DownloadDir, name))
 		}
 	}
-	a.refreshAndroidLatest(r.Context())
+	a.refreshLatestAll(r.Context())
 	ok(w, map[string]any{"ok": true})
 }
 
-func (a *App) refreshAndroidLatest(ctx context.Context) {
-	latest := filepath.Join(a.cfg.DownloadDir, "mm888-android-latest.apk")
+func (a *App) refreshLatestAll(ctx context.Context) {
+	a.refreshPlatformLatest(ctx, "android", "mm888-android-latest.apk")
+	a.refreshPlatformLatest(ctx, "m888", "m888-android-latest.apk")
+}
+
+func (a *App) refreshPlatformLatest(ctx context.Context, platform, filename string) {
+	latest := filepath.Join(a.cfg.DownloadDir, filename)
 	var filePath string
 	err := a.pool.QueryRow(ctx, `SELECT file_path FROM app_versions
-		WHERE platform = 'android' AND status = 1 ORDER BY version_code DESC LIMIT 1`).Scan(&filePath)
+		WHERE platform = $1 AND status = 1 ORDER BY version_code DESC LIMIT 1`, platform).Scan(&filePath)
 	if err != nil {
 		_ = os.Remove(latest)
 		return

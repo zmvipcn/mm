@@ -2705,9 +2705,12 @@ onMounted(loadMe)
             <p class="eyebrow">ACCOUNT RULES</p>
             <h2>账号由 MM 管理</h2>
             <p class="muted">888 新站不提供独立注册、手机号或邮箱修改。昵称、头像、密码与好友关系请在 MM 客户端维护，888 登录时实时读取。</p>
-            <p class="muted">Android 客户端 v3.0.0 · arm64 · 支持基金管理、对外投资、详情与反馈。</p>
-            <a class="button primary" href="/downloads/mm888-android-latest.apk">下载 Android APP</a>
-            <button class="button ghost" type="button" @click="logout">退出当前账号</button>
+            <p class="muted">Android 客户端 v3.0.0 · arm64 · 支持基金管理、对外投资、详情与反馈。M888 系统版为独立安装包，可与 Android 版并存。</p>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+              <a class="button primary" href="/downloads/mm888-android-latest.apk">下载 Android APP</a>
+              <a class="button ghost" href="/downloads/m888-android-latest.apk">下载 M888 系统版</a>
+              <button class="button ghost" type="button" @click="logout">退出当前账号</button>
+            </div>
           </div>
         </div>
       </section>
@@ -2786,8 +2789,8 @@ onMounted(loadMe)
             </dl>
           </div>
           <div class="panel">
-            <div class="panel-head"><div><p class="eyebrow">ANDROID APP</p><h2>APP 安装包</h2></div><a class="button primary" href="/downloads/mm888-android-latest.apk">下载最新安装包</a></div>
-            <p class="muted">最新 Android 客户端与安装包统一在「APP管理」中维护，APP 内支持检查更新与断点续传下载。</p>
+            <div class="panel-head"><div><p class="eyebrow">APP PACKAGES</p><h2>APP 安装包</h2></div><div style="display:flex;gap:10px;flex-wrap:wrap"><a class="button primary" href="/downloads/mm888-android-latest.apk">Android 版</a><a class="button ghost" href="/downloads/m888-android-latest.apk">M888 系统版</a></div></div>
+            <p class="muted">Android 与 M888 系统版为独立安装包，可并存；安装包统一在「APP管理」维护，APP 内支持检查更新与断点续传。</p>
           </div>
         </template>
 
@@ -2901,13 +2904,13 @@ onMounted(loadMe)
         <div v-else-if="adminTab === 'versions'" class="panel">
           <div class="panel-head">
             <div><p class="eyebrow">APP MANAGEMENT</p><h2>APP管理</h2></div>
-            <a class="button primary" href="/downloads/mm888-android-latest.apk" target="_blank" rel="noopener">下载最新安装包</a>
+            <div style="display:flex;gap:10px;flex-wrap:wrap"><a class="button primary" href="/downloads/mm888-android-latest.apk" target="_blank" rel="noopener">Android 安装包</a><a class="button ghost" href="/downloads/m888-android-latest.apk" target="_blank" rel="noopener">M888 系统版</a></div>
           </div>
-          <p class="muted">上传生产签名 APK 后自动发布到 test 分组并更新 <code>/downloads/mm888-android-latest.apk</code>。APP 内检查更新支持断网续传。</p>
+          <p class="muted">上传生产签名 APK 后按平台自动更新对应静态包：Android → <code>/downloads/mm888-android-latest.apk</code>，M888 → <code>/downloads/m888-android-latest.apk</code>。APP 内检查更新支持断网续传。</p>
           <div class="form-grid" style="margin-bottom: 18px;">
             <label><span>版本号</span><input v-model="appForm.version" placeholder="如 3.0.4" /></label>
             <label><span>版本代码</span><input v-model="appForm.version_code" inputmode="numeric" placeholder="如 3000004" /></label>
-            <label><span>平台</span><select v-model="appForm.platform"><option value="android">android</option><option value="harmony">harmony</option><option value="ios">ios</option><option value="both">both</option></select></label>
+            <label><span>平台</span><select v-model="appForm.platform"><option value="android">android</option><option value="m888">m888（新系统）</option><option value="harmony">harmony</option><option value="ios">ios</option><option value="both">both</option></select></label>
             <label class="full"><span>APK 文件</span><input :key="appFileKey" type="file" accept=".apk,application/vnd.android.package-archive" @change="onAppFileChange" /></label>
             <label class="full"><span>更新说明</span><textarea v-model="appForm.update_log" rows="3" placeholder="本次更新内容"></textarea></label>
             <label><span>强制更新</span><select v-model="appForm.is_force"><option value="0">否</option><option value="1">是</option></select></label>

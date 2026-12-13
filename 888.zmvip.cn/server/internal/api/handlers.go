@@ -714,6 +714,7 @@ func (a *App) adminCreateAppVersion(w http.ResponseWriter, r *http.Request) {
 		fail(w, 500, 500, "创建版本失败")
 		return
 	}
+	a.refreshLatestAll(r.Context())
 	ok(w, map[string]any{"id": id})
 }
 
