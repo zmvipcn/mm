@@ -15,6 +15,11 @@ import type {
   SiteConfig,
   SubscriptionAccount,
   SubscriptionModule,
+  SystemMessageConfig,
+  SystemPushEndpoint,
+  SystemPushRule,
+  SystemPushTask,
+  SystemWebhookTarget,
   User,
   Wallet,
   WalletTransaction
@@ -228,6 +233,31 @@ export const adminApi = {
     http.put<any, SubscriptionAccount>(`/admin/subscriptions/${id}/modules`, { modules }),
   pushSubscription: (id: number, payload: { title: string; content: string }) =>
     http.post<any, { sent: number }>(`/admin/subscriptions/${id}/push`, payload),
+  systemMessages: () => http.get<any, SystemMessageConfig>('/admin/system-messages'),
+  saveSystemEndpoint: (id: number, payload: Record<string, any>) =>
+    id
+      ? http.put<any, { id: number }>(`/admin/system-messages/endpoints/${id}`, payload)
+      : http.post<any, { id: number }>('/admin/system-messages/endpoints', payload),
+  deleteSystemEndpoint: (id: number) => http.delete(`/admin/system-messages/endpoints/${id}`),
+  saveSystemRule: (id: number, payload: Record<string, any>) =>
+    id
+      ? http.put<any, { id: number }>(`/admin/system-messages/rules/${id}`, payload)
+      : http.post<any, { id: number }>('/admin/system-messages/rules', payload),
+  deleteSystemRule: (id: number) => http.delete(`/admin/system-messages/rules/${id}`),
+  saveSystemWebhook: (id: number, payload: Record<string, any>) =>
+    id
+      ? http.put<any, { id: number }>(`/admin/system-messages/webhooks/${id}`, payload)
+      : http.post<any, { id: number }>('/admin/system-messages/webhooks', payload),
+  deleteSystemWebhook: (id: number) => http.delete(`/admin/system-messages/webhooks/${id}`),
+  systemTasks: (params: Record<string, any>) =>
+    http.get<any, { list: SystemPushTask[]; total: number; page: number; size: number }>(
+      '/admin/system-messages/tasks',
+      { params }
+    ),
+  retrySystemTask: (id: number) =>
+    http.post<any, { id: number }>(`/admin/system-messages/tasks/${id}/retry`, {}),
+  testSystemPush: (payload: Record<string, any>) =>
+    http.post<any, { task_id: number; sent: number }>('/admin/system-messages/test', payload),
   sites: () => http.get<any, { list: SiteAuth[]; total: number }>('/admin/sites'),
   updateSite: (id: number, payload: Record<string, any>) =>
     http.put<any, SiteAuth>(`/admin/sites/${id}`, payload),

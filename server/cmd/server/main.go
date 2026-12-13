@@ -50,6 +50,7 @@ func main() {
 
 	hub := ws.NewHub(redisCache)
 	app := api.New(cfg, pool, redisCache, hub)
+	go api.RunSystemPushScheduler(app)
 
 	addr := net.JoinHostPort(cfg.Host, cfg.Port)
 	srv := &http.Server{

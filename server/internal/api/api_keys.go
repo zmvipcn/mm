@@ -530,6 +530,8 @@ func (a *App) OpenAPIInfo(c *gin.Context) {
 			"POST /api/open/wallet/transfer",
 			"POST /api/open/feedback",
 			"GET /api/open/notices",
+			"POST /api/open/system-push",
+			"POST /api/open/system-push/:slug",
 			"GET /api/open/app/latest",
 		},
 	})

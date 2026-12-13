@@ -265,3 +265,83 @@ export interface SiteAuth {
   allow_app: boolean
   last_used_at?: string
 }
+
+export interface SystemPushEndpoint {
+  id: number
+  account_id: number
+  name: string
+  slug: string
+  description: string
+  events: string[]
+  enabled: number
+  created_at?: string
+  updated_at?: string
+}
+
+export interface SystemPushRule {
+  id: number
+  account_id: number
+  endpoint_id: number
+  name: string
+  event_key: string
+  enabled: number
+  mode: 'immediate' | 'delayed' | 'scheduled'
+  delay_seconds: number
+  schedule_cron: string
+  title_template: string
+  content_template: string
+  link: string
+  target_scope: 'all' | 'uids' | 'group' | 'request'
+  target_uids: number[]
+  target_group: string
+  created_at?: string
+  updated_at?: string
+}
+
+export interface SystemWebhookTarget {
+  id: number
+  account_id: number
+  name: string
+  url: string
+  secret: string
+  events: string[]
+  enabled: number
+  last_status: string
+  last_error: string
+  last_sent_at?: string
+  created_at?: string
+  updated_at?: string
+}
+
+export interface SystemPushTask {
+  id: number
+  account_id: number
+  rule_id: number
+  endpoint_id: number
+  event_key: string
+  title: string
+  content: string
+  link: string
+  target_scope: string
+  target_uids: number[]
+  target_group: string
+  extra?: any
+  status: 'pending' | 'processing' | 'sent' | 'failed'
+  scheduled_at: string
+  executed_at?: string
+  attempts: number
+  sent_count: number
+  last_error: string
+  dedupe_key: string
+  created_at: string
+}
+
+export interface SystemMessageConfig {
+  account: SubscriptionAccount
+  endpoints: SystemPushEndpoint[]
+  rules: SystemPushRule[]
+  webhooks: SystemWebhookTarget[]
+  events: Array<{ key: string; label: string }>
+  open_path: string
+  open_scope: string
+}

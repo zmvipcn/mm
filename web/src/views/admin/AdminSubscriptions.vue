@@ -147,6 +147,10 @@
           <el-button v-if="can('subscriptions.push')" type="primary" :icon="Promotion" @click="pushVisible = true">推送消息</el-button>
         </div>
 
+        <div v-if="current.type === 'system' && can('system_messages.view')" class="manage-section">
+          <AdminSystemMessages />
+        </div>
+
         <div class="manage-section">
           <div class="section-title">基础信息</div>
           <label class="label">名称</label>
@@ -389,6 +393,7 @@ import type { SubscriptionAccount, SubscriptionMenuItem, SubscriptionModule } fr
 import { formatFullTime } from '../../utils/format'
 import { can } from '../../utils/permission'
 import AppAvatar from '../../components/AppAvatar.vue'
+import AdminSystemMessages from './AdminSystemMessages.vue'
 
 interface ModuleDraft extends SubscriptionModule {
   key: string

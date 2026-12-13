@@ -64,6 +64,10 @@ const (
 	PermSubscriptionsPush    = "subscriptions.push"
 	PermSubscriptionsDelete  = "subscriptions.delete"
 
+	PermSystemMessagesView = "system_messages.view"
+	PermSystemMessagesEdit = "system_messages.edit"
+	PermSystemMessagesPush = "system_messages.push"
+
 	PermSitesView = "sites.view"
 	PermSitesEdit = "sites.edit"
 
@@ -153,6 +157,15 @@ var permissionCatalog = []PermissionGroup{
 			{Key: PermSubscriptionsModules, Label: "聊天窗口配置", Description: "配置订阅号聊天窗口模块和底部菜单"},
 			{Key: PermSubscriptionsPush, Label: "推送消息", Description: "向订阅号用户群发消息"},
 			{Key: PermSubscriptionsDelete, Label: "删除订阅号", Description: "删除订阅号及其聊天记录"},
+		},
+	},
+	{
+		Key:   "system_messages",
+		Label: "系统消息",
+		Permissions: []PermissionDef{
+			{Key: PermSystemMessagesView, Label: "查看系统消息", Description: "查看系统订阅号的推送接口、规则和发送记录"},
+			{Key: PermSystemMessagesEdit, Label: "编辑系统消息", Description: "配置推送接口、触发规则、定时任务和转发 Webhook"},
+			{Key: PermSystemMessagesPush, Label: "测试系统推送", Description: "向指定用户发送系统推送测试消息"},
 		},
 	},
 	{
@@ -257,6 +270,9 @@ var defaultAdminPermissionKeys = []string{
 	PermSubscriptionsEdit,
 	PermSubscriptionsModules,
 	PermSubscriptionsPush,
+	PermSystemMessagesView,
+	PermSystemMessagesEdit,
+	PermSystemMessagesPush,
 	PermSitesView,
 	PermPushView,
 	PermSettingsView,
@@ -497,29 +513,38 @@ func (a *App) AdminUpdatePermissions(c *gin.Context) {
 	util.OK(c, gin.H{"uid": uid, "permissions": keys})
 }
 
-func SeedAdminPermissions(db *mmdb.DB) error {
-	var marker int
-	if err := db.QueryRow("SELECT COUNT(*) FROM settings WHERE k = ?", "admin_permissions_seeded_v1").Scan(&marker); err != nil {
-		return err
+func seedPermissionMarkerDone(db *mmdb.DB, key string) (bool, error) {
+	var n int
+	if err := db.QueryRow("SELECT COUNT(*) FROM settings WHERE k = ?", key).Scan(&n); err != nil {
+		return false, err
 	}
-	if marker > 0 {
-		return nil
-	}
+	return n > 0, nil
+}
+
+func seedAdminUIDs(db *mmdb.DB) ([]int, error) {
 	rows, err := db.Query("SELECT uid FROM users WHERE role = 'admin'")
 	if err != nil {
-		return err
+		return nil, err
 	}
+	defer rows.Close()
 	uids := make([]int, 0)
 	for rows.Next() {
 		var uid int
 		if err := rows.Scan(&uid); err != nil {
-			rows.Close()
-			return err
+			return nil, err
 		}
 		uids = append(uids, uid)
 	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
+	return uids, rows.Err()
+}
+
+func seedPermissionRows(db *mmdb.DB, marker string, keys []string) error {
+	done, err := seedPermissionMarkerDone(db, marker)
+	if err != nil || done {
+		return err
+	}
+	uids, err := seedAdminUIDs(db)
+	if err != nil {
 		return err
 	}
 	tx, err := db.Begin()
@@ -528,12 +553,23 @@ func SeedAdminPermissions(db *mmdb.DB) error {
 	}
 	defer tx.Rollback()
 	for _, uid := range uids {
-		if err := insertPermissionRows(tx, uid, nonSuperPermissionKeys); err != nil {
+		if err := insertPermissionRows(tx, uid, keys); err != nil {
 			return err
 		}
 	}
-	if _, err := tx.Exec("INSERT INTO settings (k, v) VALUES (?, ?) ON CONFLICT (k) DO NOTHING", "admin_permissions_seeded_v1", "1"); err != nil {
+	if _, err := tx.Exec("INSERT INTO settings (k, v) VALUES (?, ?) ON CONFLICT (k) DO NOTHING", marker, "1"); err != nil {
 		return err
 	}
 	return tx.Commit()
+}
+
+func SeedAdminPermissions(db *mmdb.DB) error {
+	if err := seedPermissionRows(db, "admin_permissions_seeded_v1", nonSuperPermissionKeys); err != nil {
+		return err
+	}
+	return seedPermissionRows(db, "admin_permissions_seeded_v2", []string{
+		PermSystemMessagesView,
+		PermSystemMessagesEdit,
+		PermSystemMessagesPush,
+	})
 }
