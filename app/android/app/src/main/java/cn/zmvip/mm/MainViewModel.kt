@@ -199,6 +199,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         refreshConversations()
         refreshFriends()
         refreshRequests()
+        startConversationPolling()
         active?.let { conversation ->
             messages.lastOrNull()?.let { last ->
                 viewModelScope.launch { repo.markRead(conversation.id, last.id) }
@@ -208,6 +209,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun onAppBackground() {
         appInForeground = false
+        conversationPollJob?.cancel()
+        conversationPollJob = null
     }
 
     private suspend fun verifySession() {
@@ -597,6 +600,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun startConversationPolling() {
+        if (!appInForeground) return
         if (conversationPollJob?.isActive == true) return
         conversationPollJob = viewModelScope.launch {
             while (isActive && user != null) {
@@ -1143,7 +1147,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }.sortedByDescending { it.updatedAt ?: "" }
         cacheConversations()
         if (conversations.none { it.id == msg.conversationId }) refreshConversations()
-        if (!fromMe && msg.senderUid != user?.uid && !viewingActive) {
+        if (appInForeground && !fromMe && msg.senderUid != user?.uid && !viewingActive) {
             val conversation = conversations.firstOrNull { it.id == msg.conversationId }
             MessageNotifier.notifyMessage(
                 getApplication(),
