@@ -143,6 +143,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var downloadGeneration = 0
     private var conversationsCacheJob: Job? = null
     private var messagesCacheJob: Job? = null
+    private var conversationPollJob: Job? = null
+    private var appInForeground = false
+    private var pendingConversationId = 0L
     private var ws: WebSocket? = null
     private var heartbeatJob: Job? = null
     private var reconnectJob: Job? = null
@@ -152,6 +155,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val typingJobs = mutableMapOf<Int, Job>()
 
     init {
+        MessageNotifier.ensureChannel(app)
         refreshAccounts()
         val savedToken = store.token
         val savedUser = store.user()
@@ -175,10 +179,35 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun startOnline() {
         connectWs()
+        startConversationPolling()
         refreshConversations()
         refreshFriends()
         refreshRequests()
         viewModelScope.launch { verifySession() }
+    }
+
+    fun onAppForeground() {
+        appInForeground = true
+        if (user == null) return
+        val socket = ws
+        if (socket == null) {
+            reconnectJob?.cancel()
+            connectWs()
+        } else if (!socket.send("""{"type":"ping"}""")) {
+            socketDown(socket)
+        }
+        refreshConversations()
+        refreshFriends()
+        refreshRequests()
+        active?.let { conversation ->
+            messages.lastOrNull()?.let { last ->
+                viewModelScope.launch { repo.markRead(conversation.id, last.id) }
+            }
+        }
+    }
+
+    fun onAppBackground() {
+        appInForeground = false
     }
 
     private suspend fun verifySession() {
@@ -223,6 +252,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 refreshFriends()
                 refreshRequests()
                 connectWs()
+                startConversationPolling()
             } catch (e: Exception) {
                 error = friendly(e)
             } finally {
@@ -251,6 +281,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 refreshFriends()
                 refreshRequests()
                 connectWs()
+                startConversationPolling()
             } catch (e: Exception) {
                 error = friendly(e)
             } finally {
@@ -263,6 +294,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             repo.logout()
             disconnectWs()
+            conversationPollJob?.cancel()
+            pendingConversationId = 0L
+            MessageNotifier.clearAll(getApplication())
             store.logoutActive()
             user = null
             showLoginScreen = false
@@ -310,12 +344,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 store.saveUser(me.user)
                 resetChatData()
                 resetUpdateState()
+                MessageNotifier.clearAll(getApplication())
                 applyCachedHome(me.user.uid)
                 refreshAccounts()
                 refreshConversations()
                 refreshFriends()
                 refreshRequests()
                 connectWs()
+                startConversationPolling()
             } catch (e: Exception) {
                 ApiClient.token = previousToken
                 if (previousUser != null) user = previousUser
@@ -509,6 +545,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun clearLocalSession() {
         disconnectWs()
+        conversationPollJob?.cancel()
+        pendingConversationId = 0L
+        MessageNotifier.clearAll(getApplication())
         store.logoutActive()
         user = null
         showLoginScreen = false
@@ -528,10 +567,53 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             runCatching { repo.conversations() }
                 .onSuccess {
-                    conversations = it.sortedByDescending { c -> c.updatedAt ?: "" }
+                    val previous = conversations.associateBy { conv -> conv.id }
+                    val updated = it.sortedByDescending { c -> c.updatedAt ?: "" }
+                    conversations = updated
                     cacheConversations()
+                    MessageNotifier.cancelForRead(getApplication(), conversations)
+                    if (!wsConnected) {
+                        updated.forEach { conv ->
+                            val old = previous[conv.id] ?: return@forEach
+                            val last = conv.lastMessage ?: return@forEach
+                            val newer = last.id > (old.lastMessage?.id ?: 0L)
+                            val viewing = active?.id == conv.id && appInForeground
+                            if (newer && conv.unreadCount > old.unreadCount &&
+                                last.senderUid != user?.uid && !viewing
+                            ) {
+                                MessageNotifier.notifyMessage(
+                                    getApplication(),
+                                    conv,
+                                    last,
+                                    updated.sumOf { it.unreadCount }
+                                )
+                            }
+                        }
+                    }
+                    openPendingConversation()
                 }
                 .onFailure { if (it is ApiException && it.code == 401) clearLocalSession() }
+        }
+    }
+
+    private fun startConversationPolling() {
+        if (conversationPollJob?.isActive == true) return
+        conversationPollJob = viewModelScope.launch {
+            while (isActive && user != null) {
+                delay(if (wsConnected) 20_000L else 6_000L)
+                if (user == null) break
+                refreshConversations()
+                if (!wsConnected) {
+                    if (ws == null) {
+                        reconnectJob?.cancel()
+                        connectWs()
+                    } else {
+                        ws?.let { socket ->
+                            if (!socket.send("""{"type":"ping"}""")) socketDown(socket)
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -612,6 +694,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun openConversation(conversation: Conversation) {
+        MessageNotifier.cancel(getApplication(), conversation.id)
         active = conversation
         messages = emptyList()
         typingUsers = emptySet()
@@ -651,6 +734,32 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         active = null
         messages = emptyList()
         typingUsers = emptySet()
+    }
+
+    fun openConversationById(id: Long) {
+        if (id <= 0) return
+        if (user == null) {
+            pendingConversationId = id
+            return
+        }
+        pendingConversationId = 0L
+        conversations.firstOrNull { it.id == id }?.let {
+            openConversation(it)
+            return
+        }
+        viewModelScope.launch {
+            runCatching { repo.conversation(id) }.onSuccess { conversation ->
+                if (user != null) {
+                    upsertConversation(conversation)
+                    openConversation(conversation)
+                }
+            }
+        }
+    }
+
+    private fun openPendingConversation() {
+        val id = pendingConversationId
+        if (id > 0 && user != null) openConversationById(id)
     }
 
     fun sendText(text: String) {
@@ -1018,22 +1127,31 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun receiveMessage(msg: Message, fromMe: Boolean = false) {
         if (active?.id == msg.conversationId) {
             addMessage(msg)
-            if (!fromMe && msg.senderUid != user?.uid) {
+            if (!fromMe && msg.senderUid != user?.uid && appInForeground) {
                 viewModelScope.launch { repo.markRead(msg.conversationId, msg.id) }
             }
         }
+        val viewingActive = active?.id == msg.conversationId && appInForeground
         conversations = conversations.map { conv ->
             if (conv.id == msg.conversationId) {
                 conv.copy(
                     lastMessage = msg,
                     updatedAt = msg.createdAt,
-                    unreadCount = if (active?.id == msg.conversationId || fromMe) 0
-                    else conv.unreadCount + 1
+                    unreadCount = if (viewingActive || fromMe) 0 else conv.unreadCount + 1
                 )
             } else conv
         }.sortedByDescending { it.updatedAt ?: "" }
         cacheConversations()
         if (conversations.none { it.id == msg.conversationId }) refreshConversations()
+        if (!fromMe && msg.senderUid != user?.uid && !viewingActive) {
+            val conversation = conversations.firstOrNull { it.id == msg.conversationId }
+            MessageNotifier.notifyMessage(
+                getApplication(),
+                conversation,
+                msg,
+                conversations.sumOf { it.unreadCount }
+            )
+        }
     }
 
     private fun addMessage(msg: Message) {
@@ -1090,12 +1208,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (ws === socket) ws = null
         wsConnected = false
         heartbeatJob?.cancel()
-        if (!manualClose && user != null) {
-            if (reconnectJob?.isActive != true) {
-                reconnectJob = viewModelScope.launch {
-                    delay(3000)
-                    connectWs()
-                }
+        if (!manualClose && user != null) scheduleReconnect()
+    }
+
+    private fun scheduleReconnect() {
+        if (reconnectJob?.isActive == true) return
+        reconnectJob = viewModelScope.launch {
+            var wait = 2_000L
+            while (isActive && !manualClose && user != null) {
+                if (wsConnected) break
+                if (ws == null) connectWs()
+                delay(wait)
+                wait = (wait * 2).coerceAtMost(30_000L)
             }
         }
     }
@@ -1123,6 +1247,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }.getOrNull() ?: return
                 receiveMessage(msg, fromMe = msg.senderUid == user?.uid)
             }
+
+            "ready" -> refreshConversations()
 
             "conversation", "conversation_updated", "friend_accepted" -> {
                 refreshConversations()

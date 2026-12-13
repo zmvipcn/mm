@@ -1,0 +1,107 @@
+package cn.zmvip.mm
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import cn.zmvip.mm.data.Conversation
+import cn.zmvip.mm.data.Message
+
+object MessageNotifier {
+    private const val CHANNEL_ID = "mm_messages"
+    private const val CHANNEL_NAME = "聊天消息"
+    private const val GROUP_KEY = "mm_messages"
+
+    fun ensureChannel(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        val channel = NotificationChannel(
+            CHANNEL_ID,
+            CHANNEL_NAME,
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = "接收好友和订阅号的新消息"
+            enableLights(true)
+            enableVibration(true)
+            setShowBadge(true)
+        }
+        manager.createNotificationChannel(channel)
+    }
+
+    @SuppressLint("MissingPermission")
+    fun notifyMessage(
+        context: Context,
+        conversation: Conversation?,
+        message: Message,
+        totalUnread: Int
+    ) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        ensureChannel(context)
+        val conversationId = message.conversationId
+        val title = conversation?.title?.takeIf { it.isNotBlank() }
+            ?: message.senderName?.takeIf { it.isNotBlank() }
+            ?: "MM 消息"
+        val body = preview(message)
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra("conversation_id", conversationId)
+        }
+        val pending = PendingIntent.getActivity(
+            context,
+            conversationId.toInt(),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setGroup(GROUP_KEY)
+            .setNumber(totalUnread.coerceAtLeast(1))
+            .setSubText(if (totalUnread > 1) "$totalUnread 条未读" else null)
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(false)
+            .setContentIntent(pending)
+            .build()
+        NotificationManagerCompat.from(context).notify(conversationId.toInt(), notification)
+    }
+
+    fun cancel(context: Context, conversationId: Long) {
+        NotificationManagerCompat.from(context).cancel(conversationId.toInt())
+    }
+
+    fun cancelForRead(context: Context, conversations: List<Conversation>) {
+        conversations.filter { it.unreadCount <= 0 }.forEach { cancel(context, it.id) }
+    }
+
+    fun clearAll(context: Context) {
+        NotificationManagerCompat.from(context).cancelAll()
+    }
+
+    private fun preview(message: Message): String = when (message.type) {
+        "image" -> "[图片]"
+        "video" -> "[视频]"
+        "file" -> "[文件]"
+        "sticker" -> "[表情]"
+        "audio" -> "[语音]"
+        else -> message.content.ifBlank { "你收到一条新消息" }
+    }
+}
