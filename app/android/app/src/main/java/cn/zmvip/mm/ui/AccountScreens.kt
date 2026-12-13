@@ -1,10 +1,13 @@
 package cn.zmvip.mm.ui
 
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
 import android.provider.Settings
+import androidx.core.app.NotificationManagerCompat
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -44,6 +47,7 @@ import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Logout
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Send
@@ -85,11 +89,239 @@ import cn.zmvip.mm.data.SavedAccount
 import cn.zmvip.mm.data.UpdateDownloadPhase
 
 @Composable
+private fun NotificationSettingsScreen(onBack: () -> Unit) {
+    BackHandler(onBack = onBack)
+    val context = LocalContext.current
+    var refresh by remember { mutableStateOf(0) }
+    val notificationsEnabled = remember(refresh) {
+        NotificationManagerCompat.from(context).areNotificationsEnabled()
+    }
+    val channel = remember(refresh) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            context.getSystemService(NotificationManager::class.java)?.getNotificationChannel("mm_messages")
+        } else {
+            null
+        }
+    }
+    val batteryIgnored = remember(refresh) {
+        (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)
+            ?.isIgnoringBatteryOptimizations(context.packageName) == true
+    }
+    val manufacturer = Build.MANUFACTURER.orEmpty()
+
+    fun openNotificationSettings() {
+        val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+        runCatching { context.startActivity(intent) }.onFailure {
+            context.startActivity(
+                Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:${context.packageName}")
+                )
+            )
+        }
+    }
+
+    fun openBatterySettings() {
+        runCatching {
+            context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        }.onFailure {
+            context.startActivity(
+                Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:${context.packageName}")
+                )
+            )
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
+        ScreenTopBar("消息通知", onBack)
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surface
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text("当前状态", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    NotificationStatusRow(
+                        "通知权限",
+                        if (notificationsEnabled) "已允许" else "未允许",
+                        notificationsEnabled
+                    )
+                    NotificationStatusRow(
+                        "消息通知渠道",
+                        when {
+                            channel == null -> "未创建"
+                            channel.importance >= NotificationManager.IMPORTANCE_HIGH -> "高重要性（可横幅提醒）"
+                            channel.importance >= NotificationManager.IMPORTANCE_DEFAULT -> "默认重要性"
+                            else -> "低重要性（可能不提醒）"
+                        },
+                        channel != null && channel.importance >= NotificationManager.IMPORTANCE_DEFAULT
+                    )
+                    NotificationStatusRow(
+                        "后台电池限制",
+                        if (batteryIgnored) "已允许后台运行" else "可能被系统限制",
+                        batteryIgnored
+                    )
+                    Text(
+                        "当前版本仅在前台显示新消息通知；后台推送需要后续接入厂商通道后生效。",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 11.5.sp,
+                        modifier = Modifier.padding(top = 10.dp)
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = { openNotificationSettings() },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("通知设置", fontSize = 12.sp)
+                        }
+                        Button(
+                            onClick = { openBatterySettings() },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("电池设置", fontSize = 12.sp)
+                        }
+                    }
+                    TextButton(
+                        onClick = { refresh += 1 },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("重新检测", fontSize = 12.sp)
+                    }
+                }
+            }
+
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surface
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text("角标说明", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        "桌面数字角标由手机桌面和通知设置共同决定。请在系统通知设置中允许 MM 的通知、角标或桌面图标标记；不支持数字角标的桌面通常只显示红点。",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 12.sp,
+                        lineHeight = 19.sp,
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
+                }
+            }
+
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surface
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text("${manufacturer.ifBlank { "当前手机" }} 后台设置建议", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    vendorGuide(manufacturer).forEachIndexed { index, line ->
+                        Row(
+                            modifier = Modifier.padding(top = if (index == 0) 9.dp else 7.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Text(
+                                "${index + 1}.",
+                                color = MaterialTheme.colorScheme.primary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.width(20.dp)
+                            )
+                            Text(line, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, lineHeight = 18.sp)
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(20.dp))
+        }
+    }
+}
+
+@Composable
+private fun NotificationStatusRow(label: String, value: String, ok: Boolean) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.5.sp, modifier = Modifier.weight(1f))
+        Text(
+            value,
+            color = if (ok) Color(0xFF059669) else Color(0xFFDC2626),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+    }
+}
+
+private fun vendorGuide(manufacturer: String): List<String> {
+    val m = manufacturer.lowercase()
+    return when {
+        m.contains("xiaomi") || m.contains("redmi") -> listOf(
+            "打开系统设置 → 应用设置 → 应用管理 → MM。",
+            "进入“通知管理”，允许通知、横幅和桌面角标。",
+            "进入“省电策略”，选择“无限制”。",
+            "在“自启动”中允许 MM 自启动。"
+        )
+        m.contains("huawei") || m.contains("honor") -> listOf(
+            "打开系统设置 → 应用 → 应用启动管理 → MM。",
+            "关闭“自动管理”，手动允许自启动、关联启动和后台活动。",
+            "在通知设置中允许 MM 的通知和角标。",
+            "在电池优化中将 MM 设为“不允许优化”。"
+        )
+        m.contains("oppo") || m.contains("oneplus") || m.contains("realme") -> listOf(
+            "打开系统设置 → 电池 → 应用耗电管理 → MM。",
+            "允许后台运行和自启动。",
+            "在通知管理中允许通知、横幅和桌面角标。",
+            "必要时在最近任务中锁定 MM。"
+        )
+        m.contains("vivo") || m.contains("iqoo") -> listOf(
+            "打开系统设置 → 电池 → 后台耗电管理 → MM。",
+            "选择“允许后台高耗电”。",
+            "在自启动管理中允许 MM 自启动。",
+            "在通知设置中允许通知和桌面角标。"
+        )
+        else -> listOf(
+            "打开系统设置 → 应用 → MM → 通知，允许通知和横幅。",
+            "在电池设置中允许 MM 后台运行，或设为“不受限制”。",
+            "如果桌面支持角标，请在通知设置中允许桌面图标标记。"
+        )
+    }
+}
+
+@Composable
 fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
     BackHandler(onBack = onBack)
     var confirmLogout by remember { mutableStateOf(false) }
     var confirmClearCache by remember { mutableStateOf(false) }
     var removeTarget by remember { mutableStateOf<SavedAccount?>(null) }
+    var showNotificationSettings by rememberSaveable { mutableStateOf(false) }
+
+    if (showNotificationSettings) {
+        NotificationSettingsScreen(onBack = { showNotificationSettings = false })
+        return
+    }
 
     LaunchedEffect(vm.user?.uid) { vm.refreshCacheSize() }
 
@@ -160,6 +392,43 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                             fontSize = 14.5.sp
                         )
                     }
+                }
+            }
+
+            SectionLabel("消息", "通知与角标")
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surface
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showNotificationSettings = true }
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Rounded.Notifications,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(21.dp)
+                    )
+                    Spacer(Modifier.width(14.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("消息通知", fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "通知权限、桌面角标与后台运行限制",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 11.5.sp
+                        )
+                    }
+                    Icon(
+                        Icons.Rounded.ChevronRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
             }
 

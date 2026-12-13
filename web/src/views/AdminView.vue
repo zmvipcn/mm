@@ -272,6 +272,7 @@
       <AdminSiteAuth v-else-if="menu === 'sites'" />
       <AdminSettings v-else-if="menu === 'settings'" />
       <AdminApiKeys v-else-if="menu === 'api'" />
+      <AdminPush v-else-if="menu === 'push'" />
       </main>
     </div>
 
@@ -394,11 +395,12 @@
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   ArrowLeft,
   ArrowRight,
+  Bell,
   Cellphone,
   ChatDotRound,
   ChatLineSquare,
@@ -429,8 +431,10 @@ import AdminMessages from './admin/AdminMessages.vue'
 import AdminFilesHub from './admin/AdminFilesHub.vue'
 import AdminSiteAuth from './admin/AdminSiteAuth.vue'
 import AdminSubscriptions from './admin/AdminSubscriptions.vue'
+import AdminPush from './admin/AdminPush.vue'
 
 const router = useRouter()
+const route = useRoute()
 const auth = useAuthStore()
 const isSuper = computed(() => auth.user?.role === 'super_admin')
 
@@ -445,7 +449,9 @@ function canChangeRole(row: { role: string }) {
   return isSuper.value && roleRank(auth.user?.role) > roleRank(row.role)
 }
 
-const menu = ref<'home' | 'users' | 'messages' | 'subscriptions' | 'files' | 'sites' | 'api' | 'settings'>('home')
+const menu = ref<'home' | 'users' | 'messages' | 'subscriptions' | 'files' | 'sites' | 'api' | 'push' | 'settings'>(
+  route.query.menu === 'push' ? 'push' : 'home'
+)
 const messagesTab = ref('notices')
 const filesTab = ref('apps')
 const menus = [
@@ -456,6 +462,7 @@ const menus = [
   { key: 'files', label: '文件', icon: FolderOpened },
   { key: 'sites', label: '网站授权', icon: Link },
   { key: 'api', label: 'API 密钥', icon: Key },
+  { key: 'push', label: '推送配置', icon: Bell },
   { key: 'settings', label: '系统配置', icon: Setting }
 ] as const
 

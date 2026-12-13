@@ -9,39 +9,74 @@ import (
 )
 
 var settingDefaults = map[string]string{
-	"site_name":                "MM",
-	"site_description":         "跨平台即时通讯",
-	"announcement":             "",
-	"support_email":            "",
-	"register_enabled":         "1",
-	"maintenance_mode":         "0",
-	"feedback_enabled":         "1",
-	"app_download_note":        "Android 下载后如提示风险，请在系统设置中允许安装未知来源应用。",
-	"smtp_enabled":             "0",
-	"smtp_host":                "",
-	"smtp_port":                "465",
-	"smtp_username":            "",
-	"smtp_password":            "",
-	"smtp_secure":              "ssl",
-	"smtp_from":                "",
-	"smtp_from_name":           "MM",
-	"sms_enabled":              "0",
-	"sms_provider":             "aliyun",
-	"aliyun_access_key_id":     "",
-	"aliyun_access_key_secret": "",
-	"aliyun_sign_name":         "",
-	"aliyun_template_code":     "",
-	"tencent_secret_id":        "",
-	"tencent_secret_key":       "",
-	"tencent_sdk_app_id":       "",
-	"tencent_sign_name":        "",
-	"tencent_template_id":      "",
+	"site_name":                 "MM",
+	"site_description":          "跨平台即时通讯",
+	"announcement":              "",
+	"support_email":             "",
+	"register_enabled":          "1",
+	"maintenance_mode":          "0",
+	"feedback_enabled":          "1",
+	"app_download_note":         "Android 下载后如提示风险，请在系统设置中允许安装未知来源应用。",
+	"smtp_enabled":              "0",
+	"smtp_host":                 "",
+	"smtp_port":                 "465",
+	"smtp_username":             "",
+	"smtp_password":             "",
+	"smtp_secure":               "ssl",
+	"smtp_from":                 "",
+	"smtp_from_name":            "MM",
+	"sms_enabled":               "0",
+	"sms_provider":              "aliyun",
+	"aliyun_access_key_id":      "",
+	"aliyun_access_key_secret":  "",
+	"aliyun_sign_name":          "",
+	"aliyun_template_code":      "",
+	"tencent_secret_id":         "",
+	"tencent_secret_key":        "",
+	"tencent_sdk_app_id":        "",
+	"tencent_sign_name":         "",
+	"tencent_template_id":       "",
+	"push_enabled":              "0",
+	"push_badge_mode":           "number",
+	"push_content_mode":         "signal",
+	"push_xiaomi_enabled":       "0",
+	"push_xiaomi_app_id":        "",
+	"push_xiaomi_app_key":       "",
+	"push_xiaomi_app_secret":    "",
+	"push_huawei_enabled":       "0",
+	"push_huawei_app_id":        "",
+	"push_huawei_app_secret":    "",
+	"push_huawei_client_id":     "",
+	"push_huawei_client_secret": "",
+	"push_honor_enabled":        "0",
+	"push_honor_app_id":         "",
+	"push_honor_app_secret":     "",
+	"push_honor_client_id":      "",
+	"push_honor_client_secret":  "",
+	"push_oppo_enabled":         "0",
+	"push_oppo_app_key":         "",
+	"push_oppo_master_secret":   "",
+	"push_vivo_enabled":         "0",
+	"push_vivo_app_id":          "",
+	"push_vivo_app_key":         "",
+	"push_vivo_app_secret":      "",
+	"push_fcm_enabled":          "0",
+	"push_fcm_project_id":       "",
+	"push_fcm_service_account":  "",
 }
 
 var settingSecrets = map[string]bool{
-	"smtp_password":            true,
-	"aliyun_access_key_secret": true,
-	"tencent_secret_key":       true,
+	"smtp_password":             true,
+	"aliyun_access_key_secret":  true,
+	"tencent_secret_key":        true,
+	"push_xiaomi_app_secret":    true,
+	"push_huawei_app_secret":    true,
+	"push_huawei_client_secret": true,
+	"push_honor_app_secret":     true,
+	"push_honor_client_secret":  true,
+	"push_oppo_master_secret":   true,
+	"push_vivo_app_secret":      true,
+	"push_fcm_service_account":  true,
 }
 
 var settingEditable = []string{
@@ -72,6 +107,33 @@ var settingEditable = []string{
 	"tencent_sdk_app_id",
 	"tencent_sign_name",
 	"tencent_template_id",
+	"push_enabled",
+	"push_badge_mode",
+	"push_content_mode",
+	"push_xiaomi_enabled",
+	"push_xiaomi_app_id",
+	"push_xiaomi_app_key",
+	"push_xiaomi_app_secret",
+	"push_huawei_enabled",
+	"push_huawei_app_id",
+	"push_huawei_app_secret",
+	"push_huawei_client_id",
+	"push_huawei_client_secret",
+	"push_honor_enabled",
+	"push_honor_app_id",
+	"push_honor_app_secret",
+	"push_honor_client_id",
+	"push_honor_client_secret",
+	"push_oppo_enabled",
+	"push_oppo_app_key",
+	"push_oppo_master_secret",
+	"push_vivo_enabled",
+	"push_vivo_app_id",
+	"push_vivo_app_key",
+	"push_vivo_app_secret",
+	"push_fcm_enabled",
+	"push_fcm_project_id",
+	"push_fcm_service_account",
 }
 
 func (a *App) settingValue(key string) string {
@@ -155,7 +217,11 @@ func (a *App) AdminUpdateSettings(c *gin.Context) {
 			if v == "" {
 				continue
 			}
-			if len([]rune(v)) > 500 {
+			limit := 500
+			if k == "push_fcm_service_account" {
+				limit = 8000
+			}
+			if len([]rune(v)) > limit {
 				util.BadRequest(c, "密钥配置过长")
 				return
 			}
@@ -166,12 +232,19 @@ func (a *App) AdminUpdateSettings(c *gin.Context) {
 				return
 			}
 		}
-		if k == "register_enabled" || k == "maintenance_mode" || k == "feedback_enabled" ||
-			k == "smtp_enabled" || k == "sms_enabled" {
+		if strings.HasSuffix(k, "_enabled") || k == "maintenance_mode" {
 			if v != "0" && v != "1" {
 				util.BadRequest(c, "开关配置只能为 0 或 1")
 				return
 			}
+		}
+		if k == "push_badge_mode" && v != "number" && v != "dot" && v != "off" {
+			util.BadRequest(c, "角标模式不正确")
+			return
+		}
+		if k == "push_content_mode" && v != "content" && v != "signal" {
+			util.BadRequest(c, "推送内容模式不正确")
+			return
 		}
 		if k == "smtp_secure" && v != "ssl" && v != "starttls" && v != "none" {
 			util.BadRequest(c, "邮箱加密方式不正确")
@@ -187,7 +260,7 @@ func (a *App) AdminUpdateSettings(c *gin.Context) {
 				return
 			}
 		}
-		if _, err := tx.Exec("INSERT INTO settings (k, v) VALUES (?, ?) ON DUPLICATE KEY UPDATE v = VALUES(v)", k, v); err != nil {
+		if _, err := tx.Exec("INSERT INTO settings (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = EXCLUDED.v", k, v); err != nil {
 			util.ServerError(c, "保存配置失败")
 			return
 		}

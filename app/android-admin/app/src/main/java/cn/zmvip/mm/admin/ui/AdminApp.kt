@@ -67,6 +67,7 @@ import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.People
 import androidx.compose.material.icons.rounded.Refresh
@@ -333,6 +334,7 @@ private val tabs = listOf(
 )
 
 private val moreSections = listOf(
+    Triple("push", "推送配置", Icons.Rounded.Notifications),
     Triple("sites", "网站授权", Icons.Rounded.VerifiedUser),
     Triple("api", "API", Icons.Rounded.Lock),
     Triple("system", "系统配置", Icons.Rounded.Settings),
@@ -458,6 +460,7 @@ private fun MoreTab(vm: MainViewModel) {
             .weight(1f)
             .fillMaxHeight()) {
             when (vm.moreSection) {
+                "push" -> PushConfigScreen(vm)
                 "sites" -> SitesScreen(vm)
                 "system" -> SettingsScreen(vm)
                 "info" -> SystemInfoScreen(vm)
@@ -616,6 +619,7 @@ private fun subtitle(vm: MainViewModel): String {
             "已登记 ${stats?.apps ?: 0} 个版本"
         }
         4 -> when (vm.moreSection) {
+            "push" -> "厂商推送与桌面角标配置"
             "sites" -> "网站授权 · 共 ${vm.sites.size} 个接入网站"
             "api" -> "API 密钥 · 共 ${vm.apiKeyTotal} 个"
             "system" -> "站点信息与功能开关"
@@ -3936,6 +3940,125 @@ private fun FileCard(
                 }
                 SmallAction("删除", Color(0xFFB91C1C), Color(0xFFFEE2E2), true, onDelete)
             }
+        }
+    }
+}
+
+@Composable
+private fun PushConfigScreen(vm: MainViewModel) {
+    val context = LocalContext.current
+    val appPackage = "cn.zmvip.mm"
+    val signature = "3ac2c51af2b56187bbfdfc72d0e4faedb305a944b80d85fc125d2a7ba33eba88"
+    val vendors = listOf(
+        "小米 Mi Push" to "小米/Redmi 设备优先",
+        "华为 HMS Push" to "华为设备，需 HMS Core",
+        "荣耀 Push" to "荣耀新机优先",
+        "OPPO Push" to "OPPO/一加/realme",
+        "vivo Push" to "vivo/iQOO",
+        "FCM" to "海外 GMS 设备"
+    )
+    fun copy(label: String, value: String) {
+        val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        manager.setPrimaryClip(ClipData.newPlainText(label, value))
+        Toast.makeText(context, "已复制$label", Toast.LENGTH_SHORT).show()
+    }
+    LazyColumn(
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxSize()
+    ) {
+        item {
+            SectionCard {
+                Text("消息推送与角标", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
+                Text(
+                    "这里用于登记各手机厂商推送参数和查看配置步骤。当前用户端尚未集成厂商推送 SDK，配置会先保存，后续接入 SDK 的版本会自动读取。",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp),
+                    lineHeight = 19.sp
+                )
+                Button(
+                    onClick = { vm.openBrowser("$WEB_ADMIN_URL?menu=push") },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 14.dp)
+                        .height(46.dp),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text("打开完整推送配置", fontSize = 13.sp)
+                }
+            }
+        }
+        item {
+            SectionCard {
+                Text("应用基础信息", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF475569))
+                PushInfoRow("应用名称", "MM")
+                PushInfoRow("应用包名", appPackage) { copy("包名", appPackage) }
+                PushInfoRow("签名 SHA-256", signature, mono = true) { copy("签名", signature) }
+                Text(
+                    "厂商后台要求填写的签名请使用正式签名，不要使用调试签名。",
+                    fontSize = 10.5.sp,
+                    color = Color(0xFF94A3B8),
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+            }
+        }
+        item {
+            SectionCard {
+                Text("厂商通道", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF475569))
+                vendors.forEach { (name, desc) ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(name, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF1E293B))
+                            Text(desc, fontSize = 10.5.sp, color = Color(0xFF94A3B8), modifier = Modifier.padding(top = 2.dp))
+                        }
+                        Tag("待配置", Color(0xFF64748B), Color(0xFFF1F5F9))
+                    }
+                }
+                Text(
+                    "完整步骤、字段说明和角标配置请在 Web 管理后台「推送配置」中查看。",
+                    fontSize = 10.5.sp,
+                    color = Color(0xFF94A3B8),
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+            }
+        }
+        item {
+            SectionCard {
+                Text("配置顺序", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF475569))
+                Text("1. 在厂商开放平台注册应用，填写包名和签名。", fontSize = 12.sp, color = Color(0xFF475569), modifier = Modifier.padding(top = 8.dp))
+                Text("2. 开通推送服务，获取 AppID / AppKey / Secret。", fontSize = 12.sp, color = Color(0xFF475569), modifier = Modifier.padding(top = 5.dp))
+                Text("3. 在 Web 后台填写参数并启用对应通道。", fontSize = 12.sp, color = Color(0xFF475569), modifier = Modifier.padding(top = 5.dp))
+                Text("4. 发布包含对应厂商 SDK 的用户端版本后生效。", fontSize = 12.sp, color = Color(0xFF475569), modifier = Modifier.padding(top = 5.dp))
+            }
+        }
+        item { Spacer(Modifier.height(12.dp)) }
+    }
+}
+
+@Composable
+private fun PushInfoRow(label: String, value: String, mono: Boolean = false, onCopy: (() -> Unit)? = null) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 9.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, fontSize = 11.sp, color = Color(0xFF64748B), modifier = Modifier.width(80.dp))
+        Text(
+            value,
+            fontSize = if (mono) 9.5.sp else 12.sp,
+            color = Color(0xFF1E293B),
+            fontFamily = if (mono) androidx.compose.ui.text.font.FontFamily.Monospace else null,
+            modifier = Modifier.weight(1f)
+        )
+        if (onCopy != null) {
+            TextButton(onClick = onCopy) { Text("复制", fontSize = 10.sp) }
         }
     }
 }
