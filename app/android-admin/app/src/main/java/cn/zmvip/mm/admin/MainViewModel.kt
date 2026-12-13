@@ -24,6 +24,7 @@ import cn.zmvip.mm.admin.data.CreateUserBody
 import cn.zmvip.mm.admin.data.Feedback
 import cn.zmvip.mm.admin.data.FileEntry
 import cn.zmvip.mm.admin.data.Notice
+import cn.zmvip.mm.admin.data.Perm
 import cn.zmvip.mm.admin.data.SiteAuth
 import cn.zmvip.mm.admin.data.SiteSettings
 import cn.zmvip.mm.admin.data.SubscriptionAccount
@@ -35,6 +36,8 @@ import cn.zmvip.mm.admin.data.UpdateDownloadState
 import cn.zmvip.mm.admin.data.UpdateDownloader
 import cn.zmvip.mm.admin.data.UpdateFeedbackBody
 import cn.zmvip.mm.admin.data.UpdateUserBody
+import cn.zmvip.mm.admin.data.hasAnyPermission
+import cn.zmvip.mm.admin.data.hasPermission
 import cn.zmvip.mm.admin.data.roleRank
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -391,43 +394,102 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         browserUrl = null
     }
 
+    fun firstAllowedTab(): Int = (0..4).firstOrNull { canAccessTab(it) } ?: 4
+
     fun selectTab(index: Int) {
+        if (!canAccessTab(index)) return
         tab = index
         error = null
         notice = null
         when (index) {
-            2 -> when (messagePage) {
-                "notices" -> viewModelScope.launch { loadNotices(true) }
-                "feedback" -> viewModelScope.launch { loadFeedback(true) }
-                else -> viewModelScope.launch { loadSubscriptions() }
+            2 -> {
+                if (!canAccessMessagePage(messagePage)) messagePage = firstMessagePage()
+                if (messagePage.isNotBlank()) loadMessagePage(messagePage)
             }
-            3 -> if (filePage == "apps") viewModelScope.launch { loadApps() } else viewModelScope.launch { loadFiles() }
-            4 -> loadMoreSection(moreSection)
+            3 -> {
+                if (!canAccessFilePage(filePage)) filePage = firstFilePage()
+                if (filePage.isNotBlank()) loadFilePage(filePage)
+            }
+            4 -> {
+                if (!moreSectionAllowed(moreSection)) moreSection = firstMoreSection()
+                if (moreSection.isNotBlank()) loadMoreSection(moreSection)
+            }
         }
     }
 
     fun selectMessagePage(page: String) {
+        if (!canAccessMessagePage(page)) return
         messagePage = page
         error = null
         notice = null
-        when (page) {
-            "notices" -> viewModelScope.launch { loadNotices(true) }
-            "feedback" -> viewModelScope.launch { loadFeedback(true) }
-            else -> viewModelScope.launch { loadSubscriptions() }
-        }
+        loadMessagePage(page)
     }
 
     fun selectFilePage(page: String) {
+        if (!canAccessFilePage(page)) return
         filePage = page
         error = null
         notice = null
-        if (page == "apps") viewModelScope.launch { loadApps() } else viewModelScope.launch { loadFiles() }
+        loadFilePage(page)
     }
 
     fun selectMoreSection(section: String) {
+        if (!moreSectionAllowed(section)) return
         moreSection = section
         loadMoreSection(section)
     }
+
+    private fun loadMessagePage(page: String) {
+        when (page) {
+            "notices" -> viewModelScope.launch { loadNotices(true) }
+            "feedback" -> viewModelScope.launch { loadFeedback(true) }
+            "subscriptions" -> viewModelScope.launch { loadSubscriptions() }
+        }
+    }
+
+    private fun loadFilePage(page: String) {
+        if (page == "apps") viewModelScope.launch { loadApps() } else viewModelScope.launch { loadFiles() }
+    }
+
+    private fun canAccessTab(index: Int): Boolean = when (index) {
+        0 -> user?.hasPermission(Perm.DASHBOARD_VIEW) == true
+        1 -> user?.hasPermission(Perm.USERS_VIEW) == true
+        2 -> user?.hasAnyPermission(listOf(Perm.NOTICES_VIEW, Perm.FEEDBACK_VIEW, Perm.SUBSCRIPTIONS_VIEW)) == true
+        3 -> user?.hasAnyPermission(listOf(Perm.APPS_VIEW, Perm.FILES_VIEW)) == true
+        else -> true
+    }
+
+    private fun canAccessMessagePage(page: String): Boolean = when (page) {
+        "notices" -> user?.hasPermission(Perm.NOTICES_VIEW) == true
+        "feedback" -> user?.hasPermission(Perm.FEEDBACK_VIEW) == true
+        "subscriptions" -> user?.hasPermission(Perm.SUBSCRIPTIONS_VIEW) == true
+        else -> false
+    }
+
+    private fun firstMessagePage(): String =
+        listOf("notices", "feedback", "subscriptions").firstOrNull { canAccessMessagePage(it) } ?: ""
+
+    private fun canAccessFilePage(page: String): Boolean = when (page) {
+        "apps" -> user?.hasPermission(Perm.APPS_VIEW) == true
+        "files" -> user?.hasPermission(Perm.FILES_VIEW) == true
+        else -> false
+    }
+
+    private fun firstFilePage(): String =
+        listOf("apps", "files").firstOrNull { canAccessFilePage(it) } ?: ""
+
+    private fun moreSectionAllowed(section: String): Boolean = when (section) {
+        "push" -> user?.hasPermission(Perm.PUSH_VIEW) == true
+        "sites" -> user?.hasPermission(Perm.SITES_VIEW) == true
+        "api" -> user?.hasPermission(Perm.API_KEYS_VIEW) == true
+        "system", "email", "sms" -> user?.hasPermission(Perm.SETTINGS_VIEW) == true
+        "info" -> user?.hasPermission(Perm.SYSTEM_INFO) == true
+        else -> false
+    }
+
+    private fun firstMoreSection(): String =
+        listOf("push", "sites", "api", "system", "info", "email", "sms")
+            .firstOrNull { moreSectionAllowed(it) } ?: ""
 
     private fun loadMoreSection(section: String) {
         error = null

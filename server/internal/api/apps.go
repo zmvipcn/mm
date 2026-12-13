@@ -248,6 +248,15 @@ func (a *App) AdminUpdateApp(c *gin.Context) {
 		util.BadRequest(c, "参数格式不正确")
 		return
 	}
+	var currentStatus string
+	if err := a.DB.QueryRow("SELECT status FROM app_releases WHERE id = ?", id).Scan(&currentStatus); err != nil {
+		util.NotFound(c, "版本不存在")
+		return
+	}
+	if (req.TargetGroup != nil || req.TargetSite != nil) && currentStatus == "published" && !a.hasPermission(c, PermAppsPublish) {
+		util.Forbidden(c, "没有推送版本的权限")
+		return
+	}
 	sets := []string{}
 	args := []interface{}{}
 	if req.Version != nil {
@@ -306,6 +315,20 @@ func (a *App) AdminUpdateApp(c *gin.Context) {
 		if *req.Status != "draft" && *req.Status != "published" && *req.Status != "offline" {
 			util.BadRequest(c, "状态不正确")
 			return
+		}
+		if *req.Status != currentStatus {
+			switch *req.Status {
+			case "published":
+				if !a.hasPermission(c, PermAppsPublish) {
+					util.Forbidden(c, "没有推送版本的权限")
+					return
+				}
+			case "offline", "draft":
+				if !a.hasPermission(c, PermAppsOffline) {
+					util.Forbidden(c, "没有下线版本的权限")
+					return
+				}
+			}
 		}
 		sets = append(sets, "status = ?")
 		args = append(args, *req.Status)

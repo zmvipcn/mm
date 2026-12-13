@@ -48,6 +48,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import cn.zmvip.mm.admin.MainViewModel
+import cn.zmvip.mm.admin.data.Perm
+import cn.zmvip.mm.admin.data.hasPermission
 import cn.zmvip.mm.admin.data.SubscriptionAccount
 import cn.zmvip.mm.admin.data.SubscriptionLink
 import cn.zmvip.mm.admin.data.SubscriptionMenu
@@ -95,6 +97,11 @@ internal fun SubscriptionsTab(vm: MainViewModel) {
     var managing by remember { mutableStateOf<SubscriptionAccount?>(null) }
     var pushing by remember { mutableStateOf<SubscriptionAccount?>(null) }
     var deleting by remember { mutableStateOf<SubscriptionAccount?>(null) }
+    val canCreate = vm.user?.hasPermission(Perm.SUBSCRIPTIONS_CREATE) == true
+    val canEdit = vm.user?.hasPermission(Perm.SUBSCRIPTIONS_EDIT) == true
+    val canModules = vm.user?.hasPermission(Perm.SUBSCRIPTIONS_MODULES) == true
+    val canPush = vm.user?.hasPermission(Perm.SUBSCRIPTIONS_PUSH) == true
+    val canDelete = vm.user?.hasPermission(Perm.SUBSCRIPTIONS_DELETE) == true
 
     LaunchedEffect(Unit) {
         if (vm.subscriptions.isEmpty()) vm.loadSubscriptions()
@@ -119,13 +126,15 @@ internal fun SubscriptionsTab(vm: MainViewModel) {
             TextButton(onClick = { vm.loadSubscriptions() }, enabled = !vm.subscriptionsLoading) {
                 Text("刷新", fontSize = 12.sp)
             }
-            Button(
-                onClick = { creating = true },
-                shape = RoundedCornerShape(10.dp),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                modifier = Modifier.height(32.dp)
-            ) {
-                Text("新建", fontSize = 11.sp)
+            if (canCreate) {
+                Button(
+                    onClick = { creating = true },
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                    modifier = Modifier.height(32.dp)
+                ) {
+                    Text("新建", fontSize = 11.sp)
+                }
             }
         }
 
@@ -176,6 +185,10 @@ internal fun SubscriptionsTab(vm: MainViewModel) {
                     items(vm.visibleSubscriptions, key = { it.id }) { item ->
                         SubscriptionCard(
                             item = item,
+                            canEdit = canEdit,
+                            canModules = canModules,
+                            canPush = canPush,
+                            canDelete = canDelete,
                             onManage = { managing = item },
                             onPush = { pushing = item },
                             onDelete = { deleting = item },
@@ -216,13 +229,20 @@ internal fun SubscriptionsTab(vm: MainViewModel) {
 @Composable
 private fun SubscriptionCard(
     item: SubscriptionAccount,
+    canEdit: Boolean,
+    canModules: Boolean,
+    canPush: Boolean,
+    canDelete: Boolean,
     onManage: () -> Unit,
     onPush: () -> Unit,
     onDelete: () -> Unit,
     onToggle: () -> Unit
 ) {
+    val canManage = canEdit || canModules
     Surface(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onManage),
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (canManage) Modifier.clickable(onClick = onManage) else Modifier),
         shape = RoundedCornerShape(14.dp),
         color = Color.White
     ) {
@@ -266,21 +286,31 @@ private fun SubscriptionCard(
                         modifier = Modifier.padding(top = 4.dp)
                     )
                 }
-                Switch(checked = item.enabled, onCheckedChange = { onToggle() })
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                SmallAction("管理", accent, Color(0xFFEEF2FF), true, onManage)
-                SmallAction("推送", Color(0xFF047857), Color(0xFFECFDF5), true, onPush)
-                if (!item.isSystem) {
-                    SmallAction("删除", danger, Color(0xFFFEF2F2), true, onDelete)
+                if (canEdit) {
+                    Switch(checked = item.enabled, onCheckedChange = { onToggle() })
                 } else {
-                    Text("系统订阅号不可删除", fontSize = 9.5.sp, color = faint)
+                    Tag(if (item.enabled) "已启用" else "已停用", muted, Color(0xFFF1F5F9))
+                }
+            }
+            if (canManage || canPush || (canDelete && !item.isSystem) || item.isSystem) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (canManage) {
+                        SmallAction("管理", accent, Color(0xFFEEF2FF), true, onManage)
+                    }
+                    if (canPush) {
+                        SmallAction("推送", Color(0xFF047857), Color(0xFFECFDF5), true, onPush)
+                    }
+                    if (canDelete && !item.isSystem) {
+                        SmallAction("删除", danger, Color(0xFFFEF2F2), true, onDelete)
+                    } else if (item.isSystem) {
+                        Text("系统订阅号不可删除", fontSize = 9.5.sp, color = faint)
+                    }
                 }
             }
         }
@@ -367,6 +397,9 @@ private fun ManageSubscriptionDialog(vm: MainViewModel, item: SubscriptionAccoun
     var savingModules by remember { mutableStateOf(false) }
     var errorText by remember { mutableStateOf<String?>(null) }
     var pushOpen by remember { mutableStateOf(false) }
+    val canEdit = vm.user?.hasPermission(Perm.SUBSCRIPTIONS_EDIT) == true
+    val canModules = vm.user?.hasPermission(Perm.SUBSCRIPTIONS_MODULES) == true
+    val canPush = vm.user?.hasPermission(Perm.SUBSCRIPTIONS_PUSH) == true
 
     LaunchedEffect(item.id) {
         vm.fetchSubscription(item.id) { data, err ->
@@ -435,6 +468,7 @@ private fun ManageSubscriptionDialog(vm: MainViewModel, item: SubscriptionAccoun
                                 value = name,
                                 onValueChange = { name = it.take(64); errorText = null },
                                 singleLine = true,
+                                enabled = canEdit,
                                 modifier = Modifier.fillMaxWidth()
                             )
                             DialogLabel("简介")
@@ -443,6 +477,7 @@ private fun ManageSubscriptionDialog(vm: MainViewModel, item: SubscriptionAccoun
                                 onValueChange = { description = it.take(512) },
                                 minLines = 2,
                                 maxLines = 3,
+                                enabled = canEdit,
                                 modifier = Modifier.fillMaxWidth()
                             )
                             DialogLabel("头像地址")
@@ -450,36 +485,52 @@ private fun ManageSubscriptionDialog(vm: MainViewModel, item: SubscriptionAccoun
                                 value = avatar,
                                 onValueChange = { avatar = it },
                                 singleLine = true,
+                                enabled = canEdit,
                                 placeholder = { Text("https://…", fontSize = 12.sp) },
                                 modifier = Modifier.fillMaxWidth()
                             )
-                            SwitchRow("启用订阅号", "停用后从用户会话列表隐藏", enabled, { enabled = it })
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Button(
-                                    onClick = {
-                                        if (name.isBlank()) {
-                                            errorText = "请输入订阅号名称"
-                                            return@Button
-                                        }
-                                        savingMeta = true
-                                        vm.saveSubscription(
-                                            item, name, avatar, description, enabled,
-                                            menus.map { it.toModel() }
-                                        ) { err ->
-                                            savingMeta = false
-                                            if (err == null) errorText = null else errorText = err
-                                        }
-                                    },
-                                    enabled = !savingMeta,
-                                    shape = RoundedCornerShape(10.dp)
-                                ) { Text(if (savingMeta) "保存中…" else "保存基础信息", fontSize = 11.sp) }
-                                OutlinedButton(
-                                    onClick = { errorText = null; pushOpen = true },
-                                    shape = RoundedCornerShape(10.dp)
-                                ) { Text("推送消息", fontSize = 11.sp) }
+                            if (canEdit) {
+                                SwitchRow("启用订阅号", "停用后从用户会话列表隐藏", enabled, { enabled = it })
+                            } else {
+                                Text(
+                                    if (enabled) "当前状态：已启用" else "当前状态：已停用",
+                                    fontSize = 11.sp,
+                                    color = muted,
+                                    modifier = Modifier.padding(top = 8.dp)
+                                )
+                            }
+                            if (canEdit || canPush) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    if (canEdit) {
+                                        Button(
+                                            onClick = {
+                                                if (name.isBlank()) {
+                                                    errorText = "请输入订阅号名称"
+                                                    return@Button
+                                                }
+                                                savingMeta = true
+                                                vm.saveSubscription(
+                                                    item, name, avatar, description, enabled,
+                                                    menus.map { it.toModel() }
+                                                ) { err ->
+                                                    savingMeta = false
+                                                    if (err == null) errorText = null else errorText = err
+                                                }
+                                            },
+                                            enabled = !savingMeta,
+                                            shape = RoundedCornerShape(10.dp)
+                                        ) { Text(if (savingMeta) "保存中…" else "保存基础信息", fontSize = 11.sp) }
+                                    }
+                                    if (canPush) {
+                                        OutlinedButton(
+                                            onClick = { errorText = null; pushOpen = true },
+                                            shape = RoundedCornerShape(10.dp)
+                                        ) { Text("推送消息", fontSize = 11.sp) }
+                                    }
+                                }
                             }
 
                             HorizontalDivider(modifier = Modifier.padding(vertical = 14.dp))
@@ -494,13 +545,15 @@ private fun ManageSubscriptionDialog(vm: MainViewModel, item: SubscriptionAccoun
                                         modifier = Modifier.padding(top = 2.dp)
                                     )
                                 }
-                                Button(
-                                    onClick = { modules = modules + ModuleDraft() },
-                                    enabled = modules.size < 50,
-                                    shape = RoundedCornerShape(10.dp),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                                    modifier = Modifier.height(30.dp)
-                                ) { Text("添加模块", fontSize = 11.sp) }
+                                if (canModules) {
+                                    Button(
+                                        onClick = { modules = modules + ModuleDraft() },
+                                        enabled = modules.size < 50,
+                                        shape = RoundedCornerShape(10.dp),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                        modifier = Modifier.height(30.dp)
+                                    ) { Text("添加模块", fontSize = 11.sp) }
+                                }
                             }
 
                             if (modules.isEmpty()) {
@@ -547,32 +600,34 @@ private fun ManageSubscriptionDialog(vm: MainViewModel, item: SubscriptionAccoun
                                 Text(it, fontSize = 11.sp, color = danger, modifier = Modifier.padding(top = 8.dp))
                             }
                             Spacer(Modifier.height(12.dp))
-                            Button(
-                                onClick = {
-                                    savingModules = true
-                                    vm.saveSubscriptionModules(
-                                        item.id,
-                                        modules.mapIndexed { index, draft ->
-                                            SubscriptionModule(
-                                                type = draft.type,
-                                                title = draft.title,
-                                                content = draft.content,
-                                                image = draft.image,
-                                                link = draft.link,
-                                                items = parseLinks(draft.itemsText),
-                                                sort = index,
-                                                enabled = if (draft.enabled) 1 else 0
-                                            )
+                            if (canModules) {
+                                Button(
+                                    onClick = {
+                                        savingModules = true
+                                        vm.saveSubscriptionModules(
+                                            item.id,
+                                            modules.mapIndexed { index, draft ->
+                                                SubscriptionModule(
+                                                    type = draft.type,
+                                                    title = draft.title,
+                                                    content = draft.content,
+                                                    image = draft.image,
+                                                    link = draft.link,
+                                                    items = parseLinks(draft.itemsText),
+                                                    sort = index,
+                                                    enabled = if (draft.enabled) 1 else 0
+                                                )
+                                            }
+                                        ) { err ->
+                                            savingModules = false
+                                            if (err == null) errorText = null else errorText = err
                                         }
-                                    ) { err ->
-                                        savingModules = false
-                                        if (err == null) errorText = null else errorText = err
-                                    }
-                                },
-                                enabled = !savingModules,
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.fillMaxWidth().height(42.dp)
-                            ) { Text(if (savingModules) "保存中…" else "保存聊天窗口", fontSize = 12.sp) }
+                                    },
+                                    enabled = !savingModules,
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.fillMaxWidth().height(42.dp)
+                                ) { Text(if (savingModules) "保存中…" else "保存聊天窗口", fontSize = 12.sp) }
+                            }
 
                             HorizontalDivider(modifier = Modifier.padding(vertical = 14.dp))
 
@@ -586,13 +641,15 @@ private fun ManageSubscriptionDialog(vm: MainViewModel, item: SubscriptionAccoun
                                         modifier = Modifier.padding(top = 2.dp)
                                     )
                                 }
-                                Button(
-                                    onClick = { menus = menus + MenuDraft() },
-                                    enabled = menus.size < 3,
-                                    shape = RoundedCornerShape(10.dp),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                                    modifier = Modifier.height(30.dp)
-                                ) { Text("添加主菜单", fontSize = 11.sp) }
+                                if (canEdit) {
+                                    Button(
+                                        onClick = { menus = menus + MenuDraft() },
+                                        enabled = menus.size < 3,
+                                        shape = RoundedCornerShape(10.dp),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                        modifier = Modifier.height(30.dp)
+                                    ) { Text("添加主菜单", fontSize = 11.sp) }
+                                }
                             }
 
                             if (menus.isEmpty()) {
@@ -635,30 +692,32 @@ private fun ManageSubscriptionDialog(vm: MainViewModel, item: SubscriptionAccoun
                                     )
                                 }
                             }
-                            Button(
-                                onClick = {
-                                    errorText = null
-                                    if (name.isBlank()) {
-                                        errorText = "请输入订阅号名称"
-                                        return@Button
-                                    }
-                                    if (!validMenus(menus)) {
-                                        errorText = "请完善主菜单/子菜单名称与链接"
-                                        return@Button
-                                    }
-                                    savingMeta = true
-                                    vm.saveSubscription(
-                                        item, name, avatar, description, enabled,
-                                        menus.map { it.toModel() }
-                                    ) { err ->
-                                        savingMeta = false
-                                        if (err == null) errorText = null else errorText = err
-                                    }
-                                },
-                                enabled = !savingMeta,
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.fillMaxWidth().height(42.dp)
-                            ) { Text(if (savingMeta) "保存中…" else "保存底部菜单", fontSize = 12.sp) }
+                            if (canEdit) {
+                                Button(
+                                    onClick = {
+                                        errorText = null
+                                        if (name.isBlank()) {
+                                            errorText = "请输入订阅号名称"
+                                            return@Button
+                                        }
+                                        if (!validMenus(menus)) {
+                                            errorText = "请完善主菜单/子菜单名称与链接"
+                                            return@Button
+                                        }
+                                        savingMeta = true
+                                        vm.saveSubscription(
+                                            item, name, avatar, description, enabled,
+                                            menus.map { it.toModel() }
+                                        ) { err ->
+                                            savingMeta = false
+                                            if (err == null) errorText = null else errorText = err
+                                        }
+                                    },
+                                    enabled = !savingMeta,
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.fillMaxWidth().height(42.dp)
+                                ) { Text(if (savingMeta) "保存中…" else "保存底部菜单", fontSize = 12.sp) }
+                            }
                             Spacer(Modifier.height(18.dp))
                         }
                     }

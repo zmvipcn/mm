@@ -190,7 +190,17 @@ func (a *App) adminSettingsMap() map[string]string {
 }
 
 func (a *App) AdminGetSettings(c *gin.Context) {
-	util.OK(c, a.adminSettingsMap())
+	util.OK(c, a.nonPushSettingsMap())
+}
+
+func (a *App) nonPushSettingsMap() map[string]string {
+	out := a.adminSettingsMap()
+	for key := range out {
+		if strings.HasPrefix(key, "push_") || key == "push_enabled" {
+			delete(out, key)
+		}
+	}
+	return out
 }
 
 func (a *App) pushSettingsMap() map[string]string {
@@ -235,7 +245,11 @@ func (a *App) updateSettings(c *gin.Context, onlyPush bool) {
 		if !allowed[k] {
 			continue
 		}
-		if onlyPush && !strings.HasPrefix(k, "push_") {
+		if onlyPush {
+			if !strings.HasPrefix(k, "push_") {
+				continue
+			}
+		} else if strings.HasPrefix(k, "push_") {
 			continue
 		}
 		if settingSecrets[k] {
@@ -298,5 +312,5 @@ func (a *App) updateSettings(c *gin.Context, onlyPush bool) {
 		util.OK(c, a.pushSettingsMap())
 		return
 	}
-	util.OK(c, a.adminSettingsMap())
+	util.OK(c, a.nonPushSettingsMap())
 }

@@ -17,7 +17,9 @@ data class AdminUser(
     @SerializedName("user_group") val userGroup: String = "test",
     val status: Int = 1,
     @SerializedName("created_at") val createdAt: String? = null,
-    @SerializedName("last_seen_at") val lastSeenAt: String? = null
+    @SerializedName("last_seen_at") val lastSeenAt: String? = null,
+    val permissions: List<String>? = null,
+    @SerializedName("is_super") val isSuper: Boolean = false
 ) {
     val displayName: String get() = nickname?.takeIf { it.isNotBlank() } ?: username
     val isAdmin: Boolean get() = role == "admin" || role == "super_admin"

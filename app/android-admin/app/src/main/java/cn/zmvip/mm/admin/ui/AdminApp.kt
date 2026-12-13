@@ -141,9 +141,13 @@ import cn.zmvip.mm.admin.data.AppRelease
 import cn.zmvip.mm.admin.data.Feedback
 import cn.zmvip.mm.admin.data.FileEntry
 import cn.zmvip.mm.admin.data.Notice
+import cn.zmvip.mm.admin.data.Perm
 import cn.zmvip.mm.admin.data.UpdateDownloadPhase
 import cn.zmvip.mm.admin.data.UpdateDownloadState
 import cn.zmvip.mm.admin.data.apiScopeLabel
+import cn.zmvip.mm.admin.data.canAny
+import cn.zmvip.mm.admin.data.hasAnyPermission
+import cn.zmvip.mm.admin.data.hasPermission
 import coil.compose.AsyncImage
 import cn.zmvip.mm.admin.data.formatTime
 import cn.zmvip.mm.admin.data.groupLabel
@@ -318,29 +322,43 @@ private fun LoginView(vm: MainViewModel) {
 private data class TabSpec(
     val label: String,
     val title: String,
-    val icon: androidx.compose.ui.graphics.vector.ImageVector
-)
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val permissions: List<String> = emptyList()
+) {
+    fun allowed(user: AdminUser?): Boolean =
+        user != null && (permissions.isEmpty() || user.hasAnyPermission(permissions))
+}
+
+private data class MoreSpec(
+    val key: String,
+    val label: String,
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val permissions: List<String>
+) {
+    fun allowed(user: AdminUser?): Boolean =
+        user != null && (permissions.isEmpty() || user.hasAnyPermission(permissions))
+}
 
 private const val PUBLIC_API_DOCS = "https://mm.zmvip.cn/api-docs"
 private const val WEB_ADMIN_URL = "https://mm.zmvip.cn/admin"
 private const val PUBLIC_SITE_URL = "https://mm.zmvip.cn"
 
 private val tabs = listOf(
-    TabSpec("概览", "管理概览", Icons.Rounded.Dashboard),
-    TabSpec("用户", "用户管理", Icons.Rounded.People),
-    TabSpec("消息", "消息", Icons.Rounded.Email),
-    TabSpec("文件", "文件", Icons.Rounded.Folder),
+    TabSpec("概览", "管理概览", Icons.Rounded.Dashboard, listOf(Perm.DASHBOARD_VIEW)),
+    TabSpec("用户", "用户管理", Icons.Rounded.People, listOf(Perm.USERS_VIEW)),
+    TabSpec("消息", "消息", Icons.Rounded.Email, listOf(Perm.NOTICES_VIEW, Perm.FEEDBACK_VIEW, Perm.SUBSCRIPTIONS_VIEW)),
+    TabSpec("文件", "文件", Icons.Rounded.Folder, listOf(Perm.APPS_VIEW, Perm.FILES_VIEW)),
     TabSpec("更多", "更多", Icons.Rounded.Apps)
 )
 
 private val moreSections = listOf(
-    Triple("push", "推送配置", Icons.Rounded.Notifications),
-    Triple("sites", "网站授权", Icons.Rounded.VerifiedUser),
-    Triple("api", "API", Icons.Rounded.Lock),
-    Triple("system", "系统配置", Icons.Rounded.Settings),
-    Triple("info", "系统信息", Icons.Rounded.Info),
-    Triple("email", "邮箱配置", Icons.Rounded.Email),
-    Triple("sms", "短信配置", Icons.Rounded.Sms)
+    MoreSpec("push", "推送配置", Icons.Rounded.Notifications, listOf(Perm.PUSH_VIEW)),
+    MoreSpec("sites", "网站授权", Icons.Rounded.VerifiedUser, listOf(Perm.SITES_VIEW)),
+    MoreSpec("api", "API", Icons.Rounded.Lock, listOf(Perm.API_KEYS_VIEW)),
+    MoreSpec("system", "系统配置", Icons.Rounded.Settings, listOf(Perm.SETTINGS_VIEW)),
+    MoreSpec("info", "系统信息", Icons.Rounded.Info, listOf(Perm.SYSTEM_INFO)),
+    MoreSpec("email", "邮箱配置", Icons.Rounded.Email, listOf(Perm.SETTINGS_VIEW)),
+    MoreSpec("sms", "短信配置", Icons.Rounded.Sms, listOf(Perm.SETTINGS_VIEW))
 )
 
 @Composable
@@ -348,6 +366,12 @@ private fun MainView(vm: MainViewModel) {
     val context = LocalContext.current
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
+    val allowedTabs = tabs.indices.filter { tabs[it].allowed(vm.user) }
+    LaunchedEffect(vm.user?.uid, vm.user?.permissions, vm.tab) {
+        if (vm.user != null && vm.tab !in allowedTabs) {
+            vm.selectTab(allowedTabs.firstOrNull() ?: vm.firstAllowedTab())
+        }
+    }
     LaunchedEffect(vm.fileToOpen) {
         val shared = vm.fileToOpen ?: return@LaunchedEffect
         openSharedFile(context, shared)
@@ -372,7 +396,8 @@ private fun MainView(vm: MainViewModel) {
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
                 bottomBar = {
                     NavigationBar(containerColor = Color.White, tonalElevation = 0.dp) {
-                        tabs.forEachIndexed { index, spec ->
+                        allowedTabs.forEach { index ->
+                            val spec = tabs[index]
                             NavigationBarItem(
                                 selected = vm.tab == index,
                                 onClick = { vm.selectTab(index) },
@@ -391,7 +416,7 @@ private fun MainView(vm: MainViewModel) {
                     Header(vm, onOpenProfile = { scope.launch { drawerState.open() } })
                     Banner(vm)
                     Box(modifier = Modifier.weight(1f)) {
-                        when (vm.tab) {
+                        when (if (vm.tab in allowedTabs) vm.tab else allowedTabs.firstOrNull() ?: -1) {
                             0 -> OverviewTab(vm)
                             1 -> UsersTab(vm)
                             2 -> MessageTab(vm)
@@ -415,43 +440,109 @@ private fun MainView(vm: MainViewModel) {
 
 @Composable
 private fun FileTab(vm: MainViewModel) {
+    val pages = buildList {
+        if (vm.user?.hasPermission(Perm.APPS_VIEW) == true) add("apps")
+        if (vm.user?.hasPermission(Perm.FILES_VIEW) == true) add("files")
+    }
+    if (pages.isEmpty()) return
+    val current = if (vm.filePage in pages) vm.filePage else pages.first()
+    LaunchedEffect(current) {
+        if (current != vm.filePage) vm.selectFilePage(current)
+    }
+    val pageIndex = pages.indexOf(current).coerceAtLeast(0)
     Column(
         modifier = Modifier
             .fillMaxSize()
             .swipeTabs(
-                onLeft = { vm.selectFilePage("files") },
-                onRight = { vm.selectFilePage("apps") }
+                onLeft = { vm.selectFilePage(pages[(pageIndex + 1) % pages.size]) },
+                onRight = { vm.selectFilePage(pages[(pageIndex + pages.size - 1) % pages.size]) }
             )
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            FilterChip("客户端版本", vm.filePage == "apps", { vm.selectFilePage("apps") })
-            FilterChip("文件管理", vm.filePage == "files", { vm.selectFilePage("files") })
+        if (pages.size > 1) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if ("apps" in pages) FilterChip("客户端版本", current == "apps", { vm.selectFilePage("apps") })
+                if ("files" in pages) FilterChip("文件管理", current == "files", { vm.selectFilePage("files") })
+            }
         }
         Box(modifier = Modifier.weight(1f)) {
-            if (vm.filePage == "apps") AppsTab(vm) else FilesScreen(vm)
+            if (current == "apps") AppsTab(vm) else FilesScreen(vm)
+        }
+    }
+}
+
+@Composable
+private fun MessageTab(vm: MainViewModel) {
+    val pages = buildList {
+        if (vm.user?.hasPermission(Perm.NOTICES_VIEW) == true) add("notices")
+        if (vm.user?.hasPermission(Perm.FEEDBACK_VIEW) == true) add("feedback")
+        if (vm.user?.hasPermission(Perm.SUBSCRIPTIONS_VIEW) == true) add("subscriptions")
+    }
+    if (pages.isEmpty()) return
+    val current = if (vm.messagePage in pages) vm.messagePage else pages.first()
+    LaunchedEffect(current) {
+        if (current != vm.messagePage) vm.selectMessagePage(current)
+    }
+    val pageIndex = pages.indexOf(current).coerceAtLeast(0)
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .swipeTabs(
+                onLeft = { vm.selectMessagePage(pages[(pageIndex + 1) % pages.size]) },
+                onRight = { vm.selectMessagePage(pages[(pageIndex + pages.size - 1) % pages.size]) }
+            )
+    ) {
+        if (pages.size > 1) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if ("notices" in pages) FilterChip("通知消息", current == "notices", { vm.selectMessagePage("notices") })
+                if ("feedback" in pages) FilterChip("用户反馈", current == "feedback", { vm.selectMessagePage("feedback") })
+                if ("subscriptions" in pages) FilterChip("订阅号", current == "subscriptions", { vm.selectMessagePage("subscriptions") })
+            }
+        }
+        Box(modifier = Modifier.weight(1f)) {
+            when (current) {
+                "feedback" -> FeedbackTab(vm)
+                "subscriptions" -> SubscriptionsTab(vm)
+                else -> NoticesTab(vm)
+            }
         }
     }
 }
 
 @Composable
 private fun MoreTab(vm: MainViewModel) {
+    val sections = moreSections.filter { it.allowed(vm.user) }
+    val current = sections.firstOrNull { it.key == vm.moreSection } ?: sections.firstOrNull()
+    LaunchedEffect(current?.key) {
+        if (current != null && current.key != vm.moreSection) vm.selectMoreSection(current.key)
+    }
+    if (current == null) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text("当前账号没有更多模块权限", fontSize = 12.sp, color = Color(0xFF9CA3AF))
+        }
+        return
+    }
     Row(modifier = Modifier.fillMaxSize()) {
         Surface(color = Color.White, modifier = Modifier
             .width(96.dp)
             .fillMaxHeight()) {
             Column(modifier = Modifier.padding(vertical = 8.dp)) {
-                moreSections.forEach { (key, label, icon) ->
+                sections.forEach { spec ->
                     MoreRailItem(
-                        label = label,
-                        icon = icon,
-                        selected = vm.moreSection == key,
-                        onClick = { vm.selectMoreSection(key) }
+                        label = spec.label,
+                        icon = spec.icon,
+                        selected = current.key == spec.key,
+                        onClick = { vm.selectMoreSection(spec.key) }
                     )
                 }
             }
@@ -459,7 +550,7 @@ private fun MoreTab(vm: MainViewModel) {
         Box(modifier = Modifier
             .weight(1f)
             .fillMaxHeight()) {
-            when (vm.moreSection) {
+            when (current.key) {
                 "push" -> PushConfigScreen(vm)
                 "sites" -> SitesScreen(vm)
                 "system" -> SettingsScreen(vm)
@@ -516,7 +607,7 @@ private fun headerTitle(vm: MainViewModel): String = when (vm.tab) {
 }
 
 private fun moreSectionTitle(section: String): String =
-    moreSections.firstOrNull { it.first == section }?.second ?: "更多"
+    moreSections.firstOrNull { it.key == section }?.label ?: "更多"
 
 @Composable
 private fun HeaderIconButton(onClick: () -> Unit, content: @Composable () -> Unit) {
@@ -781,6 +872,7 @@ private fun UsersTab(vm: MainViewModel) {
     var editTarget by remember { mutableStateOf<AdminUser?>(null) }
     var resetTarget by remember { mutableStateOf<AdminUser?>(null) }
     var deleteTarget by remember { mutableStateOf<AdminUser?>(null) }
+    val canCreate = vm.user?.hasPermission(Perm.USERS_CREATE) == true
 
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
@@ -806,17 +898,19 @@ private fun UsersTab(vm: MainViewModel) {
                 Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp))
             }
         }
-        Button(
-            onClick = { showCreate = true },
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-                .height(42.dp)
-        ) {
-            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
-            Text("新建用户", fontSize = 13.sp)
+        if (canCreate) {
+            Button(
+                onClick = { showCreate = true },
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .height(42.dp)
+            ) {
+                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("新建用户", fontSize = 13.sp)
+            }
         }
         Row(
             modifier = Modifier
@@ -915,11 +1009,13 @@ private fun UserCard(
     val me = vm.user
     val viewerRank = roleRank(me?.role ?: "")
     val canManage = viewerRank > roleRank(item.role)
+    val canEdit = (canManage || item.uid == me?.uid) && me?.hasPermission(Perm.USERS_EDIT) == true
+    val canToggle = canManage && me?.hasPermission(Perm.USERS_STATUS) == true
+    val canWallet = canManage && me?.hasPermission(Perm.USERS_WALLET_VIEW) == true
+    val canReset = (item.uid == me?.uid || canManage) && me?.hasPermission(Perm.USERS_RESET_PASSWORD) == true
+    val canDelete = canManage && item.uid != 1000 && me?.hasPermission(Perm.USERS_DELETE) == true
     val canChangeRole = me?.role == "super_admin" && canManage
-    val canEdit = canManage || item.uid == me?.uid
-    val canReset = item.uid == me?.uid || canManage
-    val canDelete = canManage && item.uid != 1000
-    val hasActions = canManage || canEdit || canReset || canChangeRole || canDelete
+    val hasActions = canToggle || canEdit || canWallet || canReset || canChangeRole || canDelete
     Surface(shape = RoundedCornerShape(18.dp), color = Color.White) {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -960,7 +1056,7 @@ private fun UserCard(
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    if (canManage) {
+                    if (canToggle) {
                         SmallAction(
                             if (item.status == 1) "禁用" else "启用",
                             if (item.status == 1) Color(0xFFB91C1C) else Color(0xFF047857),
@@ -971,7 +1067,7 @@ private fun UserCard(
                     if (canEdit) {
                         SmallAction("编辑", Color(0xFF4F46E5), Color(0xFFEEF0FF), vm.actionUid != item.uid, onEdit)
                     }
-                    if (canManage) {
+                    if (canWallet) {
                         SmallAction("M豆", Color(0xFFB45309), Color(0xFFFEF3C7), !vm.walletBusy, onWallet)
                     }
                     if (canReset) {
@@ -1002,6 +1098,7 @@ private fun AdminWalletDialog(vm: MainViewModel, target: AdminUser) {
     var remark by remember(target.uid) { mutableStateOf("") }
     var tradePassword by remember(target.uid) { mutableStateOf("") }
     var errorText by remember(target.uid) { mutableStateOf<String?>(null) }
+    val canAdjust = vm.user?.hasPermission(Perm.USERS_WALLET_ADJUST) == true
 
     AlertDialog(
         onDismissRequest = { vm.closeWallet() },
@@ -1035,45 +1132,54 @@ private fun AdminWalletDialog(vm: MainViewModel, target: AdminUser) {
                     Spacer(Modifier.height(8.dp))
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 }
-                DialogLabel("调整方式")
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip("增加", mode == "add") { mode = "add" }
-                    FilterChip("扣除", mode == "deduct") { mode = "deduct" }
+                if (canAdjust) {
+                    DialogLabel("调整方式")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip("增加", mode == "add") { mode = "add" }
+                        FilterChip("扣除", mode == "deduct") { mode = "deduct" }
+                    }
+                    OutlinedTextField(
+                        value = amount,
+                        onValueChange = { input -> amount = input.filter { it.isDigit() }.take(10) },
+                        label = { Text("数量（M豆）") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp)
+                    )
+                    OutlinedTextField(
+                        value = remark,
+                        onValueChange = { remark = it.take(60) },
+                        label = { Text("备注（选填）") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp)
+                    )
+                    OutlinedTextField(
+                        value = tradePassword,
+                        onValueChange = { input -> tradePassword = input.filter { it.isDigit() }.take(6) },
+                        label = { Text("交易密码") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp)
+                    )
+                    Text(
+                        "敏感操作需验证交易密码，可在「我的 - 交易密码」设置或修改。",
+                        fontSize = 10.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                } else {
+                    Text(
+                        "当前账号仅有查看 M豆 的权限，不能调整余额。",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 10.dp)
+                    )
                 }
-                OutlinedTextField(
-                    value = amount,
-                    onValueChange = { input -> amount = input.filter { it.isDigit() }.take(10) },
-                    label = { Text("数量（M豆）") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 4.dp)
-                )
-                OutlinedTextField(
-                    value = remark,
-                    onValueChange = { remark = it.take(60) },
-                    label = { Text("备注（选填）") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp)
-                )
-                OutlinedTextField(
-                    value = tradePassword,
-                    onValueChange = { input -> tradePassword = input.filter { it.isDigit() }.take(6) },
-                    label = { Text("交易密码") },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp)
-                )
-                Text(
-                    "敏感操作需验证交易密码，可在「我的 - 交易密码」设置或修改。",
-                    fontSize = 10.5.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 6.dp)
-                )
                 val message = errorText ?: vm.walletError
                 if (message != null) {
                     Text(
@@ -1086,29 +1192,33 @@ private fun AdminWalletDialog(vm: MainViewModel, target: AdminUser) {
             }
         },
         confirmButton = {
-            TextButton(
-                enabled = !vm.walletLoading && !vm.walletBusy,
-                onClick = {
-                    val value = amount.toLongOrNull()
-                    if (value == null || value <= 0) {
-                        errorText = "请输入大于 0 的数量"
-                        return@TextButton
-                    }
-                    if (tradePassword.length != 6) {
-                        errorText = "请输入 6 位数字交易密码"
-                        return@TextButton
-                    }
-                    val signed = if (mode == "add") value else -value
-                    vm.adjustWallet(signed, remark, tradePassword) { err ->
-                        if (err == null) {
-                            Toast.makeText(context, "M豆已调整", Toast.LENGTH_SHORT).show()
-                            vm.closeWallet()
-                        } else {
-                            errorText = err
+            if (canAdjust) {
+                TextButton(
+                    enabled = !vm.walletLoading && !vm.walletBusy,
+                    onClick = {
+                        val value = amount.toLongOrNull()
+                        if (value == null || value <= 0) {
+                            errorText = "请输入大于 0 的数量"
+                            return@TextButton
+                        }
+                        if (tradePassword.length != 6) {
+                            errorText = "请输入 6 位数字交易密码"
+                            return@TextButton
+                        }
+                        val signed = if (mode == "add") value else -value
+                        vm.adjustWallet(signed, remark, tradePassword) { err ->
+                            if (err == null) {
+                                Toast.makeText(context, "M豆已调整", Toast.LENGTH_SHORT).show()
+                                vm.closeWallet()
+                            } else {
+                                errorText = err
+                            }
                         }
                     }
-                }
-            ) { Text(if (vm.walletBusy) "处理中…" else "确认调整") }
+                ) { Text(if (vm.walletBusy) "处理中…" else "确认调整") }
+            } else {
+                TextButton(onClick = { vm.closeWallet() }) { Text("关闭") }
+            }
         },
         dismissButton = {
             TextButton(onClick = { vm.closeWallet() }) { Text("取消") }
@@ -1487,54 +1597,26 @@ private fun TradePasswordDialog(vm: MainViewModel, onDismiss: () -> Unit) {
 /* -------------------------------- Messages --------------------------------- */
 
 @Composable
-private fun MessageTab(vm: MainViewModel) {
-    val pages = listOf("notices", "feedback", "subscriptions")
-    val pageIndex = pages.indexOf(vm.messagePage).coerceAtLeast(0)
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .swipeTabs(
-                onLeft = { vm.selectMessagePage(pages[(pageIndex + 1) % pages.size]) },
-                onRight = { vm.selectMessagePage(pages[(pageIndex + pages.size - 1) % pages.size]) }
-            )
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            FilterChip("通知消息", vm.messagePage == "notices", { vm.selectMessagePage("notices") })
-            FilterChip("用户反馈", vm.messagePage == "feedback", { vm.selectMessagePage("feedback") })
-            FilterChip("订阅号", vm.messagePage == "subscriptions", { vm.selectMessagePage("subscriptions") })
-        }
-        Box(modifier = Modifier.weight(1f)) {
-            when (vm.messagePage) {
-                "feedback" -> FeedbackTab(vm)
-                "subscriptions" -> SubscriptionsTab(vm)
-                else -> NoticesTab(vm)
-            }
-        }
-    }
-}
-
-@Composable
 private fun NoticesTab(vm: MainViewModel) {
     var compose by remember { mutableStateOf(false) }
     var deleteTarget by remember { mutableStateOf<Notice?>(null) }
+    val canCreate = vm.user?.hasPermission(Perm.NOTICES_CREATE) == true
+    val canDelete = vm.user?.hasPermission(Perm.NOTICES_DELETE) == true
 
     Column(modifier = Modifier.fillMaxSize()) {
-        Button(
-            onClick = { compose = true },
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-                .height(42.dp)
-        ) {
-            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
-            Text("新建通知消息", fontSize = 13.sp)
+        if (canCreate) {
+            Button(
+                onClick = { compose = true },
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .height(42.dp)
+            ) {
+                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("新建通知消息", fontSize = 13.sp)
+            }
         }
         if (vm.noticesLoading && vm.notices.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
@@ -1548,7 +1630,7 @@ private fun NoticesTab(vm: MainViewModel) {
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(vm.notices, key = { it.id }) { item ->
-                    NoticeCard(item, onDelete = { deleteTarget = item })
+                    NoticeCard(item, canDelete = canDelete, onDelete = { deleteTarget = item })
                 }
                 if (vm.notices.size < vm.noticeTotal) {
                     item {
@@ -1576,7 +1658,7 @@ private fun NoticesTab(vm: MainViewModel) {
 }
 
 @Composable
-private fun NoticeCard(item: Notice, onDelete: () -> Unit) {
+private fun NoticeCard(item: Notice, canDelete: Boolean, onDelete: () -> Unit) {
     Surface(shape = RoundedCornerShape(18.dp), color = Color.White) {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1624,9 +1706,11 @@ private fun NoticeCard(item: Notice, onDelete: () -> Unit) {
                     )
                 }
             }
-            Row(modifier = Modifier.padding(top = 8.dp)) {
-                Spacer(Modifier.weight(1f))
-                SmallAction("删除", Color(0xFFB91C1C), Color(0xFFFEE2E2), true, onDelete)
+            if (canDelete) {
+                Row(modifier = Modifier.padding(top = 8.dp)) {
+                    Spacer(Modifier.weight(1f))
+                    SmallAction("删除", Color(0xFFB91C1C), Color(0xFFFEE2E2), true, onDelete)
+                }
             }
         }
     }
@@ -1734,6 +1818,7 @@ private fun NoticeComposeDialog(vm: MainViewModel, onDismiss: () -> Unit) {
 
 @Composable
 private fun SitesScreen(vm: MainViewModel) {
+    val canEdit = vm.user?.hasPermission(Perm.SITES_EDIT) == true
     LaunchedEffect(Unit) { vm.refreshSites() }
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
@@ -1795,16 +1880,25 @@ private fun SitesScreen(vm: MainViewModel) {
                                 color = Color(0xFF9CA3AF),
                                 modifier = Modifier.padding(top = 2.dp)
                             )
-                            SwitchRow(
-                                "系统消息推送",
-                                "允许本站向该网站推送定向通知",
-                                site.allowNotice
-                            ) { vm.toggleSite(site, allowNotice = it) }
-                            SwitchRow(
-                                "APP 推送",
-                                "允许该网站获取本站上传的客户端",
-                                site.allowApp
-                            ) { vm.toggleSite(site, allowApp = it) }
+                            if (canEdit) {
+                                SwitchRow(
+                                    "系统消息推送",
+                                    "允许本站向该网站推送定向通知",
+                                    site.allowNotice
+                                ) { vm.toggleSite(site, allowNotice = it) }
+                                SwitchRow(
+                                    "APP 推送",
+                                    "允许该网站获取本站上传的客户端",
+                                    site.allowApp
+                                ) { vm.toggleSite(site, allowApp = it) }
+                            } else {
+                                Text(
+                                    "系统消息推送：${if (site.allowNotice) "已允许" else "未允许"} · APP 推送：${if (site.allowApp) "已允许" else "未允许"}",
+                                    fontSize = 10.5.sp,
+                                    color = Color(0xFF64748B),
+                                    modifier = Modifier.padding(top = 8.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -1820,6 +1914,8 @@ private fun FeedbackTab(vm: MainViewModel) {
     var query by remember { mutableStateOf(vm.feedbackQuery) }
     var replyTarget by remember { mutableStateOf<Feedback?>(null) }
     var deleteTarget by remember { mutableStateOf<Feedback?>(null) }
+    val canEdit = vm.user?.hasPermission(Perm.FEEDBACK_EDIT) == true
+    val canDelete = vm.user?.hasPermission(Perm.FEEDBACK_DELETE) == true
 
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
@@ -1865,7 +1961,13 @@ private fun FeedbackTab(vm: MainViewModel) {
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(vm.feedback, key = { it.id }) { item ->
-                    FeedbackCard(vm, item, onReply = { replyTarget = item }, onDelete = { deleteTarget = item })
+                    FeedbackCard(
+                        vm, item,
+                        canEdit = canEdit,
+                        canDelete = canDelete,
+                        onReply = { replyTarget = item },
+                        onDelete = { deleteTarget = item }
+                    )
                 }
                 if (vm.feedback.size < vm.feedbackTotal) {
                     item {
@@ -1896,6 +1998,8 @@ private fun FeedbackTab(vm: MainViewModel) {
 private fun FeedbackCard(
     vm: MainViewModel,
     item: Feedback,
+    canEdit: Boolean,
+    canDelete: Boolean,
     onReply: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -1971,20 +2075,26 @@ private fun FeedbackCard(
                     }
                 }
             }
-            Row(modifier = Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (item.status != "processing" && item.status != "done") {
-                    SmallAction("开始处理", Color(0xFFB45309), Color(0xFFFEF3C7), vm.actionFeedbackId != item.id) {
-                        vm.setFeedbackStatus(item, "processing")
+            if (canEdit || canDelete) {
+                Row(modifier = Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (canEdit) {
+                        if (item.status != "processing" && item.status != "done") {
+                            SmallAction("开始处理", Color(0xFFB45309), Color(0xFFFEF3C7), vm.actionFeedbackId != item.id) {
+                                vm.setFeedbackStatus(item, "processing")
+                            }
+                        }
+                        if (item.status != "done") {
+                            SmallAction("标记完成", Color(0xFF047857), Color(0xFFECFDF5), vm.actionFeedbackId != item.id) {
+                                vm.setFeedbackStatus(item, "done")
+                            }
+                        }
+                        SmallAction("回复与编辑", Color(0xFF4F46E5), Color(0xFFEEF0FF), vm.actionFeedbackId != item.id, onReply)
+                    }
+                    if (canDelete) {
+                        Spacer(Modifier.weight(1f))
+                        SmallAction("删除", Color(0xFFB91C1C), Color(0xFFFEE2E2), vm.actionFeedbackId != item.id, onDelete)
                     }
                 }
-                if (item.status != "done") {
-                    SmallAction("标记完成", Color(0xFF047857), Color(0xFFECFDF5), vm.actionFeedbackId != item.id) {
-                        vm.setFeedbackStatus(item, "done")
-                    }
-                }
-                SmallAction("回复与编辑", Color(0xFF4F46E5), Color(0xFFEEF0FF), vm.actionFeedbackId != item.id, onReply)
-                Spacer(Modifier.weight(1f))
-                SmallAction("删除", Color(0xFFB91C1C), Color(0xFFFEE2E2), vm.actionFeedbackId != item.id, onDelete)
             }
         }
     }
@@ -2044,7 +2154,14 @@ private fun AppsTab(vm: MainViewModel) {
     var pushTarget by remember { mutableStateOf<AppRelease?>(null) }
     var deleteTarget by remember { mutableStateOf<AppRelease?>(null) }
     val context = LocalContext.current
-    LaunchedEffect(Unit) { vm.refreshSites() }
+    val canUpload = vm.user?.hasPermission(Perm.APPS_UPLOAD) == true
+    val canEdit = vm.user?.hasPermission(Perm.APPS_EDIT) == true
+    val canPublish = vm.user?.hasPermission(Perm.APPS_PUBLISH) == true
+    val canOffline = vm.user?.hasPermission(Perm.APPS_OFFLINE) == true
+    val canDelete = vm.user?.hasPermission(Perm.APPS_DELETE) == true
+    LaunchedEffect(Unit) {
+        if (vm.user?.hasPermission(Perm.SITES_VIEW) == true) vm.refreshSites()
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
@@ -2070,17 +2187,19 @@ private fun AppsTab(vm: MainViewModel) {
                 Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp))
             }
         }
-        Button(
-            onClick = { showUpload = true },
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-                .height(42.dp)
-        ) {
-            Icon(Icons.Rounded.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
-            Text("上传客户端", fontSize = 13.sp)
+        if (canUpload) {
+            Button(
+                onClick = { showUpload = true },
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .height(42.dp)
+            ) {
+                Icon(Icons.Rounded.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("上传客户端", fontSize = 13.sp)
+            }
         }
         Row(
             modifier = Modifier
@@ -2119,6 +2238,10 @@ private fun AppsTab(vm: MainViewModel) {
                 items(vm.apps, key = { it.id }) { item ->
                     AppCard(
                         vm, item,
+                        canEdit = canEdit,
+                        canPublish = canPublish,
+                        canOffline = canOffline,
+                        canDelete = canDelete,
                         onEdit = { editTarget = item },
                         onPush = { pushTarget = item },
                         onDelete = { deleteTarget = item },
@@ -2156,6 +2279,10 @@ private fun AppsTab(vm: MainViewModel) {
 private fun AppCard(
     vm: MainViewModel,
     item: AppRelease,
+    canEdit: Boolean,
+    canPublish: Boolean,
+    canOffline: Boolean,
+    canDelete: Boolean,
     onEdit: () -> Unit,
     onPush: () -> Unit,
     onDelete: () -> Unit,
@@ -2210,22 +2337,32 @@ private fun AppCard(
                     modifier = Modifier.padding(top = 5.dp)
                 )
             }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(top = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                SmallAction("编辑", Color(0xFF4F46E5), Color(0xFFEEF0FF), vm.actionAppId != item.id, onEdit)
-                SmallAction("推送", Color(0xFF059669), Color(0xFFECFDF5), vm.actionAppId != item.id, onPush)
-                if (item.status == "published") {
-                    SmallAction("下载", Color(0xFF0EA5E9), Color(0xFFE0F2FE), vm.actionAppId != item.id, onDownload)
-                    SmallAction("下线", Color(0xFFB45309), Color(0xFFFEF3C7), vm.actionAppId != item.id) {
-                        vm.offlineRelease(item)
+            if (canEdit || canPublish || canOffline || canDelete || item.status == "published") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(top = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (canEdit) {
+                        SmallAction("编辑", Color(0xFF4F46E5), Color(0xFFEEF0FF), vm.actionAppId != item.id, onEdit)
+                    }
+                    if (canPublish) {
+                        SmallAction("推送", Color(0xFF059669), Color(0xFFECFDF5), vm.actionAppId != item.id, onPush)
+                    }
+                    if (item.status == "published") {
+                        SmallAction("下载", Color(0xFF0EA5E9), Color(0xFFE0F2FE), vm.actionAppId != item.id, onDownload)
+                        if (canOffline) {
+                            SmallAction("下线", Color(0xFFB45309), Color(0xFFFEF3C7), vm.actionAppId != item.id) {
+                                vm.offlineRelease(item)
+                            }
+                        }
+                    }
+                    if (canDelete) {
+                        SmallAction("删除", Color(0xFFB91C1C), Color(0xFFFEE2E2), vm.actionAppId != item.id, onDelete)
                     }
                 }
-                SmallAction("删除", Color(0xFFB91C1C), Color(0xFFFEE2E2), vm.actionAppId != item.id, onDelete)
             }
         }
     }
@@ -2241,7 +2378,8 @@ private fun UploadAppDialog(vm: MainViewModel, onDismiss: () -> Unit) {
     var siteId by remember { mutableStateOf(0L) }
     var changelog by remember { mutableStateOf("") }
     var force by remember { mutableStateOf(false) }
-    var pushNow by remember { mutableStateOf(true) }
+    val canPublish = vm.user?.hasPermission(Perm.APPS_PUBLISH) == true
+    var pushNow by remember { mutableStateOf(canPublish) }
     var fileUri by remember { mutableStateOf<Uri?>(null) }
     var fileName by remember { mutableStateOf("") }
 
@@ -2323,7 +2461,9 @@ private fun UploadAppDialog(vm: MainViewModel, onDismiss: () -> Unit) {
                     modifier = Modifier.fillMaxWidth()
                 )
                 SwitchRow("强制更新", "客户端必须更新后才能继续使用", force) { force = it }
-                SwitchRow("上传后立即推送", "上传后推送到所选分组", pushNow) { pushNow = it }
+                if (canPublish) {
+                    SwitchRow("上传后立即推送", "上传后推送到所选分组", pushNow) { pushNow = it }
+                }
                 DialogLabel("安装包")
                 OutlinedButton(
                     onClick = { picker.launch("*/*") },
@@ -2522,6 +2662,10 @@ private fun ApiKeysTab(vm: MainViewModel) {
     var rotateTarget by remember { mutableStateOf<ApiKeyInfo?>(null) }
     var deleteTarget by remember { mutableStateOf<ApiKeyInfo?>(null) }
     var showDocs by remember { mutableStateOf(false) }
+    val canCreate = vm.user?.hasPermission(Perm.API_KEYS_CREATE) == true
+    val canEdit = vm.user?.hasPermission(Perm.API_KEYS_EDIT) == true
+    val canRotate = vm.user?.hasPermission(Perm.API_KEYS_ROTATE) == true
+    val canDelete = vm.user?.hasPermission(Perm.API_KEYS_DELETE) == true
 
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
@@ -2549,17 +2693,19 @@ private fun ApiKeysTab(vm: MainViewModel) {
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Button(
-                onClick = { showCreate = true },
-                shape = RoundedCornerShape(12.dp),
-                contentPadding = PaddingValues(horizontal = 8.dp),
-                modifier = Modifier
-                    .weight(1f)
-                    .height(40.dp)
-            ) {
-                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(15.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("新建密钥", fontSize = 11.5.sp, maxLines = 1, softWrap = false)
+            if (canCreate) {
+                Button(
+                    onClick = { showCreate = true },
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(40.dp)
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("新建密钥", fontSize = 11.5.sp, maxLines = 1, softWrap = false)
+                }
             }
             OutlinedButton(
                 onClick = { showDocs = true },
@@ -2609,6 +2755,9 @@ private fun ApiKeysTab(vm: MainViewModel) {
                     ApiKeyCard(
                         item = item,
                         busy = vm.apiKeyBusy,
+                        canEdit = canEdit,
+                        canRotate = canRotate,
+                        canDelete = canDelete,
                         onEdit = { editTarget = item },
                         onRotate = { rotateTarget = item },
                         onDelete = { deleteTarget = item }
@@ -2685,6 +2834,9 @@ private fun ApiKeysTab(vm: MainViewModel) {
 private fun ApiKeyCard(
     item: ApiKeyInfo,
     busy: Boolean,
+    canEdit: Boolean,
+    canRotate: Boolean,
+    canDelete: Boolean,
     onEdit: () -> Unit,
     onRotate: () -> Unit,
     onDelete: () -> Unit
@@ -2736,13 +2888,21 @@ private fun ApiKeyCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 8.dp)
             )
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(top = 10.dp)
-            ) {
-                SmallAction("编辑", Color(0xFF4F46E5), Color(0xFFEEF0FF), !busy, onEdit)
-                SmallAction("轮换", Color(0xFFB45309), Color(0xFFFEF3C7), !busy, onRotate)
-                SmallAction("删除", Color(0xFFB91C1C), Color(0xFFFEE2E2), !busy, onDelete)
+            if (canEdit || canRotate || canDelete) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(top = 10.dp)
+                ) {
+                    if (canEdit) {
+                        SmallAction("编辑", Color(0xFF4F46E5), Color(0xFFEEF0FF), !busy, onEdit)
+                    }
+                    if (canRotate) {
+                        SmallAction("轮换", Color(0xFFB45309), Color(0xFFFEF3C7), !busy, onRotate)
+                    }
+                    if (canDelete) {
+                        SmallAction("删除", Color(0xFFB91C1C), Color(0xFFFEE2E2), !busy, onDelete)
+                    }
+                }
             }
         }
     }
@@ -3302,6 +3462,9 @@ private fun FilesScreen(vm: MainViewModel) {
     var query by remember { mutableStateOf(vm.fileQuery) }
     var deleteTarget by remember { mutableStateOf<FileEntry?>(null) }
     var viewer by remember { mutableStateOf<FileEntry?>(null) }
+    val canUpload = vm.user?.hasPermission(Perm.FILES_UPLOAD) == true
+    val canDownload = vm.user?.hasPermission(Perm.FILES_DOWNLOAD) == true
+    val canDelete = vm.user?.hasPermission(Perm.FILES_DELETE) == true
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -3372,18 +3535,20 @@ private fun FilesScreen(vm: MainViewModel) {
             }
         }
         if (vm.fileScope == "private") {
-            Button(
-                onClick = { picker.launch("*/*") },
-                enabled = !vm.fileUploading,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
-                    .height(42.dp)
-            ) {
-                Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(if (vm.fileUploading) "上传中…" else "上传管理端安装包", fontSize = 13.sp)
+            if (canUpload) {
+                Button(
+                    onClick = { picker.launch("*/*") },
+                    enabled = !vm.fileUploading,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                        .height(42.dp)
+                ) {
+                    Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (vm.fileUploading) "上传中…" else "上传管理端安装包", fontSize = 13.sp)
+                }
             }
             if (vm.fileUploading) {
                 LinearProgressIndicator(
@@ -3422,6 +3587,8 @@ private fun FilesScreen(vm: MainViewModel) {
                 items(vm.files, key = { it.path }) { item ->
                     FileCard(
                         vm, item,
+                        canDownload = canDownload,
+                        canDelete = canDelete,
                         onOpen = {
                             if (item.private) {
                                 vm.downloadFile(item)
@@ -3892,6 +4059,8 @@ private fun FileViewerDialog(item: FileEntry, onDismiss: () -> Unit) {
 private fun FileCard(
     vm: MainViewModel,
     item: FileEntry,
+    canDownload: Boolean,
+    canDelete: Boolean,
     onOpen: () -> Unit,
     onCopy: () -> Unit,
     onDelete: () -> Unit
@@ -3927,18 +4096,24 @@ private fun FileCard(
                 }
                 Text(formatSize(item.size), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(top = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                SmallAction(if (item.private) "下载" else "查看", Color(0xFF4F46E5), Color(0xFFEEF0FF), true, onOpen)
-                if (!item.private) {
-                    SmallAction("复制链接", Color(0xFF0EA5E9), Color(0xFFE0F2FE), true, onCopy)
+            if (canDownload || canDelete) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (canDownload) {
+                        SmallAction(if (item.private) "下载" else "查看", Color(0xFF4F46E5), Color(0xFFEEF0FF), true, onOpen)
+                        if (!item.private) {
+                            SmallAction("复制链接", Color(0xFF0EA5E9), Color(0xFFE0F2FE), true, onCopy)
+                        }
+                    }
+                    if (canDelete) {
+                        SmallAction("删除", Color(0xFFB91C1C), Color(0xFFFEE2E2), true, onDelete)
+                    }
                 }
-                SmallAction("删除", Color(0xFFB91C1C), Color(0xFFFEE2E2), true, onDelete)
             }
         }
     }
@@ -4066,6 +4241,7 @@ private fun PushInfoRow(label: String, value: String, mono: Boolean = false, onC
 @Composable
 private fun SettingsScreen(vm: MainViewModel) {
     val context = LocalContext.current
+    val canEdit = vm.user?.hasPermission(Perm.SETTINGS_EDIT) == true
     val s = vm.settings
     var siteName by remember(s) { mutableStateOf(s?.siteName ?: "MM") }
     var siteDesc by remember(s) { mutableStateOf(s?.siteDescription ?: "") }
@@ -4141,13 +4317,13 @@ private fun SettingsScreen(vm: MainViewModel) {
                         )
                     )
                 },
-                enabled = !vm.settingsSaving,
+                enabled = canEdit && !vm.settingsSaving,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp),
                 shape = RoundedCornerShape(14.dp)
             ) {
-                Text(if (vm.settingsSaving) "保存中…" else "保存配置", fontSize = 14.sp)
+                Text(if (!canEdit) "无保存权限" else if (vm.settingsSaving) "保存中…" else "保存配置", fontSize = 14.sp)
             }
         }
         item { Spacer(Modifier.height(12.dp)) }
@@ -4246,6 +4422,8 @@ private fun formatUptime(seconds: Long): String {
 @Composable
 private fun EmailSettingsScreen(vm: MainViewModel) {
     val context = LocalContext.current
+    val canEdit = vm.user?.hasPermission(Perm.SETTINGS_EDIT) == true
+    val canTest = vm.user?.hasPermission(Perm.SETTINGS_TEST_EMAIL) == true
     val s = vm.settings
     var enabled by remember(s) { mutableStateOf(s?.smtpEnabled == "1") }
     var host by remember(s) { mutableStateOf(s?.smtpHost ?: "") }
@@ -4311,6 +4489,7 @@ private fun EmailSettingsScreen(vm: MainViewModel) {
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedButton(
+                    enabled = canTest,
                     onClick = {
                         if (testTo.isBlank()) {
                             Toast.makeText(context, "请填写收件邮箱", Toast.LENGTH_SHORT).show()
@@ -4352,12 +4531,12 @@ private fun EmailSettingsScreen(vm: MainViewModel) {
                     if (password.isNotBlank()) values["smtp_password"] = password
                     vm.saveSettings(values)
                 },
-                enabled = !vm.settingsSaving,
+                enabled = canEdit && !vm.settingsSaving,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp),
                 shape = RoundedCornerShape(14.dp)
-            ) { Text(if (vm.settingsSaving) "保存中…" else "保存邮箱配置", fontSize = 14.sp) }
+            ) { Text(if (!canEdit) "无保存权限" else if (vm.settingsSaving) "保存中…" else "保存邮箱配置", fontSize = 14.sp) }
         }
         item { Spacer(Modifier.height(12.dp)) }
     }
@@ -4366,6 +4545,8 @@ private fun EmailSettingsScreen(vm: MainViewModel) {
 @Composable
 private fun SmsSettingsScreen(vm: MainViewModel) {
     val context = LocalContext.current
+    val canEdit = vm.user?.hasPermission(Perm.SETTINGS_EDIT) == true
+    val canTest = vm.user?.hasPermission(Perm.SETTINGS_TEST_SMS) == true
     val s = vm.settings
     var enabled by remember(s) { mutableStateOf(s?.smsEnabled == "1") }
     var provider by remember(s) { mutableStateOf(s?.smsProvider ?: "aliyun") }
@@ -4456,6 +4637,7 @@ private fun SmsSettingsScreen(vm: MainViewModel) {
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedButton(
+                    enabled = canTest,
                     onClick = {
                         if (testPhone.isBlank()) {
                             Toast.makeText(context, "请填写手机号", Toast.LENGTH_SHORT).show()
@@ -4501,12 +4683,12 @@ private fun SmsSettingsScreen(vm: MainViewModel) {
                     if (tencentKey.isNotBlank()) values["tencent_secret_key"] = tencentKey
                     vm.saveSettings(values)
                 },
-                enabled = !vm.settingsSaving,
+                enabled = canEdit && !vm.settingsSaving,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp),
                 shape = RoundedCornerShape(14.dp)
-            ) { Text(if (vm.settingsSaving) "保存中…" else "保存短信配置", fontSize = 14.sp) }
+            ) { Text(if (!canEdit) "无保存权限" else if (vm.settingsSaving) "保存中…" else "保存短信配置", fontSize = 14.sp) }
         }
         item { Spacer(Modifier.height(12.dp)) }
     }
