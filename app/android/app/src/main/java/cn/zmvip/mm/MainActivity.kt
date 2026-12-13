@@ -67,23 +67,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onResume() {
-        super.onResume()
-        stopService(Intent(this, MessageWatchService::class.java))
-    }
-
-    override fun onPause() {
-        if (vm.user != null) {
-            val intent = Intent(this, MessageWatchService::class.java)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                startForegroundService(intent)
-            } else {
-                startService(intent)
-            }
-        }
-        super.onPause()
-    }
-
     override fun onStart() {
         super.onStart()
         vm.onAppForeground()
