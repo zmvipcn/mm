@@ -27,6 +27,7 @@ import cn.zmvip.mm.admin.data.Notice
 import cn.zmvip.mm.admin.data.SiteAuth
 import cn.zmvip.mm.admin.data.SiteSettings
 import cn.zmvip.mm.admin.data.SubscriptionAccount
+import cn.zmvip.mm.admin.data.SubscriptionMenu
 import cn.zmvip.mm.admin.data.SubscriptionModule
 import cn.zmvip.mm.admin.data.SystemInfo
 import cn.zmvip.mm.admin.data.UpdateDownloadPhase
@@ -929,6 +930,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         avatar: String,
         description: String,
         enabled: Boolean,
+        menus: List<SubscriptionMenu>? = null,
         onDone: (String?) -> Unit
     ) {
         if (subscriptionSaving) return
@@ -936,7 +938,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             subscriptionSaving = true
             try {
                 val updated = repo.updateSubscription(
-                    item.id, name.trim(), avatar.trim(), description.trim(), enabled, item.sort
+                    item.id, name.trim(), avatar.trim(), description.trim(), enabled, item.sort, menus
                 )
                 subscriptions = subscriptions.map { if (it.id == item.id) updated else it }
                 notice = "订阅号已保存"

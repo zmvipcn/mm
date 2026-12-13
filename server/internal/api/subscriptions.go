@@ -1,8 +1,10 @@
 package api
 
 import (
+	"bytes"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"strconv"
 	"strings"
 
@@ -10,6 +12,81 @@ import (
 	"github.com/zmvipcn/mm/server/internal/model"
 	"github.com/zmvipcn/mm/server/internal/util"
 )
+
+type subscriptionMenuItem struct {
+	Title    string                 `json:"title"`
+	Type     string                 `json:"type"`
+	Value    string                 `json:"value"`
+	Children []subscriptionMenuItem `json:"children,omitempty"`
+}
+
+func normalizeSubscriptionMenus(raw []byte) ([]byte, error) {
+	var menus []subscriptionMenuItem
+	if err := json.Unmarshal(raw, &menus); err != nil {
+		return nil, errors.New("底部菜单格式不正确")
+	}
+	if len(menus) > 3 {
+		return nil, errors.New("底部菜单最多 3 个主菜单")
+	}
+	out := make([]subscriptionMenuItem, 0, len(menus))
+	for i := range menus {
+		m := menus[i]
+		m.Title = strings.TrimSpace(m.Title)
+		if m.Title == "" {
+			return nil, errors.New("主菜单名称不能为空")
+		}
+		if len([]rune(m.Title)) > 32 {
+			return nil, errors.New("主菜单名称不能超过 32 个字符")
+		}
+		if len(m.Children) > 5 {
+			return nil, errors.New("每个主菜单最多 5 个子菜单")
+		}
+		children := make([]subscriptionMenuItem, 0, len(m.Children))
+		for j := range m.Children {
+			k := m.Children[j]
+			k.Title = strings.TrimSpace(k.Title)
+			k.Type = strings.TrimSpace(k.Type)
+			k.Value = strings.TrimSpace(k.Value)
+			if k.Title == "" {
+				return nil, errors.New("子菜单名称不能为空")
+			}
+			if len([]rune(k.Title)) > 32 {
+				return nil, errors.New("子菜单名称不能超过 32 个字符")
+			}
+			if k.Type != "link" && k.Type != "text" {
+				return nil, errors.New("子菜单动作类型不正确")
+			}
+			if k.Type == "link" && k.Value == "" {
+				return nil, errors.New("子菜单链接不能为空")
+			}
+			if len([]rune(k.Value)) > 2048 {
+				return nil, errors.New("菜单内容不能超过 2048 个字符")
+			}
+			k.Children = nil
+			children = append(children, k)
+		}
+		if len(children) > 0 {
+			m.Type = ""
+			m.Value = ""
+			m.Children = children
+		} else {
+			m.Children = nil
+			m.Type = strings.TrimSpace(m.Type)
+			m.Value = strings.TrimSpace(m.Value)
+			if m.Type != "link" && m.Type != "text" {
+				return nil, errors.New("主菜单动作类型不正确")
+			}
+			if m.Type == "link" && m.Value == "" {
+				return nil, errors.New("主菜单链接不能为空")
+			}
+			if len([]rune(m.Value)) > 2048 {
+				return nil, errors.New("菜单内容不能超过 2048 个字符")
+			}
+		}
+		out = append(out, m)
+	}
+	return json.Marshal(out)
+}
 
 var subscriptionModuleTypes = map[string]bool{
 	"banner":    true,
@@ -68,7 +145,7 @@ func ensureSubscriptionConversation(db subscriptionDB, uid int, sub model.Subscr
 }
 
 func (a *App) ensureSubscriptionConversations(uid int) {
-	rows, err := a.DB.Query(`SELECT id, name, avatar, description, type, status, sort, created_by, created_at, updated_at
+	rows, err := a.DB.Query(`SELECT id, name, avatar, description, type, status, sort, created_by, created_at, updated_at, menus
 		FROM subscription_accounts WHERE status = 1 ORDER BY sort ASC, id ASC`)
 	if err != nil {
 		return
@@ -76,9 +153,13 @@ func (a *App) ensureSubscriptionConversations(uid int) {
 	defer rows.Close()
 	for rows.Next() {
 		var sub model.SubscriptionAccount
+		var menus []byte
 		if err := rows.Scan(&sub.ID, &sub.Name, &sub.Avatar, &sub.Description, &sub.Type, &sub.Status,
-			&sub.Sort, &sub.CreatedBy, &sub.CreatedAt, &sub.UpdatedAt); err != nil {
+			&sub.Sort, &sub.CreatedBy, &sub.CreatedAt, &sub.UpdatedAt, &menus); err != nil {
 			continue
+		}
+		if len(menus) > 0 {
+			sub.Menus = json.RawMessage(menus)
 		}
 		_, _ = ensureSubscriptionConversation(a.DB, uid, sub)
 	}
@@ -86,11 +167,15 @@ func (a *App) ensureSubscriptionConversations(uid int) {
 
 func (a *App) loadSubscription(id int64, withModules bool) (*model.SubscriptionAccount, error) {
 	var sub model.SubscriptionAccount
-	err := a.DB.QueryRow(`SELECT id, name, avatar, description, type, status, sort, created_by, created_at, updated_at
+	var menus []byte
+	err := a.DB.QueryRow(`SELECT id, name, avatar, description, type, status, sort, created_by, created_at, updated_at, menus
 		FROM subscription_accounts WHERE id = ?`, id).Scan(&sub.ID, &sub.Name, &sub.Avatar, &sub.Description,
-		&sub.Type, &sub.Status, &sub.Sort, &sub.CreatedBy, &sub.CreatedAt, &sub.UpdatedAt)
+		&sub.Type, &sub.Status, &sub.Sort, &sub.CreatedBy, &sub.CreatedAt, &sub.UpdatedAt, &menus)
 	if err != nil {
 		return nil, err
+	}
+	if len(menus) > 0 {
+		sub.Menus = json.RawMessage(menus)
 	}
 	if withModules {
 		mods, err := a.loadSubscriptionModules(id, false)
@@ -168,11 +253,12 @@ func (a *App) AdminGetSubscription(c *gin.Context) {
 }
 
 type subscriptionReq struct {
-	Name        string `json:"name"`
-	Avatar      string `json:"avatar"`
-	Description string `json:"description"`
-	Status      *int   `json:"status"`
-	Sort        *int   `json:"sort"`
+	Name        string          `json:"name"`
+	Avatar      string          `json:"avatar"`
+	Description string          `json:"description"`
+	Status      *int            `json:"status"`
+	Sort        *int            `json:"sort"`
+	Menus       json.RawMessage `json:"menus"`
 }
 
 func (a *App) AdminCreateSubscription(c *gin.Context) {
@@ -246,8 +332,20 @@ func (a *App) AdminUpdateSubscription(c *gin.Context) {
 	if req.Sort != nil {
 		sort = *req.Sort
 	}
-	if _, err := a.DB.Exec(`UPDATE subscription_accounts SET name = ?, avatar = ?, description = ?, status = ?, sort = ?
-		WHERE id = ?`, req.Name, strings.TrimSpace(req.Avatar), req.Description, status, sort, id); err != nil {
+	menus := current.Menus
+	if len(bytes.TrimSpace(req.Menus)) > 0 {
+		normalized, nerr := normalizeSubscriptionMenus(req.Menus)
+		if nerr != nil {
+			util.BadRequest(c, nerr.Error())
+			return
+		}
+		menus = normalized
+	}
+	if len(menus) == 0 {
+		menus = []byte("[]")
+	}
+	if _, err := a.DB.Exec(`UPDATE subscription_accounts SET name = ?, avatar = ?, description = ?, status = ?, sort = ?, menus = ?::jsonb
+		WHERE id = ?`, req.Name, strings.TrimSpace(req.Avatar), req.Description, status, sort, string(menus), id); err != nil {
 		util.ServerError(c, "保存订阅号失败")
 		return
 	}

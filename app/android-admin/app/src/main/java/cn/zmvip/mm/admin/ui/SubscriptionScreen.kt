@@ -50,6 +50,7 @@ import androidx.compose.ui.window.DialogProperties
 import cn.zmvip.mm.admin.MainViewModel
 import cn.zmvip.mm.admin.data.SubscriptionAccount
 import cn.zmvip.mm.admin.data.SubscriptionLink
+import cn.zmvip.mm.admin.data.SubscriptionMenu
 import cn.zmvip.mm.admin.data.SubscriptionModule
 import cn.zmvip.mm.admin.data.subscriptionModuleLabel
 
@@ -73,6 +74,19 @@ private data class ModuleDraft(
     val link: String = "",
     val itemsText: String = "",
     val enabled: Boolean = true
+)
+
+private data class MenuChildDraft(
+    val title: String = "",
+    val type: String = "link",
+    val value: String = ""
+)
+
+private data class MenuDraft(
+    val title: String = "",
+    val type: String = "link",
+    val value: String = "",
+    val children: List<MenuChildDraft> = emptyList()
 )
 
 @Composable
@@ -348,6 +362,7 @@ private fun ManageSubscriptionDialog(vm: MainViewModel, item: SubscriptionAccoun
     var avatar by remember { mutableStateOf(item.avatar) }
     var enabled by remember { mutableStateOf(item.enabled) }
     var modules by remember { mutableStateOf<List<ModuleDraft>>(emptyList()) }
+    var menus by remember { mutableStateOf<List<MenuDraft>>(emptyList()) }
     var savingMeta by remember { mutableStateOf(false) }
     var savingModules by remember { mutableStateOf(false) }
     var errorText by remember { mutableStateOf<String?>(null) }
@@ -364,6 +379,7 @@ private fun ManageSubscriptionDialog(vm: MainViewModel, item: SubscriptionAccoun
                 avatar = data.avatar
                 enabled = data.enabled
                 modules = data.modules.orEmpty().map { it.toDraft() }
+                menus = data.menus.orEmpty().map { it.toDraft() }
             }
         }
     }
@@ -450,7 +466,8 @@ private fun ManageSubscriptionDialog(vm: MainViewModel, item: SubscriptionAccoun
                                         }
                                         savingMeta = true
                                         vm.saveSubscription(
-                                            item, name, avatar, description, enabled
+                                            item, name, avatar, description, enabled,
+                                            menus.map { it.toModel() }
                                         ) { err ->
                                             savingMeta = false
                                             if (err == null) errorText = null else errorText = err
@@ -556,6 +573,92 @@ private fun ManageSubscriptionDialog(vm: MainViewModel, item: SubscriptionAccoun
                                 shape = RoundedCornerShape(10.dp),
                                 modifier = Modifier.fillMaxWidth().height(42.dp)
                             ) { Text(if (savingModules) "保存中…" else "保存聊天窗口", fontSize = 12.sp) }
+
+                            HorizontalDivider(modifier = Modifier.padding(vertical = 14.dp))
+
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("底部自定义菜单", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        "最多 3 个主菜单，每个主菜单最多 5 个子菜单",
+                                        fontSize = 10.sp,
+                                        color = faint,
+                                        modifier = Modifier.padding(top = 2.dp)
+                                    )
+                                }
+                                Button(
+                                    onClick = { menus = menus + MenuDraft() },
+                                    enabled = menus.size < 3,
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                    modifier = Modifier.height(30.dp)
+                                ) { Text("添加主菜单", fontSize = 11.sp) }
+                            }
+
+                            if (menus.isEmpty()) {
+                                Text(
+                                    "还没有底部菜单，用户打开订阅号时底部不显示菜单。",
+                                    fontSize = 11.sp,
+                                    color = faint,
+                                    modifier = Modifier.padding(vertical = 14.dp)
+                                )
+                            } else {
+                                menus.forEachIndexed { index, menu ->
+                                    MenuEditorCard(
+                                        index = index,
+                                        total = menus.size,
+                                        menu = menu,
+                                        onChange = { updated ->
+                                            menus = menus.toMutableList().also { it[index] = updated }
+                                        },
+                                        onUp = {
+                                            if (index > 0) {
+                                                menus = menus.toMutableList().also {
+                                                    val tmp = it[index - 1]
+                                                    it[index - 1] = it[index]
+                                                    it[index] = tmp
+                                                }
+                                            }
+                                        },
+                                        onDown = {
+                                            if (index < menus.size - 1) {
+                                                menus = menus.toMutableList().also {
+                                                    val tmp = it[index + 1]
+                                                    it[index + 1] = it[index]
+                                                    it[index] = tmp
+                                                }
+                                            }
+                                        },
+                                        onDelete = {
+                                            menus = menus.filterIndexed { i, _ -> i != index }
+                                        }
+                                    )
+                                }
+                            }
+                            Button(
+                                onClick = {
+                                    errorText = null
+                                    if (name.isBlank()) {
+                                        errorText = "请输入订阅号名称"
+                                        return@Button
+                                    }
+                                    if (!validMenus(menus)) {
+                                        errorText = "请完善主菜单/子菜单名称与链接"
+                                        return@Button
+                                    }
+                                    savingMeta = true
+                                    vm.saveSubscription(
+                                        item, name, avatar, description, enabled,
+                                        menus.map { it.toModel() }
+                                    ) { err ->
+                                        savingMeta = false
+                                        if (err == null) errorText = null else errorText = err
+                                    }
+                                },
+                                enabled = !savingMeta,
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.fillMaxWidth().height(42.dp)
+                            ) { Text(if (savingMeta) "保存中…" else "保存底部菜单", fontSize = 12.sp) }
                             Spacer(Modifier.height(18.dp))
                         }
                     }
@@ -669,6 +772,242 @@ private fun ModuleEditorCard(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun MenuEditorCard(
+    index: Int,
+    total: Int,
+    menu: MenuDraft,
+    onChange: (MenuDraft) -> Unit,
+    onUp: () -> Unit,
+    onDown: () -> Unit,
+    onDelete: () -> Unit
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+        shape = RoundedCornerShape(12.dp),
+        color = Color.White
+    ) {
+        Column(modifier = Modifier.padding(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "#${index + 1} 主菜单",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
+                SmallAction("上移", muted, Color(0xFFF1F5F9), index > 0, onUp)
+                Spacer(Modifier.width(4.dp))
+                SmallAction("下移", muted, Color(0xFFF1F5F9), index < total - 1, onDown)
+                Spacer(Modifier.width(4.dp))
+                SmallAction("删除", danger, Color(0xFFFEF2F2), true, onDelete)
+            }
+            OutlinedTextField(
+                value = menu.title,
+                onValueChange = { onChange(menu.copy(title = it.take(32))) },
+                singleLine = true,
+                label = { Text("主菜单名称", fontSize = 11.sp) },
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+            )
+            if (menu.children.isEmpty()) {
+                Text(
+                    "无子菜单时，点击主菜单直接执行动作",
+                    fontSize = 10.5.sp,
+                    color = faint,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    FilterChip("打开链接", menu.type == "link") { onChange(menu.copy(type = "link")) }
+                    FilterChip("展示文本", menu.type == "text") { onChange(menu.copy(type = "text")) }
+                }
+                MenuValueField(
+                    type = menu.type,
+                    value = menu.value,
+                    onValue = { onChange(menu.copy(value = it)) }
+                )
+                OutlinedButton(
+                    onClick = {
+                        if (menu.children.size < 5) {
+                            onChange(menu.copy(children = menu.children + MenuChildDraft()))
+                        }
+                    },
+                    shape = RoundedCornerShape(9.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                    modifier = Modifier.height(30.dp).padding(top = 6.dp)
+                ) { Text("添加子菜单", fontSize = 10.5.sp) }
+            } else {
+                Text(
+                    "包含子菜单时，点击主菜单展开下方菜单",
+                    fontSize = 10.5.sp,
+                    color = faint,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+                menu.children.forEachIndexed { childIndex, child ->
+                    MenuChildEditor(
+                        index = childIndex,
+                        total = menu.children.size,
+                        child = child,
+                        onChange = { updated ->
+                            onChange(
+                                menu.copy(
+                                    children = menu.children.toMutableList().also {
+                                        it[childIndex] = updated
+                                    }
+                                )
+                            )
+                        },
+                        onUp = {
+                            if (childIndex > 0) {
+                                onChange(
+                                    menu.copy(
+                                        children = menu.children.toMutableList().also {
+                                            val tmp = it[childIndex - 1]
+                                            it[childIndex - 1] = it[childIndex]
+                                            it[childIndex] = tmp
+                                        }
+                                    )
+                                )
+                            }
+                        },
+                        onDown = {
+                            if (childIndex < menu.children.size - 1) {
+                                onChange(
+                                    menu.copy(
+                                        children = menu.children.toMutableList().also {
+                                            val tmp = it[childIndex + 1]
+                                            it[childIndex + 1] = it[childIndex]
+                                            it[childIndex] = tmp
+                                        }
+                                    )
+                                )
+                            }
+                        },
+                        onDelete = {
+                            onChange(
+                                menu.copy(
+                                    children = menu.children.filterIndexed { i, _ -> i != childIndex }
+                                )
+                            )
+                        }
+                    )
+                }
+                OutlinedButton(
+                    onClick = {
+                        if (menu.children.size < 5) {
+                            onChange(menu.copy(children = menu.children + MenuChildDraft()))
+                        }
+                    },
+                    enabled = menu.children.size < 5,
+                    shape = RoundedCornerShape(9.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                    modifier = Modifier.height(30.dp).padding(top = 6.dp)
+                ) { Text("添加子菜单（${menu.children.size}/5）", fontSize = 10.5.sp) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MenuChildEditor(
+    index: Int,
+    total: Int,
+    child: MenuChildDraft,
+    onChange: (MenuChildDraft) -> Unit,
+    onUp: () -> Unit,
+    onDown: () -> Unit,
+    onDelete: () -> Unit
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        shape = RoundedCornerShape(10.dp),
+        color = Color(0xFFF8FAFC)
+    ) {
+        Column(modifier = Modifier.padding(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("子菜单 ${index + 1}", fontSize = 11.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                SmallAction("上移", muted, Color(0xFFFFFFFF), index > 0, onUp)
+                Spacer(Modifier.width(4.dp))
+                SmallAction("下移", muted, Color(0xFFFFFFFF), index < total - 1, onDown)
+                Spacer(Modifier.width(4.dp))
+                SmallAction("删除", danger, Color(0xFFFFFFFF), true, onDelete)
+            }
+            OutlinedTextField(
+                value = child.title,
+                onValueChange = { onChange(child.copy(title = it.take(32))) },
+                singleLine = true,
+                label = { Text("子菜单名称", fontSize = 11.sp) },
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                FilterChip("打开链接", child.type == "link") { onChange(child.copy(type = "link")) }
+                FilterChip("展示文本", child.type == "text") { onChange(child.copy(type = "text")) }
+            }
+            MenuValueField(
+                type = child.type,
+                value = child.value,
+                onValue = { onChange(child.copy(value = it)) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun MenuValueField(type: String, value: String, onValue: (String) -> Unit) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = { onValue(it.take(2048)) },
+        singleLine = type == "link",
+        minLines = if (type == "text") 2 else 1,
+        maxLines = if (type == "text") 4 else 1,
+        label = { Text(if (type == "link") "跳转链接" else "展示文本", fontSize = 11.sp) },
+        placeholder = { Text(if (type == "link") "https://…" else "点击菜单后展示的内容", fontSize = 11.sp) },
+        modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+    )
+}
+
+private fun validMenus(menus: List<MenuDraft>): Boolean {
+    if (menus.size > 3) return false
+    return menus.all { menu ->
+        if (menu.title.trim().isEmpty()) return@all false
+        if (menu.children.size > 5) return@all false
+        if (menu.children.isEmpty()) {
+            menu.type == "text" || menu.value.trim().isNotEmpty()
+        } else {
+            menu.children.all { child ->
+                child.title.trim().isNotEmpty() &&
+                    (child.type == "text" || child.value.trim().isNotEmpty())
+            }
+        }
+    }
+}
+
+private fun SubscriptionMenu.toDraft(): MenuDraft = MenuDraft(
+    title = title,
+    type = if (type == "text") "text" else "link",
+    value = value,
+    children = children.orEmpty().map {
+        MenuChildDraft(
+            title = it.title,
+            type = if (it.type == "text") "text" else "link",
+            value = it.value
+        )
+    }
+)
+
+private fun MenuDraft.toModel(): SubscriptionMenu {
+    val kids = children.map { SubscriptionMenu(it.title.trim(), it.type, it.value.trim()) }
+    return if (kids.isNotEmpty()) {
+        SubscriptionMenu(title = title.trim(), children = kids)
+    } else {
+        SubscriptionMenu(title = title.trim(), type = type, value = value.trim(), children = emptyList())
     }
 }
 

@@ -225,6 +225,119 @@
             <el-button type="primary" :loading="saving" @click="saveModules">保存聊天窗口</el-button>
           </div>
         </div>
+
+        <div class="manage-section">
+          <div class="section-title">
+            <span>底部自定义菜单</span>
+            <el-button
+              size="small"
+              type="primary"
+              plain
+              :icon="Plus"
+              :disabled="menus.length >= 3"
+              @click="addMenu"
+            >
+              添加主菜单
+            </el-button>
+          </div>
+          <p class="hint">
+            显示在订阅号聊天窗口底部，最多 3 个主菜单；每个主菜单最多 5 个子菜单。有子菜单时点击展开，无子菜单时点击执行动作。
+          </p>
+          <el-empty v-if="!menus.length" :image-size="48" description="还没有底部菜单" />
+          <div v-for="(menu, mi) in menus" :key="menu.key" class="menu-card">
+            <div class="menu-head">
+              <el-input
+                v-model="menu.title"
+                placeholder="主菜单名称"
+                maxlength="32"
+                show-word-limit
+                class="menu-title"
+              />
+              <el-button text :icon="ArrowUp" :disabled="mi === 0" @click="moveMenu(mi, -1)" />
+              <el-button
+                text
+                :icon="ArrowDown"
+                :disabled="mi === menus.length - 1"
+                @click="moveMenu(mi, 1)"
+              />
+              <el-button text type="danger" :icon="Delete" @click="menus.splice(mi, 1)" />
+            </div>
+
+            <template v-if="menu.children.length === 0">
+              <div class="menu-action-row">
+                <el-select v-model="menu.type" style="width: 120px">
+                  <el-option label="打开链接" value="link" />
+                  <el-option label="展示文本" value="text" />
+                </el-select>
+                <el-input
+                  v-if="menu.type === 'link'"
+                  v-model="menu.value"
+                  placeholder="点击后跳转的链接"
+                />
+                <el-input
+                  v-else
+                  v-model="menu.value"
+                  type="textarea"
+                  :rows="2"
+                  placeholder="点击后展示的文本内容"
+                />
+              </div>
+              <div class="menu-child-add">
+                <el-button size="small" plain :icon="Plus" @click="addChild(menu)">
+                  添加子菜单（设为二级菜单）
+                </el-button>
+              </div>
+            </template>
+
+            <template v-else>
+              <div v-for="(child, ci) in menu.children" :key="ci" class="menu-child">
+                <div class="menu-child-head">
+                  <el-input v-model="child.title" placeholder="子菜单名称" maxlength="32" />
+                  <el-button text :icon="ArrowUp" :disabled="ci === 0" @click="moveChild(menu, ci, -1)" />
+                  <el-button
+                    text
+                    :icon="ArrowDown"
+                    :disabled="ci === menu.children.length - 1"
+                    @click="moveChild(menu, ci, 1)"
+                  />
+                  <el-button text type="danger" :icon="Delete" @click="menu.children.splice(ci, 1)" />
+                </div>
+                <div class="menu-action-row">
+                  <el-select v-model="child.type" style="width: 120px">
+                    <el-option label="打开链接" value="link" />
+                    <el-option label="展示文本" value="text" />
+                  </el-select>
+                  <el-input
+                    v-if="child.type === 'link'"
+                    v-model="child.value"
+                    placeholder="点击后跳转的链接"
+                  />
+                  <el-input
+                    v-else
+                    v-model="child.value"
+                    type="textarea"
+                    :rows="2"
+                    placeholder="点击后展示的文本内容"
+                  />
+                </div>
+              </div>
+              <div class="menu-child-add">
+                <el-button
+                  size="small"
+                  plain
+                  :icon="Plus"
+                  :disabled="menu.children.length >= 5"
+                  @click="addChild(menu)"
+                >
+                  添加子菜单（{{ menu.children.length }}/5）
+                </el-button>
+              </div>
+            </template>
+          </div>
+          <div class="section-actions">
+            <el-button type="primary" :loading="saving" @click="saveMenus">保存底部菜单</el-button>
+          </div>
+        </div>
       </div>
     </el-drawer>
 
@@ -263,7 +376,7 @@ import {
   Upload
 } from '@element-plus/icons-vue'
 import { adminApi, uploadApi } from '../../api'
-import type { SubscriptionAccount, SubscriptionModule } from '../../api/types'
+import type { SubscriptionAccount, SubscriptionMenuItem, SubscriptionModule } from '../../api/types'
 import { formatFullTime } from '../../utils/format'
 import AppAvatar from '../../components/AppAvatar.vue'
 
@@ -271,6 +384,20 @@ interface ModuleDraft extends SubscriptionModule {
   key: string
   enabledBool: boolean
   items: Array<{ title: string; url: string; desc: string }>
+}
+
+interface MenuChildDraft {
+  title: string
+  type: 'link' | 'text'
+  value: string
+}
+
+interface MenuDraft {
+  key: string
+  title: string
+  type: 'link' | 'text'
+  value: string
+  children: MenuChildDraft[]
 }
 
 const list = ref<SubscriptionAccount[]>([])
@@ -307,6 +434,7 @@ const editForm = reactive({
 })
 
 const modules = ref<ModuleDraft[]>([])
+const menus = ref<MenuDraft[]>([])
 const pushForm = reactive({ title: '', content: '' })
 
 const systemCount = computed(() => list.value.filter((item) => item.type === 'system').length)
@@ -414,8 +542,87 @@ async function openManage(row: SubscriptionAccount) {
     current.value = detail
     applyForm(detail)
     modules.value = (detail.modules || []).map(toDraft)
+    menus.value = (detail.menus || []).map(toMenuDraft)
   } finally {
     detailLoading.value = false
+  }
+}
+
+function toMenuDraft(menu: SubscriptionMenuItem): MenuDraft {
+  return {
+    key: `menu-${Math.random().toString(36).slice(2)}`,
+    title: menu.title || '',
+    type: menu.type === 'text' ? 'text' : 'link',
+    value: menu.value || '',
+    children: (menu.children || []).map((child) => ({
+      title: child.title || '',
+      type: child.type === 'text' ? 'text' : 'link',
+      value: child.value || ''
+    }))
+  }
+}
+
+function menuPayload(): SubscriptionMenuItem[] {
+  return menus.value.map((menu) => {
+    const children = menu.children.map((child) => ({
+      title: child.title.trim(),
+      type: child.type,
+      value: child.value.trim()
+    }))
+    if (children.length > 0) {
+      return { title: menu.title.trim(), children }
+    }
+    return {
+      title: menu.title.trim(),
+      type: menu.type,
+      value: menu.value.trim(),
+      children: []
+    }
+  })
+}
+
+function validateMenus(): boolean {
+  if (menus.value.length > 3) {
+    ElMessage.warning('最多 3 个主菜单')
+    return false
+  }
+  for (const menu of menus.value) {
+    if (!menu.title.trim()) {
+      ElMessage.warning('请填写主菜单名称')
+      return false
+    }
+    if (menu.children.length > 5) {
+      ElMessage.warning('每个主菜单最多 5 个子菜单')
+      return false
+    }
+    if (menu.children.length === 0) {
+      if (menu.type === 'link' && !menu.value.trim()) {
+        ElMessage.warning(`主菜单「${menu.title}」缺少跳转链接`)
+        return false
+      }
+    } else {
+      for (const child of menu.children) {
+        if (!child.title.trim()) {
+          ElMessage.warning('请填写子菜单名称')
+          return false
+        }
+        if (child.type === 'link' && !child.value.trim()) {
+          ElMessage.warning(`子菜单「${child.title}」缺少跳转链接`)
+          return false
+        }
+      }
+    }
+  }
+  return true
+}
+
+function metaPayload() {
+  return {
+    name: editForm.name.trim(),
+    description: editForm.description.trim(),
+    avatar: editForm.avatar,
+    status: editForm.enabled ? 1 : 0,
+    menus: menuPayload()
   }
 }
 
@@ -425,20 +632,73 @@ async function saveMeta() {
     ElMessage.warning('请输入订阅号名称')
     return
   }
+  if (!validateMenus()) return
   saving.value = true
   try {
-    const updated = await adminApi.updateSubscription(current.value.id, {
-      name: editForm.name.trim(),
-      description: editForm.description.trim(),
-      avatar: editForm.avatar,
-      status: editForm.enabled ? 1 : 0
-    })
+    const updated = await adminApi.updateSubscription(current.value.id, metaPayload())
     current.value = { ...current.value, ...updated }
     ElMessage.success('已保存')
     load()
   } finally {
     saving.value = false
   }
+}
+
+async function saveMenus() {
+  if (!current.value) return
+  if (!editForm.name.trim()) {
+    ElMessage.warning('请输入订阅号名称')
+    return
+  }
+  if (!validateMenus()) return
+  saving.value = true
+  try {
+    const updated = await adminApi.updateSubscription(current.value.id, metaPayload())
+    current.value = { ...current.value, ...updated }
+    menus.value = (updated.menus || []).map(toMenuDraft)
+    ElMessage.success('底部菜单已保存')
+    load()
+  } finally {
+    saving.value = false
+  }
+}
+
+function addMenu() {
+  if (menus.value.length >= 3) {
+    ElMessage.warning('最多 3 个主菜单')
+    return
+  }
+  menus.value.push({
+    key: `menu-${Math.random().toString(36).slice(2)}`,
+    title: '',
+    type: 'link',
+    value: '',
+    children: []
+  })
+}
+
+function moveMenu(index: number, delta: number) {
+  const next = index + delta
+  if (next < 0 || next >= menus.value.length) return
+  const copy = [...menus.value]
+  const [item] = copy.splice(index, 1)
+  copy.splice(next, 0, item)
+  menus.value = copy
+}
+
+function addChild(menu: MenuDraft) {
+  if (menu.children.length >= 5) {
+    ElMessage.warning('每个主菜单最多 5 个子菜单')
+    return
+  }
+  menu.children.push({ title: '', type: 'link', value: '' })
+}
+
+function moveChild(menu: MenuDraft, index: number, delta: number) {
+  const next = index + delta
+  if (next < 0 || next >= menu.children.length) return
+  const [item] = menu.children.splice(index, 1)
+  menu.children.splice(next, 0, item)
 }
 
 async function toggleStatus(row: SubscriptionAccount, value: boolean) {
@@ -714,6 +974,41 @@ onMounted(load)
   min-width: 150px;
 }
 .module-field {
+  margin-top: 8px;
+}
+.menu-card {
+  border: 1px solid #eef2f7;
+  border-radius: 12px;
+  padding: 12px;
+  margin-top: 10px;
+  background: #fbfdff;
+}
+.menu-head,
+.menu-child-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.menu-title {
+  flex: 1;
+  min-width: 120px;
+}
+.menu-action-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 8px;
+}
+.menu-action-row .el-input,
+.menu-action-row .el-textarea {
+  flex: 1;
+}
+.menu-child {
+  border-top: 1px dashed #e2e8f0;
+  margin-top: 10px;
+  padding-top: 10px;
+}
+.menu-child-add {
   margin-top: 8px;
 }
 .links-editor {

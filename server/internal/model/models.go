@@ -81,6 +81,7 @@ type SubscriptionAccount struct {
 	UpdatedAt   time.Time            `json:"updated_at"`
 	UserCount   int                  `json:"user_count"`
 	ModuleCount int                  `json:"module_count"`
+	Menus       json.RawMessage      `json:"menus"`
 	Modules     []SubscriptionModule `json:"modules,omitempty"`
 }
 

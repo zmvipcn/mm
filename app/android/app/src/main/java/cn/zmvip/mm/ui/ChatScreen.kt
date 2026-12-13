@@ -265,19 +265,26 @@ fun ChatScreen(vm: MainViewModel, onOpenUrl: (String) -> Unit, onOpenInfo: () ->
             Column(modifier = Modifier.imePadding()) {
                 vm.error?.let { ErrorBanner(it) { vm.clearError() } }
                 if (conversation.isSubscription) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.surface,
-                        tonalElevation = 2.dp
-                    ) {
-                        Text(
-                            "订阅号消息，仅可浏览",
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 15.dp),
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    if (conversation.subscription?.menus.orEmpty().any { it.title.isNotBlank() }) {
+                        SubscriptionMenuBar(
+                            account = conversation.subscription,
+                            onOpenUrl = onOpenUrl
                         )
+                    } else {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surface,
+                            tonalElevation = 2.dp
+                        ) {
+                            Text(
+                                "订阅号消息，仅可浏览",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 15.dp),
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                            )
+                        }
                     }
                 } else {
                 if (showStickerPanel) {

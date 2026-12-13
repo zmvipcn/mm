@@ -75,6 +75,13 @@ data class SubscriptionModule(
     val enabled: Int = 1
 )
 
+data class SubscriptionMenu(
+    val title: String = "",
+    val type: String = "",
+    val value: String = "",
+    val children: List<SubscriptionMenu>? = null
+)
+
 data class SubscriptionAccount(
     val id: Long = 0,
     val name: String = "",
@@ -88,6 +95,7 @@ data class SubscriptionAccount(
     @SerializedName("updated_at") val updatedAt: String? = null,
     @SerializedName("user_count") val userCount: Int = 0,
     @SerializedName("module_count") val moduleCount: Int = 0,
+    val menus: List<SubscriptionMenu>? = null,
     val modules: List<SubscriptionModule>? = null
 )
 

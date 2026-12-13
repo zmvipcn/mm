@@ -330,18 +330,18 @@ class AdminRepository(private val session: AdminSession) {
         avatar: String,
         description: String,
         enabled: Boolean,
-        sort: Int
+        sort: Int,
+        menus: List<SubscriptionMenu>? = null
     ): SubscriptionAccount = io {
-        AdminApi.put(
-            "/admin/subscriptions/$id",
-            mapOf(
-                "name" to name,
-                "avatar" to avatar,
-                "description" to description,
-                "status" to if (enabled) 1 else 0,
-                "sort" to sort
-            )
+        val body = mutableMapOf<String, Any>(
+            "name" to name,
+            "avatar" to avatar,
+            "description" to description,
+            "status" to if (enabled) 1 else 0,
+            "sort" to sort
         )
+        if (menus != null) body["menus"] = menus
+        AdminApi.put("/admin/subscriptions/$id", body)
     }
 
     suspend fun deleteSubscription(id: Long) {

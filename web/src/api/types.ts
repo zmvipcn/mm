@@ -86,6 +86,13 @@ export interface SubscriptionModule {
   updated_at?: string
 }
 
+export interface SubscriptionMenuItem {
+  title: string
+  type?: 'link' | 'text' | ''
+  value?: string
+  children?: SubscriptionMenuItem[]
+}
+
 export interface SubscriptionAccount {
   id: number
   name: string
@@ -99,6 +106,7 @@ export interface SubscriptionAccount {
   updated_at: string
   user_count: number
   module_count: number
+  menus?: SubscriptionMenuItem[]
   modules?: SubscriptionModule[]
 }
 
