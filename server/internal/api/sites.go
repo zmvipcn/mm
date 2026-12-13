@@ -63,11 +63,11 @@ func (a *App) AdminUpdateSite(c *gin.Context) {
 	args := []interface{}{}
 	if req.AllowNotice != nil {
 		sets = append(sets, "allow_notice = ?")
-		args = append(args, *req.AllowNotice)
+		args = append(args, boolToSmallint(*req.AllowNotice))
 	}
 	if req.AllowApp != nil {
 		sets = append(sets, "allow_app = ?")
-		args = append(args, *req.AllowApp)
+		args = append(args, boolToSmallint(*req.AllowApp))
 	}
 	if len(sets) == 0 {
 		util.BadRequest(c, "没有需要更新的内容")
@@ -94,4 +94,11 @@ func (a *App) AdminUpdateSite(c *gin.Context) {
 		s.LastUsedAt = last.Time.Format(time.RFC3339)
 	}
 	util.OK(c, s)
+}
+
+func boolToSmallint(v bool) int {
+	if v {
+		return 1
+	}
+	return 0
 }
