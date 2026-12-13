@@ -95,10 +95,10 @@
         <el-table-column label="操作" width="150" fixed="right">
           <template #default="{ row }">
             <div class="row-actions">
-              <el-button size="small" text type="primary" :icon="ChatLineSquare" @click="openReply(row)">
+              <el-button v-if="can('feedback.edit')" size="small" text type="primary" :icon="ChatLineSquare" @click="openReply(row)">
                 回复
               </el-button>
-              <el-button size="small" text type="danger" :icon="Delete" @click="remove(row)">
+              <el-button v-if="can('feedback.delete')" size="small" text type="danger" :icon="Delete" @click="remove(row)">
                 删除
               </el-button>
             </div>
@@ -151,6 +151,7 @@ import { ChatLineSquare, Delete, InfoFilled, Refresh, Search } from '@element-pl
 import { adminApi } from '../../api'
 import type { Feedback } from '../../api/types'
 import { formatFullTime } from '../../utils/format'
+import { can } from '../../utils/permission'
 
 const list = ref<Feedback[]>([])
 const total = ref(0)

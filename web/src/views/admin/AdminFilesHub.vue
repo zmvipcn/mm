@@ -5,26 +5,33 @@
     @touchend.passive="onTouchEnd"
   >
     <div class="sub-tabs">
-      <button :class="{ active: tab === 'apps' }" @click="tab = 'apps'">客户端版本</button>
-      <button :class="{ active: tab === 'files' }" @click="tab = 'files'">文件管理</button>
+      <button v-if="can('apps.view')" :class="{ active: tab === 'apps' }" @click="tab = 'apps'">客户端版本</button>
+      <button v-if="can('files.view')" :class="{ active: tab === 'files' }" @click="tab = 'files'">文件管理</button>
     </div>
     <AdminApps v-if="tab === 'apps'" />
-    <AdminFiles v-else />
+    <AdminFiles v-else-if="can('files.view')" />
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import AdminApps from './AdminApps.vue'
 import AdminFiles from './AdminFiles.vue'
+import { can } from '../../utils/permission'
 
 const props = defineProps<{ tab?: string }>()
-const tab = ref(props.tab === 'files' ? 'files' : 'apps')
+const canApps = computed(() => can('apps.view'))
+const canFiles = computed(() => can('files.view'))
+const tab = ref(
+  props.tab === 'files' ? (canFiles.value ? 'files' : 'apps') : canApps.value ? 'apps' : 'files'
+)
 
 watch(
   () => props.tab,
   (v) => {
-    if (v) tab.value = v
+    if (!v) return
+    if (v === 'apps' && canApps.value) tab.value = 'apps'
+    if (v === 'files' && canFiles.value) tab.value = 'files'
   }
 )
 

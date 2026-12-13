@@ -14,6 +14,38 @@ export interface User {
   status: number
   created_at: string
   last_seen_at?: string
+  permissions?: string[]
+  is_super?: boolean
+}
+
+
+export interface PermissionDef {
+  key: string
+  label: string
+  description: string
+  super_only?: boolean
+}
+
+export interface PermissionGroup {
+  key: string
+  label: string
+  permissions: PermissionDef[]
+}
+
+export interface AdminPermissionUser {
+  uid: number
+  username: string
+  nickname: string
+  avatar: string
+  role: 'admin' | 'super_admin'
+  status: number
+  permissions: string[]
+  is_super: boolean
+}
+
+export interface AdminPermissionsResult {
+  groups: PermissionGroup[]
+  admins: AdminPermissionUser[]
 }
 
 export interface ContactUser {

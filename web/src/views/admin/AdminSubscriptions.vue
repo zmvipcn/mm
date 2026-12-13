@@ -8,7 +8,7 @@
         </div>
         <div class="table-actions">
           <el-button :icon="Refresh" @click="load">刷新</el-button>
-          <el-button type="primary" :icon="Plus" @click="openCreate">新建普通订阅号</el-button>
+          <el-button v-if="can('subscriptions.create')" type="primary" :icon="Plus" @click="openCreate">新建普通订阅号</el-button>
         </div>
       </div>
 
@@ -53,6 +53,7 @@
           <template #default="{ row }">
             <el-switch
               :model-value="row.status === 1"
+              :disabled="!can('subscriptions.edit')"
               @change="(v: boolean) => toggleStatus(row, v)"
             />
           </template>
@@ -65,11 +66,19 @@
         <el-table-column label="操作" width="210" fixed="right">
           <template #default="{ row }">
             <div class="row-actions">
-              <el-button size="small" text type="primary" :icon="Setting" @click="openManage(row)">
+              <el-button
+                v-if="can(['subscriptions.edit', 'subscriptions.modules'])"
+                size="small"
+                text
+                type="primary"
+                :icon="Setting"
+                @click="openManage(row)"
+              >
                 管理
               </el-button>
-              <el-button size="small" text :icon="Edit" @click="openEdit(row)">编辑</el-button>
+              <el-button v-if="can('subscriptions.edit')" size="small" text :icon="Edit" @click="openEdit(row)">编辑</el-button>
               <el-button
+                v-if="can('subscriptions.delete')"
                 size="small"
                 text
                 type="danger"
@@ -135,7 +144,7 @@
             <b>{{ editForm.name }}</b>
             <span>ID {{ current.id }} · {{ current.type === 'system' ? '系统订阅号（不可删除）' : '普通订阅号' }}</span>
           </div>
-          <el-button type="primary" :icon="Promotion" @click="pushVisible = true">推送消息</el-button>
+          <el-button v-if="can('subscriptions.push')" type="primary" :icon="Promotion" @click="pushVisible = true">推送消息</el-button>
         </div>
 
         <div class="manage-section">
@@ -159,14 +168,14 @@
             <el-switch v-model="editForm.enabled" />
           </div>
           <div class="section-actions">
-            <el-button type="primary" :loading="saving" @click="saveMeta">保存基础信息</el-button>
+            <el-button v-if="can('subscriptions.edit')" type="primary" :loading="saving" @click="saveMeta">保存基础信息</el-button>
           </div>
         </div>
 
         <div class="manage-section">
           <div class="section-title">
             <span>聊天窗口模块</span>
-            <el-button size="small" type="primary" plain :icon="Plus" @click="addModule">
+            <el-button v-if="can('subscriptions.modules')" size="small" type="primary" plain :icon="Plus" @click="addModule">
               添加模块
             </el-button>
           </div>
@@ -222,7 +231,7 @@
             </template>
           </div>
           <div class="section-actions">
-            <el-button type="primary" :loading="saving" @click="saveModules">保存聊天窗口</el-button>
+            <el-button v-if="can('subscriptions.modules')" type="primary" :loading="saving" @click="saveModules">保存聊天窗口</el-button>
           </div>
         </div>
 
@@ -335,7 +344,7 @@
             </template>
           </div>
           <div class="section-actions">
-            <el-button type="primary" :loading="saving" @click="saveMenus">保存底部菜单</el-button>
+            <el-button v-if="can('subscriptions.modules')" type="primary" :loading="saving" @click="saveMenus">保存底部菜单</el-button>
           </div>
         </div>
       </div>
@@ -378,6 +387,7 @@ import {
 import { adminApi, uploadApi } from '../../api'
 import type { SubscriptionAccount, SubscriptionMenuItem, SubscriptionModule } from '../../api/types'
 import { formatFullTime } from '../../utils/format'
+import { can } from '../../utils/permission'
 import AppAvatar from '../../components/AppAvatar.vue'
 
 interface ModuleDraft extends SubscriptionModule {

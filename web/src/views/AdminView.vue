@@ -105,7 +105,7 @@
       </section>
 
       <section class="quick-grid">
-        <button class="quick-card" @click="filesTab = 'apps'; menu = 'files'">
+        <button v-if="can(['apps.view', 'files.view'])" class="quick-card" @click="filesTab = 'apps'; menu = 'files'">
           <span class="quick-icon apps"><el-icon><Cellphone /></el-icon></span>
           <div>
             <b>客户端管理</b>
@@ -113,7 +113,7 @@
           </div>
           <el-icon class="quick-arrow"><ArrowRight /></el-icon>
         </button>
-        <button class="quick-card" @click="messagesTab = 'feedback'; menu = 'messages'">
+        <button v-if="can('feedback.view')" class="quick-card" @click="messagesTab = 'feedback'; menu = 'messages'">
           <span class="quick-icon feedback"><el-icon><ChatLineSquare /></el-icon></span>
           <div>
             <b>用户反馈</b>
@@ -121,7 +121,7 @@
           </div>
           <el-icon class="quick-arrow"><ArrowRight /></el-icon>
         </button>
-        <button class="quick-card" @click="menu = 'settings'">
+        <button v-if="can('settings.view')" class="quick-card" @click="menu = 'settings'">
           <span class="quick-icon config"><el-icon><Setting /></el-icon></span>
           <div>
             <b>系统配置</b>
@@ -161,7 +161,7 @@
             <el-button :icon="Refresh" @click="resetFilters">重置</el-button>
           </div>
           <div class="table-actions">
-            <el-button type="primary" :icon="Plus" @click="openCreate">新建用户</el-button>
+            <el-button v-if="can('users.create')" type="primary" :icon="Plus" @click="openCreate">新建用户</el-button>
             <el-button :icon="Refresh" circle @click="loadAll" />
           </div>
         </div>
@@ -211,7 +211,7 @@
               <el-switch
                 v-else
                 :model-value="row.status === 1"
-                :disabled="!canManage(row)"
+                :disabled="!canManage(row) || !can('users.status')"
                 @change="(v: boolean) => toggleStatus(row, v)"
               />
             </template>
@@ -224,11 +224,11 @@
           <el-table-column label="操作" width="286" fixed="right">
             <template #default="{ row }">
               <div class="row-actions">
-                <el-button size="small" text type="primary" :icon="Edit" @click="openEdit(row)">
+                <el-button v-if="can('users.edit')" size="small" text type="primary" :icon="Edit" @click="openEdit(row)">
                   编辑
                 </el-button>
                 <el-button
-                  v-if="canManage(row)"
+                  v-if="canManage(row) && can('users.wallet_view')"
                   size="small"
                   text
                   type="warning"
@@ -237,8 +237,9 @@
                 >
                   M豆
                 </el-button>
-                <el-button size="small" text :icon="Key" @click="openReset(row)">改密</el-button>
+                <el-button v-if="can('users.reset_password')" size="small" text :icon="Key" @click="openReset(row)">改密</el-button>
                 <el-button
+                  v-if="can('users.delete')"
                   size="small"
                   text
                   type="danger"
@@ -273,6 +274,7 @@
       <AdminSettings v-else-if="menu === 'settings'" />
       <AdminApiKeys v-else-if="menu === 'api'" />
       <AdminPush v-else-if="menu === 'push'" />
+      <AdminPermissions v-else-if="menu === 'permissions'" />
       </main>
     </div>
 
@@ -350,7 +352,7 @@
         </div>
       </div>
       <p v-if="walletLoading" class="reset-tip">正在读取钱包…</p>
-      <template v-else>
+      <template v-else-if="can('users.wallet_adjust')">
         <label class="label">调整数量</label>
         <el-input-number v-model="walletAdjust" :step="100" controls-position="right" style="width: 100%" />
         <p class="wallet-hint">正数增加，负数扣除；调整后余额不能为负数。</p>
@@ -366,9 +368,16 @@
         />
         <p class="wallet-hint">敏感操作需验证交易密码，可在「我的 - M豆钱包」设置或修改。</p>
       </template>
+      <p v-else class="wallet-hint">仅可查看余额，没有调整 M豆 的权限。</p>
       <template #footer>
         <el-button @click="walletVisible = false">取消</el-button>
-        <el-button type="primary" :loading="saving" :disabled="walletLoading" @click="doAdjustWallet">
+        <el-button
+          v-if="can('users.wallet_adjust')"
+          type="primary"
+          :loading="saving"
+          :disabled="walletLoading"
+          @click="doAdjustWallet"
+        >
           确认调整
         </el-button>
       </template>
@@ -413,6 +422,7 @@ import {
   HomeFilled,
   Key,
   Link,
+  Lock,
   Plus,
   Promotion,
   Refresh,
@@ -424,6 +434,7 @@ import { adminApi } from '../api'
 import type { User as UserType } from '../api/types'
 import { useAuthStore } from '../stores/auth'
 import { formatFullTime, groupLabel, roleLabel } from '../utils/format'
+import { can } from '../utils/permission'
 import AppAvatar from '../components/AppAvatar.vue'
 import AdminSettings from './admin/AdminSettings.vue'
 import AdminApiKeys from './admin/AdminApiKeys.vue'
@@ -432,11 +443,14 @@ import AdminFilesHub from './admin/AdminFilesHub.vue'
 import AdminSiteAuth from './admin/AdminSiteAuth.vue'
 import AdminSubscriptions from './admin/AdminSubscriptions.vue'
 import AdminPush from './admin/AdminPush.vue'
+import AdminPermissions from './admin/AdminPermissions.vue'
 
 const router = useRouter()
 const route = useRoute()
 const auth = useAuthStore()
-const isSuper = computed(() => auth.user?.role === 'super_admin')
+const isSuper = computed(
+  () => auth.user?.role === 'super_admin' || auth.user?.is_super === true
+)
 
 const roleRank = (role?: string) =>
   role === 'super_admin' ? 3 : role === 'admin' ? 2 : role === 'user' ? 1 : 0
@@ -449,22 +463,69 @@ function canChangeRole(row: { role: string }) {
   return isSuper.value && roleRank(auth.user?.role) > roleRank(row.role)
 }
 
-const menu = ref<'home' | 'users' | 'messages' | 'subscriptions' | 'files' | 'sites' | 'api' | 'push' | 'settings'>(
-  route.query.menu === 'push' ? 'push' : 'home'
+type MenuKey =
+  | 'home'
+  | 'users'
+  | 'messages'
+  | 'subscriptions'
+  | 'files'
+  | 'sites'
+  | 'api'
+  | 'push'
+  | 'settings'
+  | 'permissions'
+
+interface MenuItem {
+  key: MenuKey
+  label: string
+  icon: unknown
+  permission?: string | string[]
+  superOnly?: boolean
+}
+
+const allMenus: MenuItem[] = [
+  { key: 'home', label: '首页', icon: HomeFilled, permission: 'dashboard.view' },
+  { key: 'users', label: '用户管理', icon: User, permission: 'users.view' },
+  {
+    key: 'messages',
+    label: '消息',
+    icon: ChatDotRound,
+    permission: ['notices.view', 'feedback.view']
+  },
+  { key: 'subscriptions', label: '订阅号', icon: Promotion, permission: 'subscriptions.view' },
+  {
+    key: 'files',
+    label: '文件',
+    icon: FolderOpened,
+    permission: ['apps.view', 'files.view']
+  },
+  { key: 'sites', label: '网站授权', icon: Link, permission: 'sites.view' },
+  { key: 'api', label: 'API 密钥', icon: Key, permission: 'api_keys.view' },
+  { key: 'push', label: '推送配置', icon: Bell, permission: 'push.view' },
+  { key: 'settings', label: '系统配置', icon: Setting, permission: 'settings.view' },
+  { key: 'permissions', label: '权限管理', icon: Lock, superOnly: true }
+]
+
+const menus = computed(() =>
+  allMenus.filter(
+    (item) => (!item.superOnly || isSuper.value) && can(item.permission)
+  )
 )
+
+function menuFromQuery(): MenuKey {
+  const key = typeof route.query.menu === 'string' ? route.query.menu : ''
+  return allMenus.some((item) => item.key === key) ? (key as MenuKey) : 'home'
+}
+
+function ensureMenu() {
+  if (!menus.value.some((item) => item.key === menu.value)) {
+    menu.value = menus.value[0]?.key || 'home'
+  }
+}
+
+const menu = ref<MenuKey>(menuFromQuery())
 const messagesTab = ref('notices')
 const filesTab = ref('apps')
-const menus = [
-  { key: 'home', label: '首页', icon: HomeFilled },
-  { key: 'users', label: '用户管理', icon: User },
-  { key: 'messages', label: '消息', icon: ChatDotRound },
-  { key: 'subscriptions', label: '订阅号', icon: Promotion },
-  { key: 'files', label: '文件', icon: FolderOpened },
-  { key: 'sites', label: '网站授权', icon: Link },
-  { key: 'api', label: 'API 密钥', icon: Key },
-  { key: 'push', label: '推送配置', icon: Bell },
-  { key: 'settings', label: '系统配置', icon: Setting }
-] as const
 
 const users = ref<UserType[]>([])
 const total = ref(0)
@@ -559,8 +620,8 @@ async function loadStats() {
 }
 
 function loadAll() {
-  loadUsers()
-  loadStats()
+  if (can('users.view')) loadUsers()
+  if (can('dashboard.view')) loadStats()
 }
 
 function resetFilters() {
@@ -640,7 +701,7 @@ async function toggleStatus(row: UserType, enabled: boolean) {
     await adminApi.update(row.uid, { status: enabled ? 1 : 0 })
     row.status = enabled ? 1 : 0
     ElMessage.success(enabled ? '已启用' : '已禁用')
-    loadStats()
+    if (can('dashboard.view')) loadStats()
   } catch {
     // handled
   }
@@ -747,7 +808,15 @@ async function removeUser(row: UserType) {
   loadAll()
 }
 
-onMounted(loadAll)
+onMounted(async () => {
+  try {
+    await auth.fetchMe()
+  } catch {
+    // keep cached login state
+  }
+  ensureMenu()
+  loadAll()
+})
 </script>
 
 <style scoped>

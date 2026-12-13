@@ -23,6 +23,8 @@ type User struct {
 	CreatedAt   time.Time    `json:"created_at"`
 	LastSeenAt  sql.NullTime `json:"-"`
 	LastSeenTxt string       `json:"last_seen_at,omitempty"`
+	Permissions []string     `json:"permissions,omitempty"`
+	IsSuper     bool         `json:"is_super,omitempty"`
 }
 
 type ContactUser struct {

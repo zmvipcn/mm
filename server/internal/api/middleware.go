@@ -54,9 +54,25 @@ func (a *App) AuthRequired() gin.HandlerFunc {
 			c.Abort()
 			return
 		}
+		permissions := make(map[string]bool)
+		if u.Role == "super_admin" {
+			for _, key := range allPermissionKeys {
+				permissions[key] = true
+			}
+		} else if u.Role == "admin" {
+			set, err := a.permissionSetForUID(u.UID, u.Role)
+			if err != nil {
+				util.ServerError(c, "读取管理员权限失败")
+				c.Abort()
+				return
+			}
+			permissions = set
+		}
 		c.Set("uid", u.UID)
 		c.Set("role", u.Role)
 		c.Set("username", u.Username)
+		c.Set("permissions", permissions)
+		c.Set("is_super", u.Role == "super_admin")
 		c.Set("jti", claims.ID)
 		if claims.ExpiresAt != nil {
 			c.Set("exp", claims.ExpiresAt.Time)

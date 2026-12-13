@@ -16,7 +16,7 @@
             @keyup.enter="load(1)"
           />
           <el-button :icon="Refresh" @click="load(1)">刷新</el-button>
-          <el-button type="primary" :icon="Plus" @click="openCreate">新建密钥</el-button>
+          <el-button v-if="can('api_keys.create')" type="primary" :icon="Plus" @click="openCreate">新建密钥</el-button>
         </div>
       </div>
 
@@ -73,13 +73,13 @@
         <el-table-column label="操作" width="240" fixed="right">
           <template #default="{ row }">
             <div class="row-actions">
-              <el-button size="small" text type="primary" :icon="Edit" @click="openEdit(row)">
+              <el-button v-if="can('api_keys.edit')" size="small" text type="primary" :icon="Edit" @click="openEdit(row)">
                 编辑
               </el-button>
-              <el-button size="small" text type="warning" :icon="RefreshRight" @click="rotateKey(row)">
+              <el-button v-if="can('api_keys.rotate')" size="small" text type="warning" :icon="RefreshRight" @click="rotateKey(row)">
                 轮换
               </el-button>
-              <el-button size="small" text type="danger" :icon="Delete" @click="removeKey(row)">
+              <el-button v-if="can('api_keys.delete')" size="small" text type="danger" :icon="Delete" @click="removeKey(row)">
                 删除
               </el-button>
             </div>
@@ -290,6 +290,7 @@ import {
 import { adminApi } from '../../api'
 import type { ApiKeyInfo } from '../../api/types'
 import { formatFullTime } from '../../utils/format'
+import { can } from '../../utils/permission'
 
 const docsUrl = `${window.location.origin}/api-docs`
 const keys = ref<ApiKeyInfo[]>([])

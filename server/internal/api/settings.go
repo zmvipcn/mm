@@ -193,7 +193,29 @@ func (a *App) AdminGetSettings(c *gin.Context) {
 	util.OK(c, a.adminSettingsMap())
 }
 
+func (a *App) pushSettingsMap() map[string]string {
+	out := make(map[string]string)
+	for key, value := range a.adminSettingsMap() {
+		if strings.HasPrefix(key, "push_") || key == "push_enabled" {
+			out[key] = value
+		}
+	}
+	return out
+}
+
+func (a *App) AdminGetPushSettings(c *gin.Context) {
+	util.OK(c, a.pushSettingsMap())
+}
+
 func (a *App) AdminUpdateSettings(c *gin.Context) {
+	a.updateSettings(c, false)
+}
+
+func (a *App) AdminUpdatePushSettings(c *gin.Context) {
+	a.updateSettings(c, true)
+}
+
+func (a *App) updateSettings(c *gin.Context, onlyPush bool) {
 	var req map[string]string
 	if err := c.ShouldBindJSON(&req); err != nil {
 		util.BadRequest(c, "参数格式不正确")
@@ -211,6 +233,9 @@ func (a *App) AdminUpdateSettings(c *gin.Context) {
 	defer tx.Rollback()
 	for k, v := range req {
 		if !allowed[k] {
+			continue
+		}
+		if onlyPush && !strings.HasPrefix(k, "push_") {
 			continue
 		}
 		if settingSecrets[k] {
@@ -267,6 +292,10 @@ func (a *App) AdminUpdateSettings(c *gin.Context) {
 	}
 	if err := tx.Commit(); err != nil {
 		util.ServerError(c, "保存配置失败")
+		return
+	}
+	if onlyPush {
+		util.OK(c, a.pushSettingsMap())
 		return
 	}
 	util.OK(c, a.adminSettingsMap())

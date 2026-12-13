@@ -27,7 +27,7 @@
         <el-button type="primary" :icon="Search" @click="load(1)">查询</el-button>
         <el-button :icon="Refresh" @click="refresh">刷新</el-button>
         <el-button
-          v-if="scope === 'private'"
+          v-if="scope === 'private' && can('files.upload')"
           type="success"
           :icon="Upload"
           :loading="uploading"
@@ -80,7 +80,7 @@
       <el-table-column label="操作" width="230" fixed="right">
         <template #default="{ row }">
           <div class="row-actions">
-            <el-button size="small" text type="primary" :icon="Download" @click="openFile(row)">
+            <el-button v-if="can('files.download')" size="small" text type="primary" :icon="Download" @click="openFile(row)">
               {{ row.private ? '下载' : '查看' }}
             </el-button>
             <el-button
@@ -92,7 +92,7 @@
             >
               复制链接
             </el-button>
-            <el-button size="small" text type="danger" :icon="Delete" @click="remove(row)">
+            <el-button v-if="can('files.delete')" size="small" text type="danger" :icon="Delete" @click="remove(row)">
               删除
             </el-button>
           </div>
@@ -121,6 +121,7 @@ import { Delete, Download, Link, Refresh, Search, Upload } from '@element-plus/i
 import { adminApi } from '../../api'
 import type { FileEntry } from '../../api/types'
 import { formatFullTime } from '../../utils/format'
+import { can } from '../../utils/permission'
 
 const scope = ref('uploads')
 const kind = ref('')

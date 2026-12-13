@@ -9,7 +9,7 @@
         <el-tag :type="form.push_enabled === '1' ? 'success' : 'info'" effect="light" round>
           {{ form.push_enabled === '1' ? '总开关已启用' : '总开关未启用' }}
         </el-tag>
-        <el-button type="primary" :icon="Check" :loading="saving" @click="save">保存配置</el-button>
+        <el-button v-if="can('push.edit')" type="primary" :icon="Check" :loading="saving" @click="save">保存配置</el-button>
       </div>
     </div>
 
@@ -149,7 +149,7 @@
 
     <div class="save-bar">
       <span>保存后立即写入服务端配置；厂商通道实际推送需要用户端安装包含对应 SDK 的版本。</span>
-      <el-button type="primary" :icon="Check" :loading="saving" @click="save">保存全部配置</el-button>
+      <el-button v-if="can('push.edit')" type="primary" :icon="Check" :loading="saving" @click="save">保存全部配置</el-button>
     </div>
   </section>
 </template>
@@ -170,6 +170,7 @@ import {
   Warning
 } from '@element-plus/icons-vue'
 import { adminApi } from '../../api'
+import { can } from '../../utils/permission'
 
 const APP_PACKAGE = 'cn.zmvip.mm'
 const APP_SIGNATURE = '3ac2c51af2b56187bbfdfc72d0e4faedb305a944b80d85fc125d2a7ba33eba88'
@@ -370,7 +371,7 @@ function openConsole(url: string) {
 async function load() {
   loading.value = true
   try {
-    const data = await adminApi.settings()
+    const data = await adminApi.pushSettings()
     Object.keys(data).forEach((key) => {
       form[key] = data[key] ?? ''
     })
@@ -389,7 +390,7 @@ async function save() {
     settingKeys.forEach((key) => {
       payload[key] = form[key] ?? ''
     })
-    const data = await adminApi.saveSettings(payload)
+    const data = await adminApi.savePushSettings(payload)
     Object.keys(data).forEach((key) => {
       form[key] = data[key] ?? ''
     })

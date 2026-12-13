@@ -1,5 +1,6 @@
 import http from './http'
 import type {
+  AdminPermissionsResult,
   Notice,
   SiteAuth,
   ApiKeyInfo,
@@ -140,6 +141,12 @@ export const adminApi = {
       { password },
       { headers: { 'X-Trade-Password': tradePassword } }
     ),
+  permissions: () => http.get<any, AdminPermissionsResult>('/admin/permissions'),
+  savePermissions: (uid: number, permissions: string[]) =>
+    http.put<any, { uid: number; permissions: string[] }>(
+      `/admin/permissions/${uid}`,
+      { permissions }
+    ),
   stats: () =>
     http.get<any, {
       users: number
@@ -185,6 +192,9 @@ export const adminApi = {
     http.post<any, AppRelease>(`/admin/apps/${id}/push`, { target_group, target_site }),
   offlineApp: (id: number) => http.post<any, AppRelease>(`/admin/apps/${id}/offline`),
   deleteApp: (id: number) => http.delete(`/admin/apps/${id}`),
+  pushSettings: () => http.get<any, Record<string, string>>('/admin/push/settings'),
+  savePushSettings: (payload: Record<string, string>) =>
+    http.put<any, Record<string, string>>('/admin/push/settings', payload),
   settings: () => http.get<any, Record<string, string>>('/admin/settings'),
   saveSettings: (payload: Record<string, string>) =>
     http.put<any, Record<string, string>>('/admin/settings', payload),

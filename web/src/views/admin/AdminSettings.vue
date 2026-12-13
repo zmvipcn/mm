@@ -5,7 +5,7 @@
         <h3>系统配置</h3>
         <p>站点信息、注册与反馈开关，保存后立即生效</p>
       </div>
-      <el-button type="primary" :icon="Check" :loading="saving" @click="save">保存配置</el-button>
+      <el-button v-if="can('settings.edit')" type="primary" :icon="Check" :loading="saving" @click="save">保存配置</el-button>
     </div>
 
     <div class="section">
@@ -101,7 +101,7 @@
       </div>
       <div class="test-row">
         <el-input v-model="testTo" placeholder="收件邮箱" style="max-width: 260px" />
-        <el-button :loading="testingEmail" @click="sendTestEmail">发送测试邮件</el-button>
+        <el-button v-if="can('settings.test_email')" :loading="testingEmail" @click="sendTestEmail">发送测试邮件</el-button>
         <span class="test-tip">先保存配置再测试</span>
       </div>
     </div>
@@ -176,7 +176,7 @@
       </div>
       <div class="test-row">
         <el-input v-model="testPhone" placeholder="手机号" style="max-width: 220px" />
-        <el-button :loading="testingSms" @click="sendTestSms">发送测试短信</el-button>
+        <el-button v-if="can('settings.test_sms')" :loading="testingSms" @click="sendTestSms">发送测试短信</el-button>
         <span class="test-tip">先保存配置再测试</span>
       </div>
     </div>
@@ -200,6 +200,7 @@ import { onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Check } from '@element-plus/icons-vue'
 import { adminApi } from '../../api'
+import { can } from '../../utils/permission'
 
 const loading = ref(false)
 const saving = ref(false)

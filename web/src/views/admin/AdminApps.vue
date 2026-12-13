@@ -26,7 +26,7 @@
         <el-button :icon="Refresh" @click="resetFilters">重置</el-button>
       </div>
       <div class="table-actions">
-        <el-button type="primary" :icon="UploadFilled" @click="openUpload">上传客户端</el-button>
+        <el-button v-if="can('apps.upload')" type="primary" :icon="UploadFilled" @click="openUpload">上传客户端</el-button>
       </div>
     </div>
 
@@ -83,10 +83,10 @@
       <el-table-column label="操作" width="270" fixed="right">
         <template #default="{ row }">
           <div class="row-actions">
-            <el-button size="small" text type="primary" :icon="Edit" @click="openEdit(row)">
+            <el-button v-if="can('apps.edit')" size="small" text type="primary" :icon="Edit" @click="openEdit(row)">
               编辑
             </el-button>
-            <el-button size="small" text type="success" :icon="Promotion" @click="openPush(row)">
+            <el-button v-if="can('apps.publish')" size="small" text type="success" :icon="Promotion" @click="openPush(row)">
               推送
             </el-button>
             <el-button
@@ -99,7 +99,7 @@
               下载
             </el-button>
             <el-button
-              v-if="row.status === 'published'"
+              v-if="row.status === 'published' && can('apps.offline')"
               size="small"
               text
               type="warning"
@@ -108,7 +108,7 @@
             >
               下线
             </el-button>
-            <el-button size="small" text type="danger" :icon="Delete" @click="remove(row)">
+            <el-button v-if="can('apps.delete')" size="small" text type="danger" :icon="Delete" @click="remove(row)">
               删除
             </el-button>
           </div>
@@ -312,6 +312,7 @@ import {
 import { adminApi } from '../../api'
 import type { AppRelease, SiteAuth } from '../../api/types'
 import { formatFullTime } from '../../utils/format'
+import { can } from '../../utils/permission'
 
 const apps = ref<AppRelease[]>([])
 const appSites = ref<SiteAuth[]>([])
@@ -585,6 +586,7 @@ function siteName(id: number) {
 }
 
 async function loadSites() {
+  if (!can('sites.view')) return
   const res = await adminApi.sites()
   appSites.value = res.list
 }

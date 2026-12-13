@@ -40,6 +40,7 @@
               </div>
               <el-switch
                 :model-value="site.allow_notice"
+                :disabled="!can('sites.edit')"
                 :loading="savingId === site.id"
                 @change="(v: boolean) => toggle(site, 'allow_notice', v)"
               />
@@ -51,6 +52,7 @@
               </div>
               <el-switch
                 :model-value="site.allow_app"
+                :disabled="!can('sites.edit')"
                 :loading="savingId === site.id"
                 @change="(v: boolean) => toggle(site, 'allow_app', v)"
               />
@@ -69,6 +71,7 @@ import { Refresh } from '@element-plus/icons-vue'
 import { adminApi } from '../../api'
 import type { SiteAuth } from '../../api/types'
 import { formatFullTime } from '../../utils/format'
+import { can } from '../../utils/permission'
 
 const sites = ref<SiteAuth[]>([])
 const loading = ref(false)

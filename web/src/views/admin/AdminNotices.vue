@@ -8,7 +8,7 @@
         </div>
         <div class="table-actions">
           <el-button :icon="Refresh" @click="load(1)">刷新</el-button>
-          <el-button type="primary" :icon="Plus" @click="openCompose">新建通知</el-button>
+          <el-button v-if="can('notices.create')" type="primary" :icon="Plus" @click="openCompose">新建通知</el-button>
         </div>
       </div>
 
@@ -39,7 +39,7 @@
         </el-table-column>
         <el-table-column label="操作" width="90" fixed="right">
           <template #default="{ row }">
-            <el-button size="small" text type="danger" :icon="Delete" @click="remove(row)">删除</el-button>
+            <el-button v-if="can('notices.delete')" size="small" text type="danger" :icon="Delete" @click="remove(row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -115,6 +115,7 @@ import { Delete, Plus, Refresh } from '@element-plus/icons-vue'
 import { adminApi } from '../../api'
 import type { Notice, SiteAuth } from '../../api/types'
 import { formatFullTime } from '../../utils/format'
+import { can } from '../../utils/permission'
 
 const list = ref<Notice[]>([])
 const sites = ref<SiteAuth[]>([])
@@ -161,7 +162,7 @@ async function loadSites() {
 
 function openCompose() {
   composeVisible.value = true
-  loadSites()
+  if (can('sites.view')) loadSites()
 }
 
 function resetForm() {

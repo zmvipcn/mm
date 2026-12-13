@@ -5,32 +5,39 @@
     @touchend.passive="onTouchEnd"
   >
     <div class="sub-tabs">
-      <button :class="{ active: tab === 'notices' }" @click="tab = 'notices'">
+      <button v-if="can('notices.view')" :class="{ active: tab === 'notices' }" @click="tab = 'notices'">
         通知消息
       </button>
-      <button :class="{ active: tab === 'feedback' }" @click="tab = 'feedback'">
+      <button v-if="can('feedback.view')" :class="{ active: tab === 'feedback' }" @click="tab = 'feedback'">
         用户反馈
       </button>
     </div>
     <div class="tab-body">
       <AdminNotices v-if="tab === 'notices'" />
-      <AdminHelp v-else />
+      <AdminHelp v-else-if="can('feedback.view')" />
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import AdminNotices from './AdminNotices.vue'
 import AdminHelp from './AdminHelp.vue'
+import { can } from '../../utils/permission'
 
 const props = defineProps<{ tab?: string }>()
-const tab = ref(props.tab === 'feedback' ? 'feedback' : 'notices')
+const canNotices = computed(() => can('notices.view'))
+const canFeedback = computed(() => can('feedback.view'))
+const tab = ref(
+  props.tab === 'feedback' ? (canFeedback.value ? 'feedback' : 'notices') : canNotices.value ? 'notices' : 'feedback'
+)
 
 watch(
   () => props.tab,
   (v) => {
-    if (v) tab.value = v
+    if (!v) return
+    if (v === 'notices' && canNotices.value) tab.value = 'notices'
+    if (v === 'feedback' && canFeedback.value) tab.value = 'feedback'
   }
 )
 

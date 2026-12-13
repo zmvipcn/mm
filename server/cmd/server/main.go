@@ -39,6 +39,9 @@ func main() {
 	if err := mmdb.SeedAdmin(pool, cfg); err != nil {
 		log.Fatalf("seed admin: %v", err)
 	}
+	if err := api.SeedAdminPermissions(pool); err != nil {
+		log.Fatalf("seed admin permissions: %v", err)
+	}
 
 	redisCache, err := cache.New(cfg)
 	if err != nil {

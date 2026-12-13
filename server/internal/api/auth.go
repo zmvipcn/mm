@@ -166,6 +166,7 @@ func scanUserLogin(row interface{ Scan(...interface{}) error }) (*loginUser, err
 }
 
 func (a *App) issueToken(c *gin.Context, u *model.User) {
+	a.attachPermissions(u)
 	token, _, expires, err := util.NewToken(a.Cfg.JWTSecret, u.UID, u.Username, u.Role, a.Cfg.JWTHours)
 	if err != nil {
 		util.ServerError(c, "生成登录凭证失败")
@@ -184,6 +185,7 @@ func (a *App) Me(c *gin.Context) {
 		util.NotFound(c, "账号不存在")
 		return
 	}
+	a.attachPermissions(u)
 	util.OK(c, gin.H{"user": u, "online": a.Cache.IsOnline(context.Background(), u.UID)})
 }
 

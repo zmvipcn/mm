@@ -169,6 +169,12 @@ func (a *App) AdminCreateUser(c *gin.Context) {
 		util.ServerError(c, "创建用户失败")
 		return
 	}
+	if req.Role == "admin" {
+		if err := insertPermissionRows(tx, uid, defaultAdminPermissionKeys); err != nil {
+			util.ServerError(c, "初始化管理员权限失败")
+			return
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		util.ServerError(c, "创建用户失败")
 		return
@@ -204,6 +210,20 @@ func (a *App) AdminUpdateUser(c *gin.Context) {
 	var req adminUpdateUserReq
 	if err := c.ShouldBindJSON(&req); err != nil {
 		util.BadRequest(c, "参数格式不正确")
+		return
+	}
+	profileChanged := req.Nickname != nil || req.RealName != nil || req.Phone != nil ||
+		req.Email != nil || req.Signature != nil || req.UserGroup != nil
+	if profileChanged && !a.hasPermission(c, PermUsersEdit) {
+		util.Forbidden(c, "没有编辑用户资料的权限")
+		return
+	}
+	if req.Status != nil && *req.Status != target.Status && !a.hasPermission(c, PermUsersStatus) {
+		util.Forbidden(c, "没有启用或禁用用户的权限")
+		return
+	}
+	if req.Role != nil && *req.Role != target.Role && !a.hasPermission(c, PermUsersRole) {
+		util.Forbidden(c, "没有调整用户角色的权限")
 		return
 	}
 	sets := []string{}
@@ -310,6 +330,18 @@ func (a *App) AdminUpdateUser(c *gin.Context) {
 		util.ServerError(c, "更新用户失败")
 		return
 	}
+	if req.Role != nil && *req.Role != target.Role {
+		var permErr error
+		if *req.Role == "admin" {
+			permErr = a.replacePermissions(uid, defaultAdminPermissionKeys)
+		} else {
+			permErr = a.clearPermissions(uid)
+		}
+		if permErr != nil {
+			util.ServerError(c, "初始化管理员权限失败")
+			return
+		}
+	}
 	u, _ := a.userByUID(uid)
 	util.OK(c, toAdminUser(*u))
 }
@@ -350,6 +382,7 @@ func (a *App) AdminDeleteUser(c *gin.Context) {
 		"DELETE FROM friendships WHERE user_uid = ? OR friend_uid = ?",
 		"DELETE FROM friend_requests WHERE from_uid = ? OR to_uid = ?",
 		"DELETE FROM device_tokens WHERE user_uid = ?",
+		"DELETE FROM admin_permissions WHERE uid = ?",
 	} {
 		var e error
 		if stmt == "DELETE FROM friendships WHERE user_uid = ? OR friend_uid = ?" || stmt == "DELETE FROM friend_requests WHERE from_uid = ? OR to_uid = ?" {
