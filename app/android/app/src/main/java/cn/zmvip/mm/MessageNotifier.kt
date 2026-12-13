@@ -2,6 +2,7 @@ package cn.zmvip.mm
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -32,6 +33,7 @@ object MessageNotifier {
             enableLights(true)
             enableVibration(true)
             setShowBadge(true)
+            lockscreenVisibility = Notification.VISIBILITY_PRIVATE
         }
         manager.createNotificationChannel(channel)
     }
@@ -67,6 +69,15 @@ object MessageNotifier {
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val publicVersion = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("MM 消息")
+            .setContentText("你收到一条新消息")
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setAutoCancel(true)
+            .setContentIntent(pending)
+            .build()
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
@@ -79,6 +90,8 @@ object MessageNotifier {
             .setSubText(if (totalUnread > 1) "$totalUnread 条未读" else null)
             .setAutoCancel(true)
             .setOnlyAlertOnce(false)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(publicVersion)
             .setContentIntent(pending)
             .build()
         NotificationManagerCompat.from(context).notify(conversationId.toInt(), notification)
