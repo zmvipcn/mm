@@ -70,6 +70,10 @@ func (c *Client) User(ctx context.Context, uid int64) (User, error) {
 	return out, err
 }
 
+func (c *Client) SystemPush(ctx context.Context, slug string, payload map[string]any) error {
+	return c.do(ctx, http.MethodPost, "/api/open/system-push/"+slug, payload, nil)
+}
+
 func (c *Client) do(ctx context.Context, method, path string, body any, out any) error {
 	var reader io.Reader
 	if body != nil {

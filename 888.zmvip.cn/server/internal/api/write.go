@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"fmt"
+	"log"
 	"math"
 	"net/http"
 	"strings"
@@ -85,6 +86,9 @@ func (a *App) addAsset(w http.ResponseWriter, r *http.Request) {
 
 	a.generateNetValues(r.Context(), u)
 	a.recalcDailyProfits(r.Context(), u)
+	if err := a.enqueueFundDailyNotice(r.Context(), u, assetDate); err != nil {
+		log.Printf("enqueue fund daily notice uid=%d date=%s err=%v", u, assetDate, err)
+	}
 	ok(w, map[string]any{"success": true, "message": message})
 }
 

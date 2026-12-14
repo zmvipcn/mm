@@ -317,10 +317,6 @@ private fun RulesList(
     onEdit: (SystemPushRule) -> Unit,
     onDelete: (SystemPushRule) -> Unit
 ) {
-    if (rules.isEmpty()) {
-        EmptyBlock("还没有推送规则，新增后即可按事件自动推送")
-        return
-    }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
@@ -344,6 +340,9 @@ private fun RulesList(
                     )
                 }
             }
+        }
+        if (rules.isEmpty()) {
+            item { EmptyHint("还没有推送规则，新增后即可按事件自动推送") }
         }
         items(rules, key = { it.id }) { rule ->
             RuleCard(
@@ -440,10 +439,6 @@ private fun EndpointsList(
     onEdit: (SystemPushEndpoint) -> Unit,
     onDelete: (SystemPushEndpoint) -> Unit
 ) {
-    if (endpoints.isEmpty()) {
-        EmptyBlock("还没有推送接口")
-        return
-    }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
@@ -467,6 +462,9 @@ private fun EndpointsList(
                     )
                 }
             }
+        }
+        if (endpoints.isEmpty()) {
+            item { EmptyHint("还没有推送接口") }
         }
         items(endpoints, key = { it.id }) { item ->
             Surface(shape = RoundedCornerShape(14.dp), color = Color.White, modifier = Modifier.fillMaxWidth()) {
@@ -522,10 +520,6 @@ private fun WebhooksList(
     onEdit: (SystemWebhookTarget) -> Unit,
     onDelete: (SystemWebhookTarget) -> Unit
 ) {
-    if (webhooks.isEmpty()) {
-        EmptyBlock("还没有转发 Webhook")
-        return
-    }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
@@ -549,6 +543,9 @@ private fun WebhooksList(
                     )
                 }
             }
+        }
+        if (webhooks.isEmpty()) {
+            item { EmptyHint("还没有转发 Webhook") }
         }
         items(webhooks, key = { it.id }) { item ->
             Surface(shape = RoundedCornerShape(14.dp), color = Color.White, modifier = Modifier.fillMaxWidth()) {
@@ -742,6 +739,19 @@ private fun EmptyBlock(text: String) {
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Text(text, fontSize = 12.sp, color = smFaint)
     }
+}
+
+@Composable
+private fun EmptyHint(text: String) {
+    Text(
+        text,
+        fontSize = 12.sp,
+        color = smFaint,
+        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 24.dp)
+    )
 }
 
 @Composable

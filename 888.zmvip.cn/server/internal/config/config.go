@@ -7,38 +7,40 @@ import (
 )
 
 type Config struct {
-	Env          string
-	Addr         string
-	DatabaseURL  string
-	AutoMigrate  bool
-	PublicURL    string
-	DownloadDir  string
-	CORSOrigins  []string
-	MMBaseURL    string
-	MMAPIKey     string
-	MMOrigin     string
-	JWTSecret    string
-	JWTHours     int
-	ReadTimeout  int
-	WriteTimeout int
+	Env                    string
+	Addr                   string
+	DatabaseURL            string
+	AutoMigrate            bool
+	PublicURL              string
+	DownloadDir            string
+	CORSOrigins            []string
+	MMBaseURL              string
+	MMAPIKey               string
+	MMOrigin               string
+	JWTSecret              string
+	JWTHours               int
+	ReadTimeout            int
+	WriteTimeout           int
+	FundNoticeDelaySeconds int
 }
 
 func Load() Config {
 	return Config{
-		Env:          env("APP_ENV", "development"),
-		Addr:         env("APP_ADDR", "127.0.0.1:18081"),
-		DatabaseURL:  env("DATABASE_URL", ""),
-		AutoMigrate:  envBool("AUTO_MIGRATE", true),
-		PublicURL:    strings.TrimRight(env("PUBLIC_URL", "http://127.0.0.1:5173"), "/"),
-		DownloadDir:  env("DOWNLOAD_DIR", "../downloads"),
-		CORSOrigins:  split(env("CORS_ORIGINS", "http://127.0.0.1:5173,http://localhost:5173")),
-		MMBaseURL:    env("MM_BASE_URL", "https://mm.zmvip.cn"),
-		MMAPIKey:     env("MM_API_KEY", ""),
-		MMOrigin:     env("MM_ORIGIN", "https://888.zmvip.cn"),
-		JWTSecret:    env("JWT_SECRET", ""),
-		JWTHours:     envInt("JWT_HOURS", 168),
-		ReadTimeout:  envInt("READ_TIMEOUT_SECONDS", 15),
-		WriteTimeout: envInt("WRITE_TIMEOUT_SECONDS", 30),
+		Env:                    env("APP_ENV", "development"),
+		Addr:                   env("APP_ADDR", "127.0.0.1:18081"),
+		DatabaseURL:            env("DATABASE_URL", ""),
+		AutoMigrate:            envBool("AUTO_MIGRATE", true),
+		PublicURL:              strings.TrimRight(env("PUBLIC_URL", "http://127.0.0.1:5173"), "/"),
+		DownloadDir:            env("DOWNLOAD_DIR", "../downloads"),
+		CORSOrigins:            split(env("CORS_ORIGINS", "http://127.0.0.1:5173,http://localhost:5173")),
+		MMBaseURL:              env("MM_BASE_URL", "https://mm.zmvip.cn"),
+		MMAPIKey:               env("MM_API_KEY", ""),
+		MMOrigin:               env("MM_ORIGIN", "https://888.zmvip.cn"),
+		JWTSecret:              env("JWT_SECRET", ""),
+		JWTHours:               envInt("JWT_HOURS", 168),
+		ReadTimeout:            envInt("READ_TIMEOUT_SECONDS", 15),
+		WriteTimeout:           envInt("WRITE_TIMEOUT_SECONDS", 30),
+		FundNoticeDelaySeconds: envInt("FUND_NOTICE_DELAY_SECONDS", 1800),
 	}
 }
 
