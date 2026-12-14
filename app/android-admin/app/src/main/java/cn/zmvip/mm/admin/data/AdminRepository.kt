@@ -396,6 +396,138 @@ class AdminRepository(private val session: AdminSession) {
         io { AdminApi.post<Unit>("/admin/apps/$id/offline") }
     }
 
+    suspend fun systemMessages(): SystemMessagesConfig = io {
+        AdminApi.get("/admin/system-messages")
+    }
+
+    suspend fun saveSystemEndpoint(
+        id: Long,
+        name: String,
+        slug: String,
+        description: String,
+        events: List<String>,
+        enabled: Boolean
+    ): Long = io {
+        val body = mapOf(
+            "name" to name,
+            "slug" to slug,
+            "description" to description,
+            "events" to events,
+            "enabled" to if (enabled) 1 else 0
+        )
+        if (id == 0L) {
+            AdminApi.post<Map<String, Long>>("/admin/system-messages/endpoints", body)["id"] ?: 0
+        } else {
+            AdminApi.put<Map<String, Long>>("/admin/system-messages/endpoints/$id", body)["id"] ?: 0
+        }
+    }
+
+    suspend fun deleteSystemEndpoint(id: Long) {
+        io { AdminApi.delete<Unit>("/admin/system-messages/endpoints/$id") }
+    }
+
+    suspend fun saveSystemRule(
+        id: Long,
+        name: String,
+        endpointId: Long,
+        eventKey: String,
+        enabled: Boolean,
+        mode: String,
+        delaySeconds: Int,
+        scheduleCron: String,
+        titleTemplate: String,
+        contentTemplate: String,
+        link: String,
+        targetScope: String,
+        targetUids: List<Int>,
+        targetGroup: String
+    ): Long = io {
+        val body = mapOf(
+            "name" to name,
+            "endpoint_id" to endpointId,
+            "event_key" to eventKey,
+            "enabled" to if (enabled) 1 else 0,
+            "mode" to mode,
+            "delay_seconds" to delaySeconds,
+            "schedule_cron" to scheduleCron,
+            "title_template" to titleTemplate,
+            "content_template" to contentTemplate,
+            "link" to link,
+            "target_scope" to targetScope,
+            "target_uids" to targetUids,
+            "target_group" to targetGroup
+        )
+        if (id == 0L) {
+            AdminApi.post<Map<String, Long>>("/admin/system-messages/rules", body)["id"] ?: 0
+        } else {
+            AdminApi.put<Map<String, Long>>("/admin/system-messages/rules/$id", body)["id"] ?: 0
+        }
+    }
+
+    suspend fun deleteSystemRule(id: Long) {
+        io { AdminApi.delete<Unit>("/admin/system-messages/rules/$id") }
+    }
+
+    suspend fun saveSystemWebhook(
+        id: Long,
+        name: String,
+        url: String,
+        secret: String,
+        events: List<String>,
+        enabled: Boolean
+    ): Long = io {
+        val body = mapOf(
+            "name" to name,
+            "url" to url,
+            "secret" to secret,
+            "events" to events,
+            "enabled" to if (enabled) 1 else 0
+        )
+        if (id == 0L) {
+            AdminApi.post<Map<String, Long>>("/admin/system-messages/webhooks", body)["id"] ?: 0
+        } else {
+            AdminApi.put<Map<String, Long>>("/admin/system-messages/webhooks/$id", body)["id"] ?: 0
+        }
+    }
+
+    suspend fun deleteSystemWebhook(id: Long) {
+        io { AdminApi.delete<Unit>("/admin/system-messages/webhooks/$id") }
+    }
+
+    suspend fun systemTasks(page: Int, size: Int, status: String): SystemTaskPage = io {
+        val params = buildMap {
+            put("page", page.toString())
+            put("size", size.toString())
+            if (status.isNotBlank()) put("status", status)
+        }
+        AdminApi.get("/admin/system-messages/tasks", params)
+    }
+
+    suspend fun retrySystemTask(id: Long) {
+        io { AdminApi.post<Unit>("/admin/system-messages/tasks/$id/retry") }
+    }
+
+    suspend fun testSystemPush(
+        title: String,
+        content: String,
+        uids: List<Int>,
+        scope: String,
+        group: String,
+        link: String
+    ): SystemTestPushResult = io {
+        AdminApi.post(
+            "/admin/system-messages/test",
+            mapOf(
+                "title" to title,
+                "content" to content,
+                "uids" to uids,
+                "scope" to scope,
+                "group" to group,
+                "link" to link
+            )
+        )
+    }
+
     suspend fun latestAdminApp(version: String, build: Int): LatestAppResult = io {
         AdminApi.get(
             "/app/latest",

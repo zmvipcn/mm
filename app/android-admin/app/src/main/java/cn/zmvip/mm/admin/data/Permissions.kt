@@ -40,6 +40,10 @@ object Perm {
     const val SUBSCRIPTIONS_PUSH = "subscriptions.push"
     const val SUBSCRIPTIONS_DELETE = "subscriptions.delete"
 
+    const val SYSTEM_MESSAGES_VIEW = "system_messages.view"
+    const val SYSTEM_MESSAGES_EDIT = "system_messages.edit"
+    const val SYSTEM_MESSAGES_PUSH = "system_messages.push"
+
     const val SITES_VIEW = "sites.view"
     const val SITES_EDIT = "sites.edit"
 

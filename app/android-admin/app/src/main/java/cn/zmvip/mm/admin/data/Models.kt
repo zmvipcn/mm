@@ -362,3 +362,127 @@ fun subscriptionModuleLabel(type: String): String = when (type) {
     "button" -> "按钮"
     else -> type
 }
+
+data class SystemPushEndpoint(
+    val id: Long = 0,
+    @SerializedName("account_id") val accountId: Long = 0,
+    val name: String = "",
+    val slug: String = "",
+    val description: String = "",
+    val events: List<String>? = null,
+    val enabled: Int = 1,
+    @SerializedName("created_at") val createdAt: String? = null,
+    @SerializedName("updated_at") val updatedAt: String? = null
+) {
+    val isEnabled: Boolean get() = enabled == 1
+    val eventList: List<String> get() = events.orEmpty()
+}
+
+data class SystemPushRule(
+    val id: Long = 0,
+    @SerializedName("account_id") val accountId: Long = 0,
+    @SerializedName("endpoint_id") val endpointId: Long = 0,
+    val name: String = "",
+    @SerializedName("event_key") val eventKey: String = "",
+    val enabled: Int = 1,
+    val mode: String = "immediate",
+    @SerializedName("delay_seconds") val delaySeconds: Int = 0,
+    @SerializedName("schedule_cron") val scheduleCron: String = "",
+    @SerializedName("title_template") val titleTemplate: String = "",
+    @SerializedName("content_template") val contentTemplate: String = "",
+    val link: String = "",
+    @SerializedName("target_scope") val targetScope: String = "all",
+    @SerializedName("target_uids") val targetUids: List<Int>? = null,
+    @SerializedName("target_group") val targetGroup: String = "",
+    @SerializedName("created_at") val createdAt: String? = null,
+    @SerializedName("updated_at") val updatedAt: String? = null
+) {
+    val isEnabled: Boolean get() = enabled == 1
+    val uidList: List<Int> get() = targetUids.orEmpty()
+}
+
+data class SystemWebhookTarget(
+    val id: Long = 0,
+    @SerializedName("account_id") val accountId: Long = 0,
+    val name: String = "",
+    val url: String = "",
+    val secret: String = "",
+    val events: List<String>? = null,
+    val enabled: Int = 1,
+    @SerializedName("last_status") val lastStatus: String = "",
+    @SerializedName("last_error") val lastError: String = "",
+    @SerializedName("last_sent_at") val lastSentAt: String? = null,
+    @SerializedName("created_at") val createdAt: String? = null,
+    @SerializedName("updated_at") val updatedAt: String? = null
+) {
+    val isEnabled: Boolean get() = enabled == 1
+    val eventList: List<String> get() = events.orEmpty()
+}
+
+data class SystemPushTask(
+    val id: Long = 0,
+    @SerializedName("account_id") val accountId: Long = 0,
+    @SerializedName("rule_id") val ruleId: Long = 0,
+    @SerializedName("endpoint_id") val endpointId: Long = 0,
+    @SerializedName("event_key") val eventKey: String = "",
+    val title: String = "",
+    val content: String = "",
+    val link: String = "",
+    @SerializedName("target_scope") val targetScope: String = "all",
+    @SerializedName("target_uids") val targetUids: List<Int>? = null,
+    @SerializedName("target_group") val targetGroup: String = "",
+    val status: String = "pending",
+    @SerializedName("scheduled_at") val scheduledAt: String? = null,
+    @SerializedName("executed_at") val executedAt: String? = null,
+    val attempts: Int = 0,
+    @SerializedName("sent_count") val sentCount: Int = 0,
+    @SerializedName("last_error") val lastError: String = "",
+    @SerializedName("dedupe_key") val dedupeKey: String = "",
+    @SerializedName("created_at") val createdAt: String? = null
+)
+
+data class SystemEventDef(val key: String = "", val label: String = "")
+
+data class SystemTaskPage(
+    val list: List<SystemPushTask> = emptyList(),
+    val total: Int = 0,
+    val page: Int = 1,
+    val size: Int = 20
+)
+
+data class SystemMessagesConfig(
+    val account: SubscriptionAccount? = null,
+    val endpoints: List<SystemPushEndpoint> = emptyList(),
+    val rules: List<SystemPushRule> = emptyList(),
+    val webhooks: List<SystemWebhookTarget> = emptyList(),
+    val events: List<SystemEventDef> = emptyList(),
+    @SerializedName("open_path") val openPath: String = "/api/open/system-push",
+    @SerializedName("open_scope") val openScope: String = "notice"
+)
+
+data class SystemTestPushResult(
+    @SerializedName("task_id") val taskId: Long = 0,
+    val sent: Int = 0
+)
+
+fun systemModeLabel(mode: String): String = when (mode) {
+    "delayed" -> "延迟"
+    "scheduled" -> "定时"
+    else -> "即时"
+}
+
+fun systemTargetScopeLabel(scope: String): String = when (scope) {
+    "uids" -> "指定用户"
+    "group" -> "用户分组"
+    "request" -> "请求指定"
+    else -> "全部用户"
+}
+
+fun systemTaskStatusLabel(status: String): String = when (status) {
+    "sent" -> "已发送"
+    "failed" -> "失败"
+    "running" -> "发送中"
+    "pending" -> "待发送"
+    "skipped" -> "已跳过"
+    else -> status
+}

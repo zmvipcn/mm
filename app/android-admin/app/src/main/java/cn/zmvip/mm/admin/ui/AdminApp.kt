@@ -346,7 +346,17 @@ private const val PUBLIC_SITE_URL = "https://mm.zmvip.cn"
 private val tabs = listOf(
     TabSpec("概览", "管理概览", Icons.Rounded.Dashboard, listOf(Perm.DASHBOARD_VIEW)),
     TabSpec("用户", "用户管理", Icons.Rounded.People, listOf(Perm.USERS_VIEW)),
-    TabSpec("消息", "消息", Icons.Rounded.Email, listOf(Perm.NOTICES_VIEW, Perm.FEEDBACK_VIEW, Perm.SUBSCRIPTIONS_VIEW)),
+    TabSpec(
+        "消息",
+        "消息",
+        Icons.Rounded.Email,
+        listOf(
+            Perm.NOTICES_VIEW,
+            Perm.FEEDBACK_VIEW,
+            Perm.SUBSCRIPTIONS_VIEW,
+            Perm.SYSTEM_MESSAGES_VIEW
+        )
+    ),
     TabSpec("文件", "文件", Icons.Rounded.Folder, listOf(Perm.APPS_VIEW, Perm.FILES_VIEW)),
     TabSpec("更多", "更多", Icons.Rounded.Apps)
 )
@@ -482,6 +492,7 @@ private fun MessageTab(vm: MainViewModel) {
         if (vm.user?.hasPermission(Perm.NOTICES_VIEW) == true) add("notices")
         if (vm.user?.hasPermission(Perm.FEEDBACK_VIEW) == true) add("feedback")
         if (vm.user?.hasPermission(Perm.SUBSCRIPTIONS_VIEW) == true) add("subscriptions")
+        if (vm.user?.hasPermission(Perm.SYSTEM_MESSAGES_VIEW) == true) add("system_messages")
     }
     if (pages.isEmpty()) return
     val current = if (vm.messagePage in pages) vm.messagePage else pages.first()
@@ -507,12 +518,14 @@ private fun MessageTab(vm: MainViewModel) {
                 if ("notices" in pages) FilterChip("通知消息", current == "notices", { vm.selectMessagePage("notices") })
                 if ("feedback" in pages) FilterChip("用户反馈", current == "feedback", { vm.selectMessagePage("feedback") })
                 if ("subscriptions" in pages) FilterChip("订阅号", current == "subscriptions", { vm.selectMessagePage("subscriptions") })
+                if ("system_messages" in pages) FilterChip("系统消息", current == "system_messages", { vm.selectMessagePage("system_messages") })
             }
         }
         Box(modifier = Modifier.weight(1f)) {
             when (current) {
                 "feedback" -> FeedbackTab(vm)
                 "subscriptions" -> SubscriptionsTab(vm)
+                "system_messages" -> SystemMessagesTab(vm)
                 else -> NoticesTab(vm)
             }
         }
@@ -599,6 +612,7 @@ private fun headerTitle(vm: MainViewModel): String = when (vm.tab) {
     2 -> when (vm.messagePage) {
         "feedback" -> "用户反馈"
         "subscriptions" -> "订阅号"
+        "system_messages" -> "系统消息"
         else -> "通知消息"
     }
     3 -> if (vm.filePage == "files") "文件管理" else "客户端版本"

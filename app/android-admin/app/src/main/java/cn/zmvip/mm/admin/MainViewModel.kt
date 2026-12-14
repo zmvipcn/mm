@@ -31,6 +31,8 @@ import cn.zmvip.mm.admin.data.SubscriptionAccount
 import cn.zmvip.mm.admin.data.SubscriptionMenu
 import cn.zmvip.mm.admin.data.SubscriptionModule
 import cn.zmvip.mm.admin.data.SystemInfo
+import cn.zmvip.mm.admin.data.SystemMessagesConfig
+import cn.zmvip.mm.admin.data.SystemPushTask
 import cn.zmvip.mm.admin.data.UpdateDownloadPhase
 import cn.zmvip.mm.admin.data.UpdateDownloadState
 import cn.zmvip.mm.admin.data.UpdateDownloader
@@ -133,6 +135,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var subscriptionSaving by mutableStateOf(false)
         private set
     var subscriptionPushing by mutableStateOf(false)
+        private set
+
+    var systemMessages by mutableStateOf<SystemMessagesConfig?>(null)
+        private set
+    var systemMessagesLoading by mutableStateOf(false)
+        private set
+    var systemMessagesSaving by mutableStateOf(false)
+        private set
+    var systemTestRunning by mutableStateOf(false)
+        private set
+    var systemTasks by mutableStateOf<List<SystemPushTask>>(emptyList())
+        private set
+    var systemTaskTotal by mutableStateOf(0)
+        private set
+    var systemTaskPage by mutableStateOf(1)
+        private set
+    var systemTaskStatus by mutableStateOf("")
+        private set
+    var systemTasksLoading by mutableStateOf(false)
         private set
 
     val visibleSubscriptions: List<SubscriptionAccount>
@@ -345,6 +366,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         messagePage = "notices"
         subscriptions = emptyList()
         subscriptionFilter = "all"
+        systemMessages = null
+        systemTasks = emptyList()
+        systemTaskTotal = 0
+        systemTaskPage = 1
+        systemTaskStatus = ""
         notices = emptyList()
         noticeTotal = 0
         noticePage = 1
@@ -444,6 +470,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             "notices" -> viewModelScope.launch { loadNotices(true) }
             "feedback" -> viewModelScope.launch { loadFeedback(true) }
             "subscriptions" -> viewModelScope.launch { loadSubscriptions() }
+            "system_messages" -> viewModelScope.launch {
+                loadSystemMessages()
+                loadSystemTasks(true)
+            }
         }
     }
 
@@ -454,7 +484,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun canAccessTab(index: Int): Boolean = when (index) {
         0 -> user?.hasPermission(Perm.DASHBOARD_VIEW) == true
         1 -> user?.hasPermission(Perm.USERS_VIEW) == true
-        2 -> user?.hasAnyPermission(listOf(Perm.NOTICES_VIEW, Perm.FEEDBACK_VIEW, Perm.SUBSCRIPTIONS_VIEW)) == true
+        2 -> user?.hasAnyPermission(
+            listOf(
+                Perm.NOTICES_VIEW,
+                Perm.FEEDBACK_VIEW,
+                Perm.SUBSCRIPTIONS_VIEW,
+                Perm.SYSTEM_MESSAGES_VIEW
+            )
+        ) == true
         3 -> user?.hasAnyPermission(listOf(Perm.APPS_VIEW, Perm.FILES_VIEW)) == true
         else -> true
     }
@@ -463,11 +500,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         "notices" -> user?.hasPermission(Perm.NOTICES_VIEW) == true
         "feedback" -> user?.hasPermission(Perm.FEEDBACK_VIEW) == true
         "subscriptions" -> user?.hasPermission(Perm.SUBSCRIPTIONS_VIEW) == true
+        "system_messages" -> user?.hasPermission(Perm.SYSTEM_MESSAGES_VIEW) == true
         else -> false
     }
 
     private fun firstMessagePage(): String =
-        listOf("notices", "feedback", "subscriptions").firstOrNull { canAccessMessagePage(it) } ?: ""
+        listOf("notices", "feedback", "subscriptions", "system_messages").firstOrNull { canAccessMessagePage(it) } ?: ""
 
     private fun canAccessFilePage(page: String): Boolean = when (page) {
         "apps" -> user?.hasPermission(Perm.APPS_VIEW) == true
@@ -642,6 +680,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 2 -> when (messagePage) {
                     "notices" -> loadNotices(true)
                     "feedback" -> loadFeedback(true)
+                    "system_messages" -> {
+                        loadSystemMessages()
+                        loadSystemTasks(true)
+                    }
                     else -> loadSubscriptions()
                 }
                 3 -> if (filePage == "apps") loadApps() else loadFiles()
@@ -1096,6 +1138,252 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 onDone(message)
             } finally {
                 subscriptionPushing = false
+            }
+        }
+    }
+
+    fun loadSystemMessages() {
+        if (systemMessagesLoading) return
+        viewModelScope.launch {
+            systemMessagesLoading = true
+            try {
+                systemMessages = repo.systemMessages()
+            } catch (e: Exception) {
+                error = friendly(e)
+            } finally {
+                systemMessagesLoading = false
+            }
+        }
+    }
+
+    fun loadSystemTasks(reset: Boolean = false) {
+        if (systemTasksLoading) return
+        if (!reset && systemTasks.size >= systemTaskTotal) return
+        val nextPage = if (reset) 1 else systemTaskPage + 1
+        viewModelScope.launch {
+            systemTasksLoading = true
+            try {
+                val page = repo.systemTasks(nextPage, 20, systemTaskStatus)
+                systemTaskPage = page.page
+                systemTaskTotal = page.total
+                systemTasks = if (reset) page.list else systemTasks + page.list
+            } catch (e: Exception) {
+                error = friendly(e)
+            } finally {
+                systemTasksLoading = false
+            }
+        }
+    }
+
+    fun selectSystemTaskStatus(status: String) {
+        systemTaskStatus = status
+        systemTaskPage = 0
+        loadSystemTasks(true)
+    }
+
+    fun saveSystemEndpoint(
+        id: Long,
+        name: String,
+        slug: String,
+        description: String,
+        events: List<String>,
+        enabled: Boolean,
+        onDone: (String?) -> Unit
+    ) {
+        if (systemMessagesSaving) return
+        viewModelScope.launch {
+            systemMessagesSaving = true
+            try {
+                repo.saveSystemEndpoint(id, name.trim(), slug.trim(), description.trim(), events, enabled)
+                notice = "推送接口已保存"
+                onDone(null)
+                loadSystemMessages()
+            } catch (e: Exception) {
+                val message = friendly(e)
+                error = message
+                onDone(message)
+            } finally {
+                systemMessagesSaving = false
+            }
+        }
+    }
+
+    fun deleteSystemEndpoint(id: Long) {
+        viewModelScope.launch {
+            try {
+                repo.deleteSystemEndpoint(id)
+                notice = "推送接口已删除"
+                loadSystemMessages()
+            } catch (e: Exception) {
+                error = friendly(e)
+            }
+        }
+    }
+
+    fun toggleSystemEndpoint(item: cn.zmvip.mm.admin.data.SystemPushEndpoint) {
+        viewModelScope.launch {
+            try {
+                repo.saveSystemEndpoint(
+                    item.id, item.name, item.slug, item.description, item.eventList, !item.isEnabled
+                )
+                loadSystemMessages()
+            } catch (e: Exception) {
+                error = friendly(e)
+            }
+        }
+    }
+
+    fun saveSystemRule(
+        id: Long,
+        name: String,
+        endpointId: Long,
+        eventKey: String,
+        enabled: Boolean,
+        mode: String,
+        delaySeconds: Int,
+        scheduleCron: String,
+        titleTemplate: String,
+        contentTemplate: String,
+        link: String,
+        targetScope: String,
+        targetUids: List<Int>,
+        targetGroup: String,
+        onDone: (String?) -> Unit
+    ) {
+        if (systemMessagesSaving) return
+        viewModelScope.launch {
+            systemMessagesSaving = true
+            try {
+                repo.saveSystemRule(
+                    id, name.trim(), endpointId, eventKey.trim(), enabled, mode, delaySeconds,
+                    scheduleCron.trim(), titleTemplate, contentTemplate, link.trim(), targetScope,
+                    targetUids, targetGroup
+                )
+                notice = "推送规则已保存"
+                onDone(null)
+                loadSystemMessages()
+            } catch (e: Exception) {
+                val message = friendly(e)
+                error = message
+                onDone(message)
+            } finally {
+                systemMessagesSaving = false
+            }
+        }
+    }
+
+    fun deleteSystemRule(id: Long) {
+        viewModelScope.launch {
+            try {
+                repo.deleteSystemRule(id)
+                notice = "推送规则已删除"
+                loadSystemMessages()
+            } catch (e: Exception) {
+                error = friendly(e)
+            }
+        }
+    }
+
+    fun toggleSystemRule(item: cn.zmvip.mm.admin.data.SystemPushRule) {
+        viewModelScope.launch {
+            try {
+                repo.saveSystemRule(
+                    item.id, item.name, item.endpointId, item.eventKey, !item.isEnabled, item.mode,
+                    item.delaySeconds, item.scheduleCron, item.titleTemplate, item.contentTemplate,
+                    item.link, item.targetScope, item.uidList, item.targetGroup
+                )
+                loadSystemMessages()
+            } catch (e: Exception) {
+                error = friendly(e)
+            }
+        }
+    }
+
+    fun saveSystemWebhook(
+        id: Long,
+        name: String,
+        url: String,
+        secret: String,
+        events: List<String>,
+        enabled: Boolean,
+        onDone: (String?) -> Unit
+    ) {
+        if (systemMessagesSaving) return
+        viewModelScope.launch {
+            systemMessagesSaving = true
+            try {
+                repo.saveSystemWebhook(id, name.trim(), url.trim(), secret.trim(), events, enabled)
+                notice = "转发配置已保存"
+                onDone(null)
+                loadSystemMessages()
+            } catch (e: Exception) {
+                val message = friendly(e)
+                error = message
+                onDone(message)
+            } finally {
+                systemMessagesSaving = false
+            }
+        }
+    }
+
+    fun deleteSystemWebhook(id: Long) {
+        viewModelScope.launch {
+            try {
+                repo.deleteSystemWebhook(id)
+                notice = "转发配置已删除"
+                loadSystemMessages()
+            } catch (e: Exception) {
+                error = friendly(e)
+            }
+        }
+    }
+
+    fun toggleSystemWebhook(item: cn.zmvip.mm.admin.data.SystemWebhookTarget) {
+        viewModelScope.launch {
+            try {
+                repo.saveSystemWebhook(item.id, item.name, item.url, item.secret, item.eventList, !item.isEnabled)
+                loadSystemMessages()
+            } catch (e: Exception) {
+                error = friendly(e)
+            }
+        }
+    }
+
+    fun testSystemPush(
+        title: String,
+        content: String,
+        uids: List<Int>,
+        scope: String,
+        group: String,
+        link: String,
+        onDone: (Int?, String?) -> Unit
+    ) {
+        if (systemTestRunning) return
+        viewModelScope.launch {
+            systemTestRunning = true
+            try {
+                val result = repo.testSystemPush(title, content, uids, scope, group, link)
+                notice = "测试推送已发送给 ${result.sent} 位用户"
+                onDone(result.sent, null)
+                loadSystemTasks(true)
+            } catch (e: Exception) {
+                val message = friendly(e)
+                error = message
+                onDone(null, message)
+            } finally {
+                systemTestRunning = false
+            }
+        }
+    }
+
+    fun retrySystemTask(id: Long) {
+        viewModelScope.launch {
+            try {
+                repo.retrySystemTask(id)
+                notice = "已重新发送"
+                loadSystemTasks(true)
+            } catch (e: Exception) {
+                error = friendly(e)
             }
         }
     }
