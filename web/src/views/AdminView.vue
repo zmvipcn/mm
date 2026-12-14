@@ -269,6 +269,7 @@
 
       <AdminMessages v-else-if="menu === 'messages'" :tab="messagesTab" />
       <AdminSubscriptions v-else-if="menu === 'subscriptions'" />
+      <AdminSystemMessages v-else-if="menu === 'system_messages'" />
       <AdminFilesHub v-else-if="menu === 'files'" :tab="filesTab" />
       <AdminSiteAuth v-else-if="menu === 'sites'" />
       <AdminSettings v-else-if="menu === 'settings'" />
@@ -442,6 +443,7 @@ import AdminMessages from './admin/AdminMessages.vue'
 import AdminFilesHub from './admin/AdminFilesHub.vue'
 import AdminSiteAuth from './admin/AdminSiteAuth.vue'
 import AdminSubscriptions from './admin/AdminSubscriptions.vue'
+import AdminSystemMessages from './admin/AdminSystemMessages.vue'
 import AdminPush from './admin/AdminPush.vue'
 import AdminPermissions from './admin/AdminPermissions.vue'
 
@@ -468,6 +470,7 @@ type MenuKey =
   | 'users'
   | 'messages'
   | 'subscriptions'
+  | 'system_messages'
   | 'files'
   | 'sites'
   | 'api'
@@ -493,6 +496,7 @@ const allMenus: MenuItem[] = [
     permission: ['notices.view', 'feedback.view']
   },
   { key: 'subscriptions', label: '订阅号', icon: Promotion, permission: 'subscriptions.view' },
+  { key: 'system_messages', label: '系统消息', icon: Bell, permission: 'system_messages.view' },
   {
     key: 'files',
     label: '文件',
