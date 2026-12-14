@@ -470,10 +470,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             "notices" -> viewModelScope.launch { loadNotices(true) }
             "feedback" -> viewModelScope.launch { loadFeedback(true) }
             "subscriptions" -> viewModelScope.launch { loadSubscriptions() }
-            "system_messages" -> viewModelScope.launch {
-                loadSystemMessages()
-                loadSystemTasks(true)
-            }
         }
     }
 
@@ -484,14 +480,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun canAccessTab(index: Int): Boolean = when (index) {
         0 -> user?.hasPermission(Perm.DASHBOARD_VIEW) == true
         1 -> user?.hasPermission(Perm.USERS_VIEW) == true
-        2 -> user?.hasAnyPermission(
-            listOf(
-                Perm.NOTICES_VIEW,
-                Perm.FEEDBACK_VIEW,
-                Perm.SUBSCRIPTIONS_VIEW,
-                Perm.SYSTEM_MESSAGES_VIEW
-            )
-        ) == true
+        2 -> user?.hasAnyPermission(listOf(Perm.NOTICES_VIEW, Perm.FEEDBACK_VIEW, Perm.SUBSCRIPTIONS_VIEW)) == true
         3 -> user?.hasAnyPermission(listOf(Perm.APPS_VIEW, Perm.FILES_VIEW)) == true
         else -> true
     }
@@ -500,12 +489,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         "notices" -> user?.hasPermission(Perm.NOTICES_VIEW) == true
         "feedback" -> user?.hasPermission(Perm.FEEDBACK_VIEW) == true
         "subscriptions" -> user?.hasPermission(Perm.SUBSCRIPTIONS_VIEW) == true
-        "system_messages" -> user?.hasPermission(Perm.SYSTEM_MESSAGES_VIEW) == true
         else -> false
     }
 
     private fun firstMessagePage(): String =
-        listOf("notices", "feedback", "subscriptions", "system_messages").firstOrNull { canAccessMessagePage(it) } ?: ""
+        listOf("notices", "feedback", "subscriptions").firstOrNull { canAccessMessagePage(it) } ?: ""
 
     private fun canAccessFilePage(page: String): Boolean = when (page) {
         "apps" -> user?.hasPermission(Perm.APPS_VIEW) == true
@@ -680,10 +668,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 2 -> when (messagePage) {
                     "notices" -> loadNotices(true)
                     "feedback" -> loadFeedback(true)
-                    "system_messages" -> {
-                        loadSystemMessages()
-                        loadSystemTasks(true)
-                    }
                     else -> loadSubscriptions()
                 }
                 3 -> if (filePage == "apps") loadApps() else loadFiles()

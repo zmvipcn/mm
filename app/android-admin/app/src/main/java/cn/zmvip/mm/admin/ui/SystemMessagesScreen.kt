@@ -96,6 +96,11 @@ internal fun SystemMessagesTab(vm: MainViewModel) {
     LaunchedEffect(Unit) {
         if (vm.systemMessages == null) vm.loadSystemMessages()
     }
+    LaunchedEffect(page) {
+        if (page == "tasks" && vm.systemTasks.isEmpty() && !vm.systemTasksLoading) {
+            vm.loadSystemTasks(true)
+        }
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
@@ -259,6 +264,39 @@ internal fun SystemMessagesTab(vm: MainViewModel) {
             onConfirm = { vm.deleteSystemWebhook(item.id); deleteWebhook = null },
             onDismiss = { deleteWebhook = null }
         )
+    }
+}
+
+@Composable
+internal fun SystemMessagesDialog(vm: MainViewModel, onDismiss: () -> Unit) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .padding(12.dp)
+                .fillMaxWidth()
+                .fillMaxHeight(0.92f),
+            shape = RoundedCornerShape(20.dp),
+            color = Color(0xFFF8FAFC)
+        ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 8.dp, top = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("系统订阅号 · 系统消息", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        Text("推送接口、规则、转发与发送记录", fontSize = 10.5.sp, color = smMuted)
+                    }
+                    TextButton(onClick = onDismiss) { Text("关闭") }
+                }
+                SystemMessagesTab(vm)
+            }
+        }
     }
 }
 

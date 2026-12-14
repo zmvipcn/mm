@@ -397,9 +397,11 @@ private fun ManageSubscriptionDialog(vm: MainViewModel, item: SubscriptionAccoun
     var savingModules by remember { mutableStateOf(false) }
     var errorText by remember { mutableStateOf<String?>(null) }
     var pushOpen by remember { mutableStateOf(false) }
+    var systemOpen by remember { mutableStateOf(false) }
     val canEdit = vm.user?.hasPermission(Perm.SUBSCRIPTIONS_EDIT) == true
     val canModules = vm.user?.hasPermission(Perm.SUBSCRIPTIONS_MODULES) == true
     val canPush = vm.user?.hasPermission(Perm.SUBSCRIPTIONS_PUSH) == true
+    val canSystem = vm.user?.hasPermission(Perm.SYSTEM_MESSAGES_VIEW) == true
 
     LaunchedEffect(item.id) {
         vm.fetchSubscription(item.id) { data, err ->
@@ -529,6 +531,35 @@ private fun ManageSubscriptionDialog(vm: MainViewModel, item: SubscriptionAccoun
                                             onClick = { errorText = null; pushOpen = true },
                                             shape = RoundedCornerShape(10.dp)
                                         ) { Text("推送消息", fontSize = 11.sp) }
+                                    }
+                                }
+                            }
+
+                            if (item.isSystem && canSystem) {
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = Color(0xFFEEF2FF)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("系统消息推送", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                            Text(
+                                                "888 等项目的推送接口、规则、定时与 Webhook 转发",
+                                                fontSize = 10.sp,
+                                                color = muted,
+                                                modifier = Modifier.padding(top = 2.dp)
+                                            )
+                                        }
+                                        Button(
+                                            onClick = { systemOpen = true },
+                                            shape = RoundedCornerShape(10.dp),
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                            modifier = Modifier.height(30.dp)
+                                        ) { Text("配置", fontSize = 11.sp) }
                                     }
                                 }
                             }
@@ -732,6 +763,10 @@ private fun ManageSubscriptionDialog(vm: MainViewModel, item: SubscriptionAccoun
             item = detail ?: item,
             onDismiss = { pushOpen = false }
         )
+    }
+
+    if (systemOpen) {
+        SystemMessagesDialog(vm = vm, onDismiss = { systemOpen = false })
     }
 }
 
