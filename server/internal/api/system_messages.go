@@ -148,6 +148,51 @@ func systemAccountID(db systemQueryDB) (int64, error) {
 	return sub.ID, nil
 }
 
+func systemAccountByID(db systemQueryDB, id int64) (*model.SubscriptionAccount, error) {
+	var sub model.SubscriptionAccount
+	err := db.QueryRow(`SELECT id, name, avatar, description, type, status, sort, created_at, updated_at
+		FROM subscription_accounts WHERE id = ? AND type = 'system'`, id).
+		Scan(&sub.ID, &sub.Name, &sub.Avatar, &sub.Description, &sub.Type, &sub.Status, &sub.Sort,
+			&sub.CreatedAt, &sub.UpdatedAt)
+	if err != nil {
+		return nil, err
+	}
+	return &sub, nil
+}
+
+func systemAccountIDs(db systemQueryDB) ([]int64, error) {
+	rows, err := db.Query("SELECT id FROM subscription_accounts WHERE type = 'system' ORDER BY id ASC")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	ids := make([]int64, 0)
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
+func (a *App) systemAccountForRequest(c *gin.Context) (*model.SubscriptionAccount, error) {
+	id := int64(atoiDefault(c.Query("account_id"), 0))
+	if id > 0 {
+		return systemAccountByID(a.DB, id)
+	}
+	return systemAccount(a.DB)
+}
+
+func (a *App) requestSystemAccountID(c *gin.Context) (int64, error) {
+	sub, err := a.systemAccountForRequest(c)
+	if err != nil {
+		return 0, err
+	}
+	return sub.ID, nil
+}
+
 // ---------------------------------------------------------------------------
 // 通用工具
 // ---------------------------------------------------------------------------
@@ -277,7 +322,7 @@ func renderSystemTemplate(tpl string, req systemPushReq) string {
 // ---------------------------------------------------------------------------
 
 func (a *App) AdminGetSystemMessages(c *gin.Context) {
-	sub, err := systemAccount(a.DB)
+	sub, err := a.systemAccountForRequest(c)
 	if err == sql.ErrNoRows {
 		util.NotFound(c, "系统订阅号不存在")
 		return
@@ -403,7 +448,7 @@ type systemEndpointReq struct {
 }
 
 func (a *App) AdminSaveSystemEndpoint(c *gin.Context) {
-	accountID, err := systemAccountID(a.DB)
+	accountID, err := a.requestSystemAccountID(c)
 	if err != nil {
 		util.ServerError(c, "系统订阅号不存在")
 		return
@@ -471,7 +516,7 @@ func (a *App) AdminSaveSystemEndpoint(c *gin.Context) {
 }
 
 func (a *App) AdminDeleteSystemEndpoint(c *gin.Context) {
-	accountID, _ := systemAccountID(a.DB)
+	accountID, _ := a.requestSystemAccountID(c)
 	id, _ := strconv.ParseInt(c.Param("id"), 10, 64)
 	if _, err := a.DB.Exec("DELETE FROM system_push_endpoints WHERE id = ? AND account_id = ?", id, accountID); err != nil {
 		util.ServerError(c, "删除推送接口失败")
@@ -509,7 +554,7 @@ func validSystemTargetScope(scope string) bool {
 }
 
 func (a *App) AdminSaveSystemRule(c *gin.Context) {
-	accountID, err := systemAccountID(a.DB)
+	accountID, err := a.requestSystemAccountID(c)
 	if err != nil {
 		util.ServerError(c, "系统订阅号不存在")
 		return
@@ -623,7 +668,7 @@ func (a *App) AdminSaveSystemRule(c *gin.Context) {
 }
 
 func (a *App) AdminDeleteSystemRule(c *gin.Context) {
-	accountID, _ := systemAccountID(a.DB)
+	accountID, _ := a.requestSystemAccountID(c)
 	id, _ := strconv.ParseInt(c.Param("id"), 10, 64)
 	if _, err := a.DB.Exec("DELETE FROM system_push_rules WHERE id = ? AND account_id = ?", id, accountID); err != nil {
 		util.ServerError(c, "删除推送规则失败")
@@ -645,7 +690,7 @@ type systemWebhookReq struct {
 }
 
 func (a *App) AdminSaveSystemWebhook(c *gin.Context) {
-	accountID, err := systemAccountID(a.DB)
+	accountID, err := a.requestSystemAccountID(c)
 	if err != nil {
 		util.ServerError(c, "系统订阅号不存在")
 		return
@@ -709,7 +754,7 @@ func (a *App) AdminSaveSystemWebhook(c *gin.Context) {
 }
 
 func (a *App) AdminDeleteSystemWebhook(c *gin.Context) {
-	accountID, _ := systemAccountID(a.DB)
+	accountID, _ := a.requestSystemAccountID(c)
 	id, _ := strconv.ParseInt(c.Param("id"), 10, 64)
 	if _, err := a.DB.Exec("DELETE FROM system_webhook_targets WHERE id = ? AND account_id = ?", id, accountID); err != nil {
 		util.ServerError(c, "删除转发配置失败")
@@ -723,7 +768,7 @@ func (a *App) AdminDeleteSystemWebhook(c *gin.Context) {
 // ---------------------------------------------------------------------------
 
 func (a *App) AdminListSystemTasks(c *gin.Context) {
-	accountID, err := systemAccountID(a.DB)
+	accountID, err := a.requestSystemAccountID(c)
 	if err != nil {
 		util.ServerError(c, "系统订阅号不存在")
 		return
@@ -794,7 +839,7 @@ type systemTestPushReq struct {
 }
 
 func (a *App) AdminTestSystemPush(c *gin.Context) {
-	accountID, err := systemAccountID(a.DB)
+	accountID, err := a.requestSystemAccountID(c)
 	if err != nil {
 		util.ServerError(c, "系统订阅号不存在")
 		return
@@ -852,7 +897,7 @@ func (a *App) AdminTestSystemPush(c *gin.Context) {
 }
 
 func (a *App) AdminRetrySystemTask(c *gin.Context) {
-	accountID, _ := systemAccountID(a.DB)
+	accountID, _ := a.requestSystemAccountID(c)
 	id, _ := strconv.ParseInt(c.Param("id"), 10, 64)
 	res, err := a.DB.Exec(`UPDATE system_push_tasks SET status = 'pending', attempts = 0,
 		last_error = '', scheduled_at = NOW() WHERE id = ? AND account_id = ?`, id, accountID)
@@ -903,17 +948,13 @@ func (a *App) OpenSystemPush(c *gin.Context) {
 		util.Forbidden(c, "该网站未获得系统消息推送授权")
 		return
 	}
-	accountID, err := systemAccountID(a.DB)
-	if err != nil {
-		util.ServerError(c, "系统订阅号不存在")
-		return
-	}
 	slug := strings.TrimSpace(c.Param("slug"))
+	var accountID int64
 	var endpointID int64
 	if slug != "" {
 		var enabled int
-		err := a.DB.QueryRow("SELECT id, enabled FROM system_push_endpoints WHERE account_id = ? AND slug = ?",
-			accountID, slug).Scan(&endpointID, &enabled)
+		err := a.DB.QueryRow("SELECT id, account_id, enabled FROM system_push_endpoints WHERE slug = ?", slug).
+			Scan(&endpointID, &accountID, &enabled)
 		if err == sql.ErrNoRows {
 			util.NotFound(c, "推送接口不存在")
 			return
@@ -924,6 +965,13 @@ func (a *App) OpenSystemPush(c *gin.Context) {
 		}
 		if enabled != 1 {
 			util.Forbidden(c, "推送接口已停用")
+			return
+		}
+	} else {
+		var err error
+		accountID, err = systemAccountID(a.DB)
+		if err != nil {
+			util.ServerError(c, "系统订阅号不存在")
 			return
 		}
 	}
@@ -1164,7 +1212,10 @@ func (a *App) processSystemTask(id int64) {
 }
 
 func (a *App) deliverSystemTask(task *systemPushTask) (int, error) {
-	sub, err := systemAccount(a.DB)
+	sub, err := systemAccountByID(a.DB, task.AccountID)
+	if err != nil {
+		sub, err = systemAccount(a.DB)
+	}
 	if err != nil {
 		return 0, fmt.Errorf("系统订阅号不存在")
 	}
@@ -1331,38 +1382,39 @@ func systemWebhookMatches(raw json.RawMessage, event string) bool {
 // ---------------------------------------------------------------------------
 
 func (a *App) enqueueScheduledSystemRules(now time.Time) {
-	accountID, err := systemAccountID(a.DB)
-	if err != nil {
-		return
-	}
-	rules, err := a.listSystemRules(accountID)
+	accountIDs, err := systemAccountIDs(a.DB)
 	if err != nil {
 		return
 	}
 	emptyReq := systemPushReq{}
-	for _, rule := range rules {
-		if rule.Enabled != 1 || rule.Mode != "scheduled" || strings.TrimSpace(rule.ScheduleCron) == "" {
-			continue
-		}
-		cron, err := parseSystemCron(rule.ScheduleCron)
-		if err != nil || !cron.matches(now) {
-			continue
-		}
-		title := renderSystemTemplate(rule.TitleTemplate, emptyReq)
-		content := renderSystemTemplate(rule.ContentTemplate, emptyReq)
-		if strings.TrimSpace(content) == "" {
-			content = strings.TrimSpace(rule.ContentTemplate)
-		}
-		if strings.TrimSpace(content) == "" {
-			continue
-		}
-		link := renderSystemTemplate(rule.Link, emptyReq)
-		dedupe := fmt.Sprintf("rule:%d:%s", rule.ID, now.Format("200601021504"))
-		extra, _ := json.Marshal(gin.H{"source": "schedule", "cron": rule.ScheduleCron})
-		_, _, err = a.insertSystemTask(accountID, rule.ID, rule.EndpointID, "schedule", title, content,
-			link, rule.TargetScope, rule.TargetUIDs, rule.TargetGroup, extra, now, dedupe)
+	for _, accountID := range accountIDs {
+		rules, err := a.listSystemRules(accountID)
 		if err != nil {
-			log.Printf("system push: schedule rule=%d err=%v", rule.ID, err)
+			continue
+		}
+		for _, rule := range rules {
+			if rule.Enabled != 1 || rule.Mode != "scheduled" || strings.TrimSpace(rule.ScheduleCron) == "" {
+				continue
+			}
+			cron, err := parseSystemCron(rule.ScheduleCron)
+			if err != nil || !cron.matches(now) {
+				continue
+			}
+			title := renderSystemTemplate(rule.TitleTemplate, emptyReq)
+			content := renderSystemTemplate(rule.ContentTemplate, emptyReq)
+			if strings.TrimSpace(content) == "" {
+				content = strings.TrimSpace(rule.ContentTemplate)
+			}
+			if strings.TrimSpace(content) == "" {
+				continue
+			}
+			link := renderSystemTemplate(rule.Link, emptyReq)
+			dedupe := fmt.Sprintf("rule:%d:%s", rule.ID, now.Format("200601021504"))
+			extra, _ := json.Marshal(gin.H{"source": "schedule", "cron": rule.ScheduleCron})
+			if _, _, err := a.insertSystemTask(accountID, rule.ID, rule.EndpointID, "schedule", title, content,
+				link, rule.TargetScope, rule.TargetUIDs, rule.TargetGroup, extra, now, dedupe); err != nil {
+				log.Printf("system push: schedule rule=%d err=%v", rule.ID, err)
+			}
 		}
 	}
 }

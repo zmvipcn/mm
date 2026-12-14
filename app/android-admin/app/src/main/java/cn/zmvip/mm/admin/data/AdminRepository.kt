@@ -396,11 +396,15 @@ class AdminRepository(private val session: AdminSession) {
         io { AdminApi.post<Unit>("/admin/apps/$id/offline") }
     }
 
-    suspend fun systemMessages(): SystemMessagesConfig = io {
-        AdminApi.get("/admin/system-messages")
+    private fun acct(accountId: Long): String =
+        if (accountId > 0) "?account_id=$accountId" else ""
+
+    suspend fun systemMessages(accountId: Long): SystemMessagesConfig = io {
+        AdminApi.get("/admin/system-messages", mapOf("account_id" to accountId.toString()))
     }
 
     suspend fun saveSystemEndpoint(
+        accountId: Long,
         id: Long,
         name: String,
         slug: String,
@@ -416,17 +420,18 @@ class AdminRepository(private val session: AdminSession) {
             "enabled" to if (enabled) 1 else 0
         )
         if (id == 0L) {
-            AdminApi.post<Map<String, Long>>("/admin/system-messages/endpoints", body)["id"] ?: 0
+            AdminApi.post<Map<String, Long>>("/admin/system-messages/endpoints" + acct(accountId), body)["id"] ?: 0
         } else {
-            AdminApi.put<Map<String, Long>>("/admin/system-messages/endpoints/$id", body)["id"] ?: 0
+            AdminApi.put<Map<String, Long>>("/admin/system-messages/endpoints/$id" + acct(accountId), body)["id"] ?: 0
         }
     }
 
-    suspend fun deleteSystemEndpoint(id: Long) {
-        io { AdminApi.delete<Unit>("/admin/system-messages/endpoints/$id") }
+    suspend fun deleteSystemEndpoint(accountId: Long, id: Long) {
+        io { AdminApi.delete<Unit>("/admin/system-messages/endpoints/$id" + acct(accountId)) }
     }
 
     suspend fun saveSystemRule(
+        accountId: Long,
         id: Long,
         name: String,
         endpointId: Long,
@@ -458,17 +463,18 @@ class AdminRepository(private val session: AdminSession) {
             "target_group" to targetGroup
         )
         if (id == 0L) {
-            AdminApi.post<Map<String, Long>>("/admin/system-messages/rules", body)["id"] ?: 0
+            AdminApi.post<Map<String, Long>>("/admin/system-messages/rules" + acct(accountId), body)["id"] ?: 0
         } else {
-            AdminApi.put<Map<String, Long>>("/admin/system-messages/rules/$id", body)["id"] ?: 0
+            AdminApi.put<Map<String, Long>>("/admin/system-messages/rules/$id" + acct(accountId), body)["id"] ?: 0
         }
     }
 
-    suspend fun deleteSystemRule(id: Long) {
-        io { AdminApi.delete<Unit>("/admin/system-messages/rules/$id") }
+    suspend fun deleteSystemRule(accountId: Long, id: Long) {
+        io { AdminApi.delete<Unit>("/admin/system-messages/rules/$id" + acct(accountId)) }
     }
 
     suspend fun saveSystemWebhook(
+        accountId: Long,
         id: Long,
         name: String,
         url: String,
@@ -484,18 +490,19 @@ class AdminRepository(private val session: AdminSession) {
             "enabled" to if (enabled) 1 else 0
         )
         if (id == 0L) {
-            AdminApi.post<Map<String, Long>>("/admin/system-messages/webhooks", body)["id"] ?: 0
+            AdminApi.post<Map<String, Long>>("/admin/system-messages/webhooks" + acct(accountId), body)["id"] ?: 0
         } else {
-            AdminApi.put<Map<String, Long>>("/admin/system-messages/webhooks/$id", body)["id"] ?: 0
+            AdminApi.put<Map<String, Long>>("/admin/system-messages/webhooks/$id" + acct(accountId), body)["id"] ?: 0
         }
     }
 
-    suspend fun deleteSystemWebhook(id: Long) {
-        io { AdminApi.delete<Unit>("/admin/system-messages/webhooks/$id") }
+    suspend fun deleteSystemWebhook(accountId: Long, id: Long) {
+        io { AdminApi.delete<Unit>("/admin/system-messages/webhooks/$id" + acct(accountId)) }
     }
 
-    suspend fun systemTasks(page: Int, size: Int, status: String): SystemTaskPage = io {
+    suspend fun systemTasks(accountId: Long, page: Int, size: Int, status: String): SystemTaskPage = io {
         val params = buildMap {
+            put("account_id", accountId.toString())
             put("page", page.toString())
             put("size", size.toString())
             if (status.isNotBlank()) put("status", status)
@@ -503,11 +510,12 @@ class AdminRepository(private val session: AdminSession) {
         AdminApi.get("/admin/system-messages/tasks", params)
     }
 
-    suspend fun retrySystemTask(id: Long) {
-        io { AdminApi.post<Unit>("/admin/system-messages/tasks/$id/retry") }
+    suspend fun retrySystemTask(accountId: Long, id: Long) {
+        io { AdminApi.post<Unit>("/admin/system-messages/tasks/$id/retry" + acct(accountId)) }
     }
 
     suspend fun testSystemPush(
+        accountId: Long,
         title: String,
         content: String,
         uids: List<Int>,
@@ -516,7 +524,7 @@ class AdminRepository(private val session: AdminSession) {
         link: String
     ): SystemTestPushResult = io {
         AdminApi.post(
-            "/admin/system-messages/test",
+            "/admin/system-messages/test" + acct(accountId),
             mapOf(
                 "title" to title,
                 "content" to content,

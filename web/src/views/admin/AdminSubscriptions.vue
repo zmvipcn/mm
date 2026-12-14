@@ -148,7 +148,7 @@
         </div>
 
         <div v-if="current.type === 'system' && can('system_messages.view')" class="manage-section">
-          <AdminSystemMessages />
+          <AdminSystemMessages :account-id="current.id" />
         </div>
 
         <div class="manage-section">

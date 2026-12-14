@@ -233,31 +233,52 @@ export const adminApi = {
     http.put<any, SubscriptionAccount>(`/admin/subscriptions/${id}/modules`, { modules }),
   pushSubscription: (id: number, payload: { title: string; content: string }) =>
     http.post<any, { sent: number }>(`/admin/subscriptions/${id}/push`, payload),
-  systemMessages: () => http.get<any, SystemMessageConfig>('/admin/system-messages'),
-  saveSystemEndpoint: (id: number, payload: Record<string, any>) =>
-    id
-      ? http.put<any, { id: number }>(`/admin/system-messages/endpoints/${id}`, payload)
-      : http.post<any, { id: number }>('/admin/system-messages/endpoints', payload),
-  deleteSystemEndpoint: (id: number) => http.delete(`/admin/system-messages/endpoints/${id}`),
-  saveSystemRule: (id: number, payload: Record<string, any>) =>
-    id
-      ? http.put<any, { id: number }>(`/admin/system-messages/rules/${id}`, payload)
-      : http.post<any, { id: number }>('/admin/system-messages/rules', payload),
-  deleteSystemRule: (id: number) => http.delete(`/admin/system-messages/rules/${id}`),
-  saveSystemWebhook: (id: number, payload: Record<string, any>) =>
-    id
-      ? http.put<any, { id: number }>(`/admin/system-messages/webhooks/${id}`, payload)
-      : http.post<any, { id: number }>('/admin/system-messages/webhooks', payload),
-  deleteSystemWebhook: (id: number) => http.delete(`/admin/system-messages/webhooks/${id}`),
+  systemMessages: (accountId?: number) =>
+    http.get<any, SystemMessageConfig>(
+      '/admin/system-messages',
+      accountId ? { params: { account_id: accountId } } : undefined
+    ),
+  saveSystemEndpoint: (id: number, payload: Record<string, any>, accountId?: number) => {
+    const config = accountId ? { params: { account_id: accountId } } : undefined
+    return id
+      ? http.put<any, { id: number }>(`/admin/system-messages/endpoints/${id}`, payload, config)
+      : http.post<any, { id: number }>('/admin/system-messages/endpoints', payload, config)
+  },
+  deleteSystemEndpoint: (id: number, accountId?: number) =>
+    http.delete(`/admin/system-messages/endpoints/${id}`, accountId ? { params: { account_id: accountId } } : undefined),
+  saveSystemRule: (id: number, payload: Record<string, any>, accountId?: number) => {
+    const config = accountId ? { params: { account_id: accountId } } : undefined
+    return id
+      ? http.put<any, { id: number }>(`/admin/system-messages/rules/${id}`, payload, config)
+      : http.post<any, { id: number }>('/admin/system-messages/rules', payload, config)
+  },
+  deleteSystemRule: (id: number, accountId?: number) =>
+    http.delete(`/admin/system-messages/rules/${id}`, accountId ? { params: { account_id: accountId } } : undefined),
+  saveSystemWebhook: (id: number, payload: Record<string, any>, accountId?: number) => {
+    const config = accountId ? { params: { account_id: accountId } } : undefined
+    return id
+      ? http.put<any, { id: number }>(`/admin/system-messages/webhooks/${id}`, payload, config)
+      : http.post<any, { id: number }>('/admin/system-messages/webhooks', payload, config)
+  },
+  deleteSystemWebhook: (id: number, accountId?: number) =>
+    http.delete(`/admin/system-messages/webhooks/${id}`, accountId ? { params: { account_id: accountId } } : undefined),
   systemTasks: (params: Record<string, any>) =>
     http.get<any, { list: SystemPushTask[]; total: number; page: number; size: number }>(
       '/admin/system-messages/tasks',
       { params }
     ),
-  retrySystemTask: (id: number) =>
-    http.post<any, { id: number }>(`/admin/system-messages/tasks/${id}/retry`, {}),
-  testSystemPush: (payload: Record<string, any>) =>
-    http.post<any, { task_id: number; sent: number }>('/admin/system-messages/test', payload),
+  retrySystemTask: (id: number, accountId?: number) =>
+    http.post<any, { id: number }>(
+      `/admin/system-messages/tasks/${id}/retry`,
+      {},
+      accountId ? { params: { account_id: accountId } } : undefined
+    ),
+  testSystemPush: (payload: Record<string, any>, accountId?: number) =>
+    http.post<any, { task_id: number; sent: number }>(
+      '/admin/system-messages/test',
+      payload,
+      accountId ? { params: { account_id: accountId } } : undefined
+    ),
   sites: () => http.get<any, { list: SiteAuth[]; total: number }>('/admin/sites'),
   updateSite: (id: number, payload: Record<string, any>) =>
     http.put<any, SiteAuth>(`/admin/sites/${id}`, payload),

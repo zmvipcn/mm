@@ -766,7 +766,7 @@ private fun ManageSubscriptionDialog(vm: MainViewModel, item: SubscriptionAccoun
     }
 
     if (systemOpen) {
-        SystemMessagesDialog(vm = vm, onDismiss = { systemOpen = false })
+        SystemMessagesDialog(vm = vm, accountId = item.id, onDismiss = { systemOpen = false })
     }
 }
 

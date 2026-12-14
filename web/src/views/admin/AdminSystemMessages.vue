@@ -344,7 +344,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Delete, Edit, Plus, Promotion, Refresh } from '@element-plus/icons-vue'
 import { adminApi } from '../../api'
@@ -356,6 +356,8 @@ import type {
   SystemWebhookTarget
 } from '../../api/types'
 import { formatFullTime } from '../../utils/format'
+
+const props = defineProps<{ accountId: number }>()
 
 const loading = ref(false)
 const saving = ref(false)
@@ -420,14 +422,19 @@ function parseUIDs(text: string): number[] {
 async function load() {
   loading.value = true
   try {
-    config.value = await adminApi.systemMessages()
+    config.value = await adminApi.systemMessages(props.accountId)
   } finally {
     loading.value = false
   }
 }
 
 async function loadTasks() {
-  const res = await adminApi.systemTasks({ page: taskPage.value, size: taskSize, status: taskStatus.value })
+  const res = await adminApi.systemTasks({
+    account_id: props.accountId,
+    page: taskPage.value,
+    size: taskSize,
+    status: taskStatus.value
+  })
   tasks.value = res.list
   taskTotal.value = res.total
 }
@@ -486,7 +493,7 @@ async function saveRule() {
       target_uids: parseUIDs(ruleForm.uidsText),
       target_group: ruleForm.target_group || '',
       enabled: ruleForm.enabled ? 1 : 0
-    })
+    }, props.accountId)
     ElMessage.success('规则已保存')
     ruleVisible.value = false
     await load()
@@ -510,14 +517,14 @@ async function toggleRule(row: SystemPushRule, value: boolean) {
     target_uids: row.target_uids || [],
     target_group: row.target_group,
     enabled: value ? 1 : 0
-  })
+  }, props.accountId)
   row.enabled = value ? 1 : 0
   ElMessage.success(value ? '已启用' : '已停用')
 }
 
 async function removeRule(row: SystemPushRule) {
   await ElMessageBox.confirm(`删除规则「${row.name}」？`, '删除规则', { type: 'warning' })
-  await adminApi.deleteSystemRule(row.id)
+  await adminApi.deleteSystemRule(row.id, props.accountId)
   ElMessage.success('已删除')
   await load()
 }
@@ -545,7 +552,7 @@ async function saveEndpoint() {
       description: endpointForm.description || '',
       events: endpointForm.events || [],
       enabled: endpointForm.enabled ? 1 : 0
-    })
+    }, props.accountId)
     ElMessage.success('接口已保存')
     endpointVisible.value = false
     await load()
@@ -561,13 +568,13 @@ async function toggleEndpoint(row: SystemPushEndpoint, value: boolean) {
     description: row.description,
     events: row.events || [],
     enabled: value ? 1 : 0
-  })
+  }, props.accountId)
   row.enabled = value ? 1 : 0
 }
 
 async function removeEndpoint(row: SystemPushEndpoint) {
   await ElMessageBox.confirm(`删除接口「${row.name}」？`, '删除接口', { type: 'warning' })
-  await adminApi.deleteSystemEndpoint(row.id)
+  await adminApi.deleteSystemEndpoint(row.id, props.accountId)
   ElMessage.success('已删除')
   await load()
 }
@@ -595,7 +602,7 @@ async function saveWebhook() {
       secret: webhookForm.secret || '',
       events: webhookForm.events || [],
       enabled: webhookForm.enabled ? 1 : 0
-    })
+    }, props.accountId)
     ElMessage.success('转发配置已保存')
     webhookVisible.value = false
     await load()
@@ -611,13 +618,13 @@ async function toggleWebhook(row: SystemWebhookTarget, value: boolean) {
     secret: row.secret,
     events: row.events || [],
     enabled: value ? 1 : 0
-  })
+  }, props.accountId)
   row.enabled = value ? 1 : 0
 }
 
 async function removeWebhook(row: SystemWebhookTarget) {
   await ElMessageBox.confirm(`删除转发「${row.name}」？`, '删除转发', { type: 'warning' })
-  await adminApi.deleteSystemWebhook(row.id)
+  await adminApi.deleteSystemWebhook(row.id, props.accountId)
   ElMessage.success('已删除')
   await load()
 }
@@ -641,7 +648,7 @@ async function sendTest() {
       scope: testForm.scope,
       uids: parseUIDs(testForm.uidsText),
       group: testForm.group || ''
-    })
+    }, props.accountId)
     ElMessage.success(`已发送，送达 ${res.sent} 人`)
     testVisible.value = false
     taskPage.value = 1
@@ -653,15 +660,25 @@ async function sendTest() {
 }
 
 async function retryTask(row: SystemPushTask) {
-  await adminApi.retrySystemTask(row.id)
+  await adminApi.retrySystemTask(row.id, props.accountId)
   ElMessage.success('已重新发送')
   await loadTasks()
 }
 
-onMounted(async () => {
+async function reloadAll() {
   await load()
   await loadTasks()
-})
+}
+
+onMounted(reloadAll)
+
+watch(
+  () => props.accountId,
+  () => {
+    taskPage.value = 1
+    reloadAll()
+  }
+)
 </script>
 
 <style scoped>

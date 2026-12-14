@@ -76,7 +76,7 @@ private val scopeOptions = listOf(
 private val groupOptions = listOf("test" to "测试用户", "trial" to "尝鲜用户", "formal" to "正式用户")
 
 @Composable
-internal fun SystemMessagesTab(vm: MainViewModel) {
+internal fun SystemMessagesTab(vm: MainViewModel, accountId: Long) {
     var page by remember { mutableStateOf("rules") }
     var ruleOpen by remember { mutableStateOf(false) }
     var ruleTarget by remember { mutableStateOf<SystemPushRule?>(null) }
@@ -93,12 +93,12 @@ internal fun SystemMessagesTab(vm: MainViewModel) {
     val canEdit = vm.user?.hasPermission(Perm.SYSTEM_MESSAGES_EDIT) == true
     val canPush = vm.user?.hasPermission(Perm.SYSTEM_MESSAGES_PUSH) == true
 
-    LaunchedEffect(Unit) {
-        if (vm.systemMessages == null) vm.loadSystemMessages()
+    LaunchedEffect(accountId) {
+        vm.loadSystemMessages(accountId)
     }
-    LaunchedEffect(page) {
-        if (page == "tasks" && vm.systemTasks.isEmpty() && !vm.systemTasksLoading) {
-            vm.loadSystemTasks(true)
+    LaunchedEffect(accountId, page) {
+        if (page == "tasks" && !vm.systemTasksLoading) {
+            vm.loadSystemTasks(accountId, true)
         }
     }
 
@@ -118,7 +118,7 @@ internal fun SystemMessagesTab(vm: MainViewModel) {
                     modifier = Modifier.padding(top = 2.dp)
                 )
             }
-            TextButton(onClick = { vm.loadSystemMessages() }, enabled = !vm.systemMessagesLoading) {
+            TextButton(onClick = { vm.loadSystemMessages(accountId) }, enabled = !vm.systemMessagesLoading) {
                 Text("刷新", fontSize = 12.sp)
             }
             if (canPush) {
@@ -183,6 +183,7 @@ internal fun SystemMessagesTab(vm: MainViewModel) {
             }
             page == "rules" -> RulesList(
                 vm = vm,
+                accountId = accountId,
                 rules = config.rules,
                 endpoints = config.endpoints,
                 canEdit = canEdit,
@@ -192,6 +193,7 @@ internal fun SystemMessagesTab(vm: MainViewModel) {
             )
             page == "endpoints" -> EndpointsList(
                 vm = vm,
+                accountId = accountId,
                 endpoints = config.endpoints,
                 canEdit = canEdit,
                 onAdd = { endpointTarget = null; endpointOpen = true },
@@ -200,19 +202,21 @@ internal fun SystemMessagesTab(vm: MainViewModel) {
             )
             page == "webhooks" -> WebhooksList(
                 vm = vm,
+                accountId = accountId,
                 webhooks = config.webhooks,
                 canEdit = canEdit,
                 onAdd = { webhookTarget = null; webhookOpen = true },
                 onEdit = { webhookTarget = it; webhookOpen = true },
                 onDelete = { deleteWebhook = it }
             )
-            else -> TasksList(vm = vm)
+            else -> TasksList(vm = vm, accountId = accountId)
         }
     }
 
     if (ruleOpen) {
         RuleDialog(
             vm = vm,
+            accountId = accountId,
             initial = ruleTarget,
             endpoints = config?.endpoints.orEmpty(),
             events = config?.events.orEmpty(),
@@ -222,6 +226,7 @@ internal fun SystemMessagesTab(vm: MainViewModel) {
     if (endpointOpen) {
         EndpointDialog(
             vm = vm,
+            accountId = accountId,
             initial = endpointTarget,
             events = config?.events.orEmpty(),
             onDismiss = { endpointOpen = false }
@@ -230,20 +235,21 @@ internal fun SystemMessagesTab(vm: MainViewModel) {
     if (webhookOpen) {
         WebhookDialog(
             vm = vm,
+            accountId = accountId,
             initial = webhookTarget,
             events = config?.events.orEmpty(),
             onDismiss = { webhookOpen = false }
         )
     }
     if (testOpen) {
-        TestPushDialog(vm = vm, onDismiss = { testOpen = false })
+        TestPushDialog(vm = vm, accountId = accountId, onDismiss = { testOpen = false })
     }
     deleteRule?.let { item ->
         ConfirmDialog(
             title = "删除推送规则",
             message = "确定删除「${item.name}」？已生成的任务不会回滚。",
             confirmLabel = "删除",
-            onConfirm = { vm.deleteSystemRule(item.id); deleteRule = null },
+            onConfirm = { vm.deleteSystemRule(accountId, item.id); deleteRule = null },
             onDismiss = { deleteRule = null }
         )
     }
@@ -252,7 +258,7 @@ internal fun SystemMessagesTab(vm: MainViewModel) {
             title = "删除推送接口",
             message = "确定删除「${item.name}」？删除后旧接口标识将不可用。",
             confirmLabel = "删除",
-            onConfirm = { vm.deleteSystemEndpoint(item.id); deleteEndpoint = null },
+            onConfirm = { vm.deleteSystemEndpoint(accountId, item.id); deleteEndpoint = null },
             onDismiss = { deleteEndpoint = null }
         )
     }
@@ -261,14 +267,14 @@ internal fun SystemMessagesTab(vm: MainViewModel) {
             title = "删除转发配置",
             message = "确定删除「${item.name}」？",
             confirmLabel = "删除",
-            onConfirm = { vm.deleteSystemWebhook(item.id); deleteWebhook = null },
+            onConfirm = { vm.deleteSystemWebhook(accountId, item.id); deleteWebhook = null },
             onDismiss = { deleteWebhook = null }
         )
     }
 }
 
 @Composable
-internal fun SystemMessagesDialog(vm: MainViewModel, onDismiss: () -> Unit) {
+internal fun SystemMessagesDialog(vm: MainViewModel, accountId: Long, onDismiss: () -> Unit) {
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -294,7 +300,7 @@ internal fun SystemMessagesDialog(vm: MainViewModel, onDismiss: () -> Unit) {
                     }
                     TextButton(onClick = onDismiss) { Text("关闭") }
                 }
-                SystemMessagesTab(vm)
+                SystemMessagesTab(vm, accountId)
             }
         }
     }
@@ -303,6 +309,7 @@ internal fun SystemMessagesDialog(vm: MainViewModel, onDismiss: () -> Unit) {
 @Composable
 private fun RulesList(
     vm: MainViewModel,
+    accountId: Long,
     rules: List<SystemPushRule>,
     endpoints: List<SystemPushEndpoint>,
     canEdit: Boolean,
@@ -343,7 +350,7 @@ private fun RulesList(
                 rule = rule,
                 endpointName = endpoints.firstOrNull { it.id == rule.endpointId }?.name ?: "接口 ${rule.endpointId}",
                 canEdit = canEdit,
-                onToggle = { vm.toggleSystemRule(rule) },
+                onToggle = { vm.toggleSystemRule(accountId, rule) },
                 onEdit = { onEdit(rule) },
                 onDelete = { onDelete(rule) }
             )
@@ -426,6 +433,7 @@ private fun RuleCard(
 @Composable
 private fun EndpointsList(
     vm: MainViewModel,
+    accountId: Long,
     endpoints: List<SystemPushEndpoint>,
     canEdit: Boolean,
     onAdd: () -> Unit,
@@ -473,7 +481,7 @@ private fun EndpointsList(
                                 modifier = Modifier.padding(top = 2.dp)
                             )
                         }
-                        Switch(checked = item.isEnabled, onCheckedChange = { vm.toggleSystemEndpoint(item) }, enabled = canEdit)
+                        Switch(checked = item.isEnabled, onCheckedChange = { vm.toggleSystemEndpoint(accountId, item) }, enabled = canEdit)
                     }
                     if (item.description.isNotBlank()) {
                         Text(
@@ -507,6 +515,7 @@ private fun EndpointsList(
 @Composable
 private fun WebhooksList(
     vm: MainViewModel,
+    accountId: Long,
     webhooks: List<SystemWebhookTarget>,
     canEdit: Boolean,
     onAdd: () -> Unit,
@@ -551,7 +560,7 @@ private fun WebhooksList(
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.weight(1f)
                         )
-                        Switch(checked = item.isEnabled, onCheckedChange = { vm.toggleSystemWebhook(item) }, enabled = canEdit)
+                        Switch(checked = item.isEnabled, onCheckedChange = { vm.toggleSystemWebhook(accountId, item) }, enabled = canEdit)
                     }
                     Text(
                         item.url,
@@ -614,7 +623,7 @@ private fun WebhooksList(
 }
 
 @Composable
-private fun TasksList(vm: MainViewModel) {
+private fun TasksList(vm: MainViewModel, accountId: Long) {
     val filters = listOf(
         "" to "全部",
         "failed" to "失败",
@@ -630,7 +639,7 @@ private fun TasksList(vm: MainViewModel) {
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             filters.forEach { (value, label) ->
-                FilterChip(label, vm.systemTaskStatus == value) { vm.selectSystemTaskStatus(value) }
+                FilterChip(label, vm.systemTaskStatus == value) { vm.selectSystemTaskStatus(accountId, value) }
             }
         }
         if (vm.systemTasks.isEmpty() && !vm.systemTasksLoading) {
@@ -643,12 +652,12 @@ private fun TasksList(vm: MainViewModel) {
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             items(vm.systemTasks, key = { it.id }) { task ->
-                TaskCard(task = task, onRetry = { vm.retrySystemTask(task.id) })
+                TaskCard(task = task, onRetry = { vm.retrySystemTask(accountId, task.id) })
             }
             if (vm.systemTasks.size < vm.systemTaskTotal) {
                 item {
                     TextButton(
-                        onClick = { vm.loadSystemTasks(false) },
+                        onClick = { vm.loadSystemTasks(accountId, false) },
                         enabled = !vm.systemTasksLoading,
                         modifier = Modifier.fillMaxWidth()
                     ) { Text(if (vm.systemTasksLoading) "加载中…" else "加载更多", fontSize = 12.sp) }
@@ -738,6 +747,7 @@ private fun EmptyBlock(text: String) {
 @Composable
 private fun RuleDialog(
     vm: MainViewModel,
+    accountId: Long,
     initial: SystemPushRule?,
     endpoints: List<SystemPushEndpoint>,
     events: List<SystemEventDef>,
@@ -958,6 +968,7 @@ private fun RuleDialog(
                             }
                             submitting = true
                             vm.saveSystemRule(
+                                accountId = accountId,
                                 id = initial?.id ?: 0L,
                                 name = name,
                                 endpointId = endpointId,
@@ -987,6 +998,7 @@ private fun RuleDialog(
 @Composable
 private fun EndpointDialog(
     vm: MainViewModel,
+    accountId: Long,
     initial: SystemPushEndpoint?,
     events: List<SystemEventDef>,
     onDismiss: () -> Unit
@@ -1069,6 +1081,7 @@ private fun EndpointDialog(
                     }
                     submitting = true
                     vm.saveSystemEndpoint(
+                        accountId,
                         initial?.id ?: 0L,
                         name,
                         slug,
@@ -1089,6 +1102,7 @@ private fun EndpointDialog(
 @Composable
 private fun WebhookDialog(
     vm: MainViewModel,
+    accountId: Long,
     initial: SystemWebhookTarget?,
     events: List<SystemEventDef>,
     onDismiss: () -> Unit
@@ -1168,6 +1182,7 @@ private fun WebhookDialog(
                     }
                     submitting = true
                     vm.saveSystemWebhook(
+                        accountId,
                         initial?.id ?: 0L,
                         name,
                         url,
@@ -1186,7 +1201,7 @@ private fun WebhookDialog(
 }
 
 @Composable
-private fun TestPushDialog(vm: MainViewModel, onDismiss: () -> Unit) {
+private fun TestPushDialog(vm: MainViewModel, accountId: Long, onDismiss: () -> Unit) {
     var title by remember { mutableStateOf("系统消息测试") }
     var content by remember { mutableStateOf("这是一条来自 MM 管理端的测试推送") }
     var scope by remember { mutableStateOf("uids") }
@@ -1268,7 +1283,7 @@ private fun TestPushDialog(vm: MainViewModel, onDismiss: () -> Unit) {
                         return@TextButton
                     }
                     submitting = true
-                    vm.testSystemPush(title, content, uids, scope, group, link) { _, err ->
+                    vm.testSystemPush(accountId, title, content, uids, scope, group, link) { _, err ->
                         submitting = false
                         if (err == null) onDismiss() else errorText = err
                     }

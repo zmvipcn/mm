@@ -137,6 +137,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var subscriptionPushing by mutableStateOf(false)
         private set
 
+    var systemAccountId by mutableStateOf(0L)
+        private set
     var systemMessages by mutableStateOf<SystemMessagesConfig?>(null)
         private set
     var systemMessagesLoading by mutableStateOf(false)
@@ -366,6 +368,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         messagePage = "notices"
         subscriptions = emptyList()
         subscriptionFilter = "all"
+        systemAccountId = 0
         systemMessages = null
         systemTasks = emptyList()
         systemTaskTotal = 0
@@ -1126,12 +1129,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun loadSystemMessages() {
+    private fun resetSystemForAccount(accountId: Long) {
+        if (systemAccountId == accountId) return
+        systemAccountId = accountId
+        systemMessages = null
+        systemTasks = emptyList()
+        systemTaskTotal = 0
+        systemTaskPage = 0
+        systemTaskStatus = ""
+    }
+
+    fun loadSystemMessages(accountId: Long) {
+        resetSystemForAccount(accountId)
         if (systemMessagesLoading) return
         viewModelScope.launch {
             systemMessagesLoading = true
             try {
-                systemMessages = repo.systemMessages()
+                systemMessages = repo.systemMessages(accountId)
             } catch (e: Exception) {
                 error = friendly(e)
             } finally {
@@ -1140,14 +1154,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun loadSystemTasks(reset: Boolean = false) {
+    fun loadSystemTasks(accountId: Long, reset: Boolean = false) {
+        resetSystemForAccount(accountId)
         if (systemTasksLoading) return
         if (!reset && systemTasks.size >= systemTaskTotal) return
         val nextPage = if (reset) 1 else systemTaskPage + 1
         viewModelScope.launch {
             systemTasksLoading = true
             try {
-                val page = repo.systemTasks(nextPage, 20, systemTaskStatus)
+                val page = repo.systemTasks(accountId, nextPage, 20, systemTaskStatus)
                 systemTaskPage = page.page
                 systemTaskTotal = page.total
                 systemTasks = if (reset) page.list else systemTasks + page.list
@@ -1159,13 +1174,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun selectSystemTaskStatus(status: String) {
+    fun selectSystemTaskStatus(accountId: Long, status: String) {
         systemTaskStatus = status
         systemTaskPage = 0
-        loadSystemTasks(true)
+        loadSystemTasks(accountId, true)
     }
 
     fun saveSystemEndpoint(
+        accountId: Long,
         id: Long,
         name: String,
         slug: String,
@@ -1178,10 +1194,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             systemMessagesSaving = true
             try {
-                repo.saveSystemEndpoint(id, name.trim(), slug.trim(), description.trim(), events, enabled)
+                repo.saveSystemEndpoint(accountId, id, name.trim(), slug.trim(), description.trim(), events, enabled)
                 notice = "推送接口已保存"
                 onDone(null)
-                loadSystemMessages()
+                loadSystemMessages(accountId)
             } catch (e: Exception) {
                 val message = friendly(e)
                 error = message
@@ -1192,25 +1208,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun deleteSystemEndpoint(id: Long) {
+    fun deleteSystemEndpoint(accountId: Long, id: Long) {
         viewModelScope.launch {
             try {
-                repo.deleteSystemEndpoint(id)
+                repo.deleteSystemEndpoint(accountId, id)
                 notice = "推送接口已删除"
-                loadSystemMessages()
+                loadSystemMessages(accountId)
             } catch (e: Exception) {
                 error = friendly(e)
             }
         }
     }
 
-    fun toggleSystemEndpoint(item: cn.zmvip.mm.admin.data.SystemPushEndpoint) {
+    fun toggleSystemEndpoint(accountId: Long, item: cn.zmvip.mm.admin.data.SystemPushEndpoint) {
         viewModelScope.launch {
             try {
                 repo.saveSystemEndpoint(
-                    item.id, item.name, item.slug, item.description, item.eventList, !item.isEnabled
+                    accountId, item.id, item.name, item.slug, item.description, item.eventList, !item.isEnabled
                 )
-                loadSystemMessages()
+                loadSystemMessages(accountId)
             } catch (e: Exception) {
                 error = friendly(e)
             }
@@ -1218,6 +1234,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun saveSystemRule(
+        accountId: Long,
         id: Long,
         name: String,
         endpointId: Long,
@@ -1239,13 +1256,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             systemMessagesSaving = true
             try {
                 repo.saveSystemRule(
-                    id, name.trim(), endpointId, eventKey.trim(), enabled, mode, delaySeconds,
+                    accountId, id, name.trim(), endpointId, eventKey.trim(), enabled, mode, delaySeconds,
                     scheduleCron.trim(), titleTemplate, contentTemplate, link.trim(), targetScope,
                     targetUids, targetGroup
                 )
                 notice = "推送规则已保存"
                 onDone(null)
-                loadSystemMessages()
+                loadSystemMessages(accountId)
             } catch (e: Exception) {
                 val message = friendly(e)
                 error = message
@@ -1256,27 +1273,27 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun deleteSystemRule(id: Long) {
+    fun deleteSystemRule(accountId: Long, id: Long) {
         viewModelScope.launch {
             try {
-                repo.deleteSystemRule(id)
+                repo.deleteSystemRule(accountId, id)
                 notice = "推送规则已删除"
-                loadSystemMessages()
+                loadSystemMessages(accountId)
             } catch (e: Exception) {
                 error = friendly(e)
             }
         }
     }
 
-    fun toggleSystemRule(item: cn.zmvip.mm.admin.data.SystemPushRule) {
+    fun toggleSystemRule(accountId: Long, item: cn.zmvip.mm.admin.data.SystemPushRule) {
         viewModelScope.launch {
             try {
                 repo.saveSystemRule(
-                    item.id, item.name, item.endpointId, item.eventKey, !item.isEnabled, item.mode,
+                    accountId, item.id, item.name, item.endpointId, item.eventKey, !item.isEnabled, item.mode,
                     item.delaySeconds, item.scheduleCron, item.titleTemplate, item.contentTemplate,
                     item.link, item.targetScope, item.uidList, item.targetGroup
                 )
-                loadSystemMessages()
+                loadSystemMessages(accountId)
             } catch (e: Exception) {
                 error = friendly(e)
             }
@@ -1284,6 +1301,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun saveSystemWebhook(
+        accountId: Long,
         id: Long,
         name: String,
         url: String,
@@ -1296,10 +1314,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             systemMessagesSaving = true
             try {
-                repo.saveSystemWebhook(id, name.trim(), url.trim(), secret.trim(), events, enabled)
+                repo.saveSystemWebhook(accountId, id, name.trim(), url.trim(), secret.trim(), events, enabled)
                 notice = "转发配置已保存"
                 onDone(null)
-                loadSystemMessages()
+                loadSystemMessages(accountId)
             } catch (e: Exception) {
                 val message = friendly(e)
                 error = message
@@ -1310,23 +1328,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun deleteSystemWebhook(id: Long) {
+    fun deleteSystemWebhook(accountId: Long, id: Long) {
         viewModelScope.launch {
             try {
-                repo.deleteSystemWebhook(id)
+                repo.deleteSystemWebhook(accountId, id)
                 notice = "转发配置已删除"
-                loadSystemMessages()
+                loadSystemMessages(accountId)
             } catch (e: Exception) {
                 error = friendly(e)
             }
         }
     }
 
-    fun toggleSystemWebhook(item: cn.zmvip.mm.admin.data.SystemWebhookTarget) {
+    fun toggleSystemWebhook(accountId: Long, item: cn.zmvip.mm.admin.data.SystemWebhookTarget) {
         viewModelScope.launch {
             try {
-                repo.saveSystemWebhook(item.id, item.name, item.url, item.secret, item.eventList, !item.isEnabled)
-                loadSystemMessages()
+                repo.saveSystemWebhook(
+                    accountId, item.id, item.name, item.url, item.secret, item.eventList, !item.isEnabled
+                )
+                loadSystemMessages(accountId)
             } catch (e: Exception) {
                 error = friendly(e)
             }
@@ -1334,6 +1354,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun testSystemPush(
+        accountId: Long,
         title: String,
         content: String,
         uids: List<Int>,
@@ -1346,10 +1367,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             systemTestRunning = true
             try {
-                val result = repo.testSystemPush(title, content, uids, scope, group, link)
+                val result = repo.testSystemPush(accountId, title, content, uids, scope, group, link)
                 notice = "测试推送已发送给 ${result.sent} 位用户"
                 onDone(result.sent, null)
-                loadSystemTasks(true)
+                loadSystemTasks(accountId, true)
             } catch (e: Exception) {
                 val message = friendly(e)
                 error = message
@@ -1360,12 +1381,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun retrySystemTask(id: Long) {
+    fun retrySystemTask(accountId: Long, id: Long) {
         viewModelScope.launch {
             try {
-                repo.retrySystemTask(id)
+                repo.retrySystemTask(accountId, id)
                 notice = "已重新发送"
-                loadSystemTasks(true)
+                loadSystemTasks(accountId, true)
             } catch (e: Exception) {
                 error = friendly(e)
             }
