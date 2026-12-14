@@ -112,22 +112,12 @@ func ensureSubscriptionConversation(db subscriptionDB, uid int, sub model.Subscr
 		JOIN conversation_members cm ON cm.conversation_id = c.id
 		WHERE c.subscription_id = ? AND cm.user_uid = ? ORDER BY c.id ASC LIMIT 1`, sub.ID, uid).Scan(&id)
 	if err == nil {
+		_, _ = db.Exec("UPDATE conversations SET name = ?, avatar = ? WHERE id = ? AND (name <> ? OR avatar <> ?)",
+			sub.Name, sub.Avatar, id, sub.Name, sub.Avatar)
 		return id, nil
 	}
 	if err != sql.ErrNoRows {
 		return 0, err
-	}
-	if sub.Type == "system" {
-		if err := db.QueryRow(`SELECT c.id FROM conversations c
-			JOIN conversation_members cm ON cm.conversation_id = c.id
-			WHERE c.type = 'system' AND cm.user_uid = ? ORDER BY c.id ASC LIMIT 1`, uid).Scan(&id); err == nil {
-			if _, uerr := db.Exec("UPDATE conversations SET subscription_id = ? WHERE id = ?", sub.ID, id); uerr != nil {
-				return 0, uerr
-			}
-			return id, nil
-		} else if err != sql.ErrNoRows {
-			return 0, err
-		}
 	}
 	convType := "subscription"
 	if sub.Type == "system" {
