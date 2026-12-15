@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"strings"
 )
 
@@ -145,51 +146,58 @@ func (a *App) adminUpdateProduct(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) adminIndices(w http.ResponseWriter, r *http.Request) {
-	page, size := pagination(r)
 	rows, err := a.queryMaps(r.Context(), `SELECT id, index_date::text, shanghai_index::float8, shanghai_change::float8,
 		shenzhen_index::float8, shenzhen_change::float8, chinext_index::float8, chinext_change::float8
-		FROM stock_indices ORDER BY index_date DESC LIMIT $1 OFFSET $2`, size, (page-1)*size)
+		FROM stock_indices ORDER BY index_date ASC`)
 	if err != nil {
 		fail(w, 500, 500, "读取指数失败")
 		return
 	}
-	var total int64
-	_ = a.pool.QueryRow(r.Context(), `SELECT COUNT(*) FROM stock_indices`).Scan(&total)
-	ok(w, map[string]any{"list": rows, "total": total, "page": page, "size": size})
-}
-
-func (a *App) adminUpdateIndex(w http.ResponseWriter, r *http.Request) {
-	id, err := pathID(r, "id")
-	if err != nil {
-		fail(w, 400, 400, "指数 ID 不正确")
-		return
+	toFloat := func(row map[string]any, key string) float64 {
+		switch v := row[key].(type) {
+		case float64:
+			return v
+		case float32:
+			return float64(v)
+		case int64:
+			return float64(v)
+		case string:
+			f, _ := strconv.ParseFloat(v, 64)
+			return f
+		}
+		return 0
 	}
-	var req struct {
-		ShanghaiIndex  *float64 `json:"shanghai_index"`
-		ShanghaiChange *float64 `json:"shanghai_change"`
-		ShenzhenIndex  *float64 `json:"shenzhen_index"`
-		ShenzhenChange *float64 `json:"shenzhen_change"`
-		ChinextIndex   *float64 `json:"chinext_index"`
-		ChinextChange  *float64 `json:"chinext_change"`
+	filtered := make([]map[string]any, 0, len(rows))
+	var prev map[string]any
+	for _, row := range rows {
+		holiday := absFloat(toFloat(row, "shanghai_change")) <= 0.0001 &&
+			absFloat(toFloat(row, "shenzhen_change")) <= 0.0001 &&
+			absFloat(toFloat(row, "chinext_change")) <= 0.0001
+		sameAsPrev := false
+		if prev != nil {
+			sameAsPrev = toFloat(row, "shanghai_index") == toFloat(prev, "shanghai_index") &&
+				toFloat(row, "shenzhen_index") == toFloat(prev, "shenzhen_index") &&
+				toFloat(row, "chinext_index") == toFloat(prev, "chinext_index")
+		}
+		if !holiday && !sameAsPrev {
+			filtered = append(filtered, row)
+			prev = row
+		}
 	}
-	if err := decodeJSON(r, &req); err != nil {
-		fail(w, 400, 400, "参数格式不正确")
-		return
+	for i, j := 0, len(filtered)-1; i < j; i, j = i+1, j-1 {
+		filtered[i], filtered[j] = filtered[j], filtered[i]
 	}
-	_, err = a.pool.Exec(r.Context(), `UPDATE stock_indices SET
-		shanghai_index = COALESCE($2, shanghai_index),
-		shanghai_change = COALESCE($3, shanghai_change),
-		shenzhen_index = COALESCE($4, shenzhen_index),
-		shenzhen_change = COALESCE($5, shenzhen_change),
-		chinext_index = COALESCE($6, chinext_index),
-		chinext_change = COALESCE($7, chinext_change),
-		updated_at = NOW() WHERE id = $1`,
-		id, req.ShanghaiIndex, req.ShanghaiChange, req.ShenzhenIndex, req.ShenzhenChange, req.ChinextIndex, req.ChinextChange)
-	if err != nil {
-		fail(w, 500, 500, "更新指数失败")
-		return
+	page, size := pagination(r)
+	total := len(filtered)
+	start := (page - 1) * size
+	if start > total {
+		start = total
 	}
-	ok(w, map[string]any{"ok": true})
+	end := start + size
+	if end > total {
+		end = total
+	}
+	ok(w, map[string]any{"list": filtered[start:end], "total": total, "page": page, "size": size})
 }
 
 func (a *App) adminSettings(w http.ResponseWriter, r *http.Request) {

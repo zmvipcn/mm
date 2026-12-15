@@ -870,8 +870,8 @@ export const api = {
   adminIndices(page = 1, size = 30) {
     return request<Paged<AdminIndexRow>>(`/api/admin/indices${query({ page, size })}`)
   },
-  adminUpdateIndex(id: number, payload: Partial<AdminIndexRow>) {
-    return request<{ ok: boolean }>(`/api/admin/indices/${id}`, { method: 'PUT', body: JSON.stringify(payload) })
+  adminFetchIndices() {
+    return request<{ saved: boolean; message: string; date?: string; data?: AdminIndexRow }>('/api/admin/indices/fetch', { method: 'POST' })
   },
   adminSettings() {
     return request<Record<string, unknown>>('/api/admin/settings')

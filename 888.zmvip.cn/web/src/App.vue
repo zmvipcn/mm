@@ -1608,17 +1608,11 @@ async function adminToggleProduct(row: AdminProduct) {
   }
 }
 
-async function adminSaveIndex(row: AdminIndexRow) {
+async function adminFetchIndex() {
   try {
-    await api.adminUpdateIndex(row.id, {
-      shanghai_index: Number(row.shanghai_index),
-      shanghai_change: Number(row.shanghai_change),
-      shenzhen_index: Number(row.shenzhen_index),
-      shenzhen_change: Number(row.shenzhen_change),
-      chinext_index: Number(row.chinext_index),
-      chinext_change: Number(row.chinext_change),
-    })
-    adminMessage.value = `${row.index_date} 指数已保存`
+    const result = await api.adminFetchIndices()
+    adminIndices.value = (await api.adminIndices(1, 100)).list
+    adminMessage.value = result.saved ? `${result.date} 指数已自动获取` : result.message
   } catch (err) {
     adminMessage.value = messageOf(err)
   }
@@ -3081,19 +3075,18 @@ onMounted(loadMe)
         </div>
 
         <div v-else-if="adminTab === 'indices'" class="panel">
-          <div class="panel-head"><div><p class="eyebrow">INDICES</p><h2>指数管理</h2></div></div>
-          <div class="table-wrap"><table><thead><tr><th>日期</th><th>上证</th><th>上证涨跌</th><th>深证</th><th>深证涨跌</th><th>创业板</th><th>创业板涨跌</th><th></th></tr></thead><tbody>
+          <div class="panel-head"><div><p class="eyebrow">INDICES</p><h2>指数管理</h2><p class="empty">上证、深证、创业板指数由系统在市场开盘后自动获取，无需手动填写。</p></div><button class="button primary" type="button" @click="adminFetchIndex">立即获取</button></div>
+          <div class="table-wrap"><table><thead><tr><th>日期</th><th>上证</th><th>上证涨跌</th><th>深证</th><th>深证涨跌</th><th>创业板</th><th>创业板涨跌</th></tr></thead><tbody>
             <tr v-for="row in adminIndices" :key="row.id">
               <td>{{ row.index_date }}</td>
-              <td><input v-model.number="row.shanghai_index" class="mini-input" inputmode="decimal" /></td>
-              <td><input v-model.number="row.shanghai_change" class="mini-input" inputmode="decimal" /></td>
-              <td><input v-model.number="row.shenzhen_index" class="mini-input" inputmode="decimal" /></td>
-              <td><input v-model.number="row.shenzhen_change" class="mini-input" inputmode="decimal" /></td>
-              <td><input v-model.number="row.chinext_index" class="mini-input" inputmode="decimal" /></td>
-              <td><input v-model.number="row.chinext_change" class="mini-input" inputmode="decimal" /></td>
-              <td><button class="text-button" type="button" @click="adminSaveIndex(row)">保存</button></td>
+              <td>{{ money(row.shanghai_index) }}</td>
+              <td :class="tone(row.shanghai_change)">{{ signedPercent(row.shanghai_change) }}</td>
+              <td>{{ money(row.shenzhen_index) }}</td>
+              <td :class="tone(row.shenzhen_change)">{{ signedPercent(row.shenzhen_change) }}</td>
+              <td>{{ money(row.chinext_index) }}</td>
+              <td :class="tone(row.chinext_change)">{{ signedPercent(row.chinext_change) }}</td>
             </tr>
-            <tr v-if="!adminIndices.length"><td colspan="8" class="empty">暂无指数数据</td></tr>
+            <tr v-if="!adminIndices.length"><td colspan="7" class="empty">暂无指数数据</td></tr>
           </tbody></table></div>
         </div>
 

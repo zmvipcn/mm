@@ -130,7 +130,7 @@ func (a *App) Router() http.Handler {
 	mux.HandleFunc("POST /api/admin/products", a.admin(a.adminCreateProduct))
 	mux.HandleFunc("PUT /api/admin/products/{id}", a.admin(a.adminUpdateProduct))
 	mux.HandleFunc("GET /api/admin/indices", a.admin(a.adminIndices))
-	mux.HandleFunc("PUT /api/admin/indices/{id}", a.admin(a.adminUpdateIndex))
+	mux.HandleFunc("POST /api/admin/indices/fetch", a.admin(a.adminFetchIndices))
 	mux.HandleFunc("GET /api/admin/settings", a.admin(a.adminSettings))
 	mux.HandleFunc("PUT /api/admin/settings", a.admin(a.adminSaveSettings))
 	mux.HandleFunc("GET /api/admin/trading-notes", a.admin(a.adminTradingNotes))
