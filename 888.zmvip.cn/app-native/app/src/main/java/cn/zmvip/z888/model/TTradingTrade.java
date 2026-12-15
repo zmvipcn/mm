@@ -19,6 +19,12 @@ public class TTradingTrade implements Serializable {
     public int qty;
     @SerializedName("fee")
     public double fee;
+    @SerializedName("commission")
+    public double commission;
+    @SerializedName("stamp_duty")
+    public double stampDuty;
+    @SerializedName("transfer_fee")
+    public double transferFee;
     @SerializedName("realized_profit")
     public double realizedProfit;
     @SerializedName("note")

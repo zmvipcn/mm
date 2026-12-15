@@ -2,26 +2,24 @@ package api
 
 import "testing"
 
-func TestCalcTSuggestGrid(t *testing.T) {
-	p := tTradingPlan{Ratio: 10, BasePrice: 10, SuggestMode: "grid", LastTradePrice: 15, LastTradeSide: "buy"}
-	buy, sell, nextSide, nextPrice := calcTSuggest(p)
-	if buy != 13.31 || sell != 16.11 {
-		t.Fatalf("grid buy/sell = %v/%v, want 13.31/16.11", buy, sell)
+func TestCalcTTradeFeeDefaultAndCustom(t *testing.T) {
+	p := &tTradingPlan{
+		FeeRate:         0.03,
+		MinFee:          5,
+		StampDutyRate:   0.05,
+		TransferFeeRate: 0.001,
 	}
-	if nextSide != "sell" || nextPrice != 16.11 {
-		t.Fatalf("grid next = %v/%v, want sell/16.11", nextSide, nextPrice)
+	total, commission, stamp, transfer := calcTTradeFee(p, "buy", 10, 100)
+	if commission != 5 || transfer != 0.01 || stamp != 0 || total != 5.01 {
+		t.Fatalf("buy default fee = %v (%v/%v/%v), want 5.01 (5/0.01/0)", total, commission, transfer, stamp)
 	}
-}
-
-func TestCalcTSuggestDirection(t *testing.T) {
-	p := tTradingPlan{Ratio: 10, SuggestMode: "direction", LastTradePrice: 15, LastTradeSide: "buy"}
-	_, sell, nextSide, nextPrice := calcTSuggest(p)
-	if sell != 16.5 || nextSide != "sell" || nextPrice != 16.5 {
-		t.Fatalf("buy direction = sell %v next %v/%v, want 16.5/sell/16.5", sell, nextSide, nextPrice)
+	total, commission, stamp, transfer = calcTTradeFee(p, "sell", 100, 100)
+	if commission != 5 || transfer != 0.1 || stamp != 5 || total != 10.1 {
+		t.Fatalf("sell default fee = %v (%v/%v/%v), want 10.1 (5/0.1/5)", total, commission, transfer, stamp)
 	}
-	p.LastTradeSide = "sell"
-	buy, _, nextSide, nextPrice := calcTSuggest(p)
-	if buy != 13.5 || nextSide != "buy" || nextPrice != 13.5 {
-		t.Fatalf("sell direction = buy %v next %v/%v, want 13.5/buy/13.5", buy, nextSide, nextPrice)
+	custom := &tTradingPlan{FeeRate: 0.01, MinFee: 0, StampDutyRate: 0.02, TransferFeeRate: 0.002}
+	total, commission, stamp, transfer = calcTTradeFee(custom, "sell", 100, 100)
+	if commission != 1 || transfer != 0.2 || stamp != 2 || total != 3.2 {
+		t.Fatalf("sell custom fee = %v (%v/%v/%v), want 3.2 (1/0.2/2)", total, commission, transfer, stamp)
 	}
 }

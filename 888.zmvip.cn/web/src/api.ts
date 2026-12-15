@@ -190,6 +190,9 @@ export interface TTradingPlan {
   buy_qty: number
   sell_qty: number
   fee_rate: number
+  min_fee: number
+  stamp_duty_rate: number
+  transfer_fee_rate: number
   note: string
   status: number
   created_at: string
@@ -216,6 +219,9 @@ export interface TTradingTrade {
   price: number
   qty: number
   fee: number
+  commission: number
+  stamp_duty: number
+  transfer_fee: number
   realized_profit: number
   note: string
   created_at: string

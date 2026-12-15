@@ -57,7 +57,7 @@
             android:hint="如 100"
             android:inputType="number" />
 
-        <TextView style="@style/TFormLabel" android:text="手续费（留空自动计算）" />
+        <TextView style="@style/TFormLabel" android:text="手续费（留空自动计算，含过户/印花）" />
         <EditText
             android:id="@+id/etTradeFee"
             style="@style/TFormInput"

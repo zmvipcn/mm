@@ -766,6 +766,9 @@ public class MoreFragment extends Fragment {
         EditText etRatio = view.findViewById(R.id.etRatio);
         EditText etBasePrice = view.findViewById(R.id.etBasePrice);
         EditText etFeeRate = view.findViewById(R.id.etFeeRate);
+        EditText etMinFee = view.findViewById(R.id.etMinFee);
+        EditText etStampDutyRate = view.findViewById(R.id.etStampDutyRate);
+        EditText etTransferFeeRate = view.findViewById(R.id.etTransferFeeRate);
         EditText etNote = view.findViewById(R.id.etPlanNote);
         Button btnSave = view.findViewById(R.id.btnSaveTPlan);
         Button btnCancel = view.findViewById(R.id.btnCancelTPlan);
@@ -877,7 +880,10 @@ public class MoreFragment extends Fragment {
             spMode.setSelection("grid".equals(plan.suggestMode) ? 1 : 0);
             etRatio.setText(trimNum(plan.ratio));
             etBasePrice.setText(plan.basePrice > 0 ? trimNum(plan.basePrice) : "");
-            etFeeRate.setText(trimNum(plan.feeRate));
+            etFeeRate.setText(trimRate(plan.feeRate > 0 ? plan.feeRate : 0.03));
+            etMinFee.setText(trimRate(plan.minFee >= 0 ? plan.minFee : 5));
+            etStampDutyRate.setText(trimRate(plan.stampDutyRate >= 0 ? plan.stampDutyRate : 0.05));
+            etTransferFeeRate.setText(trimRate(plan.transferFeeRate >= 0 ? plan.transferFeeRate : 0.001));
             etNote.setText(plan.note);
             if (!current.code.isEmpty()) {
                 tvStockSelected.setText("已选择：" + current.name + "（" + current.code + "）");
@@ -886,7 +892,10 @@ public class MoreFragment extends Fragment {
             tvTitle.setText("新增做T计划");
             etStartDate.setText(java.time.LocalDate.now().toString());
             etRatio.setText("10");
-            etFeeRate.setText("0");
+            etFeeRate.setText("0.03");
+            etMinFee.setText("5");
+            etStampDutyRate.setText("0.05");
+            etTransferFeeRate.setText("0.001");
         }
 
         btnCancel.setOnClickListener(v -> dialog.dismiss());
@@ -913,7 +922,14 @@ public class MoreFragment extends Fragment {
             payload.currentPrice = 0;
             payload.buyQty = 0;
             payload.sellQty = 0;
-            payload.feeRate = parseDouble(etFeeRate.getText().toString());
+            String feeRateRaw = etFeeRate.getText().toString().trim();
+            String minFeeRaw = etMinFee.getText().toString().trim();
+            String stampRaw = etStampDutyRate.getText().toString().trim();
+            String transferRaw = etTransferFeeRate.getText().toString().trim();
+            payload.feeRate = feeRateRaw.isEmpty() ? 0.03 : parseDouble(feeRateRaw);
+            payload.minFee = minFeeRaw.isEmpty() ? 5 : parseDouble(minFeeRaw);
+            payload.stampDutyRate = stampRaw.isEmpty() ? 0.05 : parseDouble(stampRaw);
+            payload.transferFeeRate = transferRaw.isEmpty() ? 0.001 : parseDouble(transferRaw);
             payload.note = etNote.getText().toString().trim();
             payload.status = editing ? plan.status : 1;
             btnSave.setEnabled(false);
@@ -1085,9 +1101,14 @@ public class MoreFragment extends Fragment {
                             row.setPadding(0, pad / 3, 0, pad / 3);
                             TextView text = new TextView(requireContext());
                             text.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-                            text.setText(String.format(Locale.CHINA, "%s %s ¥%s × %d · 费 ¥%s · 盈亏 ¥%s",
+                            String feeText = "费 ¥" + trimNum(trade.fee);
+                            if (trade.stampDuty + trade.transferFee > 0) {
+                                feeText += "（佣 ¥" + trimNum(trade.commission) + "·过 ¥" + trimNum(trade.transferFee)
+                                        + "·印 ¥" + trimNum(trade.stampDuty) + "）";
+                            }
+                            text.setText(String.format(Locale.CHINA, "%s %s ¥%s × %d · %s · 盈亏 ¥%s",
                                     trade.tradeDate, "buy".equals(trade.side) ? "买入" : "卖出",
-                                    trimNum(trade.price), trade.qty, trimNum(trade.fee), trimNum(trade.realizedProfit)));
+                                    trimNum(trade.price), trade.qty, feeText, trimNum(trade.realizedProfit)));
                             text.setTextSize(12);
                             text.setTextColor(getResources().getColor(R.color.text_primary, requireContext().getTheme()));
                             TextView del = new TextView(requireContext());
@@ -1197,6 +1218,17 @@ public class MoreFragment extends Fragment {
             return String.format(Locale.CHINA, "%.0f", value);
         }
         return String.format(Locale.CHINA, "%.2f", value);
+    }
+
+    private static String trimRate(double value) {
+        String s = String.format(Locale.CHINA, "%.4f", value);
+        while (s.contains(".") && s.endsWith("0")) {
+            s = s.substring(0, s.length() - 1);
+        }
+        if (s.endsWith(".")) {
+            s = s.substring(0, s.length() - 1);
+        }
+        return s;
     }
 
     @Override
