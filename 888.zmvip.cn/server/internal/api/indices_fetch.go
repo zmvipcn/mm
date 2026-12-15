@@ -2,10 +2,12 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"log"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -140,16 +142,34 @@ func (a *App) StartIndexWorker(ctx context.Context) {
 	go func() {
 		ticker := time.NewTicker(10 * time.Minute)
 		defer ticker.Stop()
+		a.runIndexBackfill(ctx, 30)
 		a.runIndexFetch(ctx)
+		lastBackfill := time.Now().In(shanghaiLoc).Format("2006-01-02")
 		for {
 			select {
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
+				now := time.Now().In(shanghaiLoc)
+				if today := now.Format("2006-01-02"); today != lastBackfill && now.Hour() >= 9 {
+					a.runIndexBackfill(ctx, 30)
+					lastBackfill = today
+				}
 				a.runIndexFetch(ctx)
 			}
 		}
 	}()
+}
+
+func (a *App) runIndexBackfill(ctx context.Context, days int) {
+	filled, err := a.backfillMissingIndices(ctx, days)
+	if err != nil {
+		log.Printf("backfill indices: %v", err)
+		return
+	}
+	if filled > 0 {
+		log.Printf("backfill indices: 补全 %d 天历史指数", filled)
+	}
 }
 
 func (a *App) runIndexFetch(ctx context.Context) {
@@ -178,11 +198,142 @@ func (a *App) runIndexFetch(ctx context.Context) {
 	log.Printf("auto fetch indices: %v", result["message"])
 }
 
+type indexKlineResp struct {
+	Code int `json:"code"`
+	Data map[string]struct {
+		Day    [][]string `json:"day"`
+		QfqDay [][]string `json:"qfqday"`
+	} `json:"data"`
+}
+
+func fetchIndexKline(ctx context.Context, code, start, end string) (map[string]indexQuote, error) {
+	url := fmt.Sprintf("https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=%s,day,%s,%s,320,qfq", code, start, end)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+	resp, err := indexHTTPClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("kline api status %d", resp.StatusCode)
+	}
+	var parsed indexKlineResp
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 2*1024*1024)).Decode(&parsed); err != nil {
+		return nil, err
+	}
+	item, ok := parsed.Data[code]
+	if !ok {
+		return nil, fmt.Errorf("%s 历史行情为空", code)
+	}
+	rows := item.Day
+	if len(rows) == 0 {
+		rows = item.QfqDay
+	}
+	result := map[string]indexQuote{}
+	prevClose := 0.0
+	for _, row := range rows {
+		if len(row) < 3 {
+			continue
+		}
+		closePrice, err := strconv.ParseFloat(row[2], 64)
+		if err != nil || closePrice <= 0 {
+			continue
+		}
+		if prevClose > 0 {
+			result[row[0]] = indexQuote{
+				Current:   closePrice,
+				PrevClose: prevClose,
+				Change:    round2((closePrice/prevClose - 1) * 100),
+			}
+		}
+		prevClose = closePrice
+	}
+	return result, nil
+}
+
+func fetchIndexHistory(ctx context.Context, startDate, endDate time.Time) (map[string]map[string]indexQuote, error) {
+	bufferStart := startDate.AddDate(0, 0, -10).Format("2006-01-02")
+	end := endDate.Format("2006-01-02")
+	history := map[string]map[string]indexQuote{}
+	for _, code := range indexCodes {
+		series, err := fetchIndexKline(ctx, code, bufferStart, end)
+		if err != nil {
+			return nil, err
+		}
+		history[code] = series
+	}
+	return history, nil
+}
+
+func (a *App) backfillMissingIndices(ctx context.Context, days int) (int, error) {
+	if days < 1 {
+		days = 30
+	}
+	endDate := time.Now().In(shanghaiLoc)
+	startDate := endDate.AddDate(0, 0, -days)
+	history, err := fetchIndexHistory(ctx, startDate, endDate)
+	if err != nil {
+		return 0, err
+	}
+	dateSet := map[string]bool{}
+	for _, series := range history {
+		for date := range series {
+			if date >= startDate.Format("2006-01-02") && date <= endDate.Format("2006-01-02") {
+				dateSet[date] = true
+			}
+		}
+	}
+	dates := make([]string, 0, len(dateSet))
+	for date := range dateSet {
+		dates = append(dates, date)
+	}
+	sort.Strings(dates)
+	filled := 0
+	for _, date := range dates {
+		sh, ok1 := history["sh000001"][date]
+		sz, ok2 := history["sz399001"][date]
+		cy, ok3 := history["sz399006"][date]
+		if !ok1 || !ok2 || !ok3 {
+			continue
+		}
+		if absFloat(sh.Change) <= 0.0001 && absFloat(sz.Change) <= 0.0001 && absFloat(cy.Change) <= 0.0001 {
+			continue
+		}
+		tag, err := a.pool.Exec(ctx, `INSERT INTO stock_indices
+			(index_date, shanghai_index, shanghai_change, shenzhen_index, shenzhen_change, chinext_index, chinext_change, created_at, updated_at)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), NOW())
+			ON CONFLICT (index_date) DO NOTHING`,
+			date, round2(sh.Current), round2(sh.Change), round2(sz.Current), round2(sz.Change), round2(cy.Current), round2(cy.Change))
+		if err != nil {
+			return filled, err
+		}
+		filled += int(tag.RowsAffected())
+	}
+	return filled, nil
+}
+
 func (a *App) adminFetchIndices(w http.ResponseWriter, r *http.Request) {
+	filled, backfillErr := a.backfillMissingIndices(r.Context(), 60)
 	result, err := a.fetchTodayIndices(r.Context())
 	if err != nil {
-		fail(w, 500, 500, "获取指数数据失败："+err.Error())
+		if filled == 0 {
+			fail(w, 500, 500, "获取指数数据失败："+err.Error())
+			return
+		}
+		ok(w, map[string]any{"saved": false, "backfilled": filled,
+			"message": fmt.Sprintf("已补全 %d 天历史指数，今日数据获取失败：%v", filled, err)})
 		return
+	}
+	if backfillErr != nil {
+		log.Printf("backfill indices: %v", backfillErr)
+	}
+	result["backfilled"] = filled
+	if filled > 0 {
+		result["message"] = fmt.Sprintf("%v（补全 %d 天历史）", result["message"], filled)
 	}
 	ok(w, result)
 }
