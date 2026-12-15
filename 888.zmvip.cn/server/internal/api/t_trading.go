@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"math"
 	"net/http"
 	"strings"
@@ -193,15 +194,22 @@ func calcTSuggest(p tTradingPlan) (buy, sell float64, nextSide string, nextPrice
 	return round2(buy), round2(sell), nextSide, round2(nextPrice)
 }
 
-func parseTDate(raw string) string {
+func parseTDate(raw string) (string, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
-		return time.Now().Format("2006-01-02")
+		return time.Now().Format("2006-01-02"), nil
 	}
-	if t, err := time.Parse("2006-01-02", raw); err == nil {
-		return t.Format("2006-01-02")
+	if len(raw) >= 10 {
+		if t, err := time.Parse("2006-01-02", raw[:10]); err == nil {
+			return t.Format("2006-01-02"), nil
+		}
 	}
-	return time.Now().Format("2006-01-02")
+	for _, layout := range []string{"2006-01-02", "2006-1-2", "2006/01/02", "2006/1/2", "2006.01.02", "2006.1.2", "2006年1月2日"} {
+		if t, err := time.Parse(layout, raw); err == nil {
+			return t.Format("2006-01-02"), nil
+		}
+	}
+	return "", errors.New("日期格式不正确")
 }
 
 func (a *App) listTPlans(w http.ResponseWriter, r *http.Request) {
@@ -298,11 +306,16 @@ func (a *App) createTPlan(w http.ResponseWriter, r *http.Request) {
 	if req.SellQty < 0 {
 		req.SellQty = 0
 	}
+	startDate, err := parseTDate(req.StartDate)
+	if err != nil {
+		fail(w, 400, 400, "日期格式不正确")
+		return
+	}
 	var id int64
-	err := a.pool.QueryRow(r.Context(), `INSERT INTO t_trading_plans
+	err = a.pool.QueryRow(r.Context(), `INSERT INTO t_trading_plans
 		(uid, stock_code, stock_name, start_date, ratio, base_price, suggest_mode, current_price, buy_qty, sell_qty, fee_rate, note)
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`,
-		uid(r), req.StockCode, req.StockName, parseTDate(req.StartDate), req.Ratio, req.BasePrice,
+		uid(r), req.StockCode, req.StockName, startDate, req.Ratio, req.BasePrice,
 		req.SuggestMode, req.CurrentPrice, req.BuyQty, req.SellQty, req.FeeRate, req.Note).Scan(&id)
 	if err != nil {
 		fail(w, 500, 500, "保存做T计划失败")
@@ -380,12 +393,17 @@ func (a *App) updateTPlan(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	startDate, err := parseTDate(req.StartDate)
+	if err != nil {
+		fail(w, 400, 400, "日期格式不正确")
+		return
+	}
 	tag, err := a.pool.Exec(r.Context(), `UPDATE t_trading_plans SET
 		stock_code=$1, stock_name=$2, start_date=$3, ratio=$4, base_price=$5, suggest_mode=$6,
 		current_price=CASE WHEN $7 > 0 THEN $7 ELSE current_price END,
 		buy_qty=$8, sell_qty=$9, fee_rate=$10, note=$11, status=COALESCE($12, status), updated_at=NOW()
 		WHERE id=$13 AND uid=$14`,
-		strings.TrimSpace(req.StockCode), strings.TrimSpace(req.StockName), parseTDate(req.StartDate),
+		strings.TrimSpace(req.StockCode), strings.TrimSpace(req.StockName), startDate,
 		req.Ratio, req.BasePrice, req.SuggestMode, req.CurrentPrice, req.BuyQty, req.SellQty,
 		req.FeeRate, req.Note, req.Status, id, uid(r))
 	if err != nil {
@@ -403,6 +421,17 @@ func (a *App) deleteTPlan(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r, "id")
 	if err != nil {
 		fail(w, 400, 400, "计划 ID 不正确")
+		return
+	}
+	var req struct {
+		Password string `json:"password"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		fail(w, 400, 400, "参数格式不正确")
+		return
+	}
+	if err := a.checkSecondPassword(r.Context(), uid(r), req.Password); err != nil {
+		fail(w, 400, 400, err.Error())
 		return
 	}
 	_, _ = a.pool.Exec(r.Context(), `DELETE FROM t_trading_plans WHERE id = $1 AND uid = $2`, id, uid(r))
@@ -446,9 +475,14 @@ func (a *App) createTTrade(w http.ResponseWriter, r *http.Request) {
 	} else {
 		fee = round2(req.Price * float64(req.Qty) * p.FeeRate / 100)
 	}
+	tradeDate, err := parseTDate(req.TradeDate)
+	if err != nil {
+		fail(w, 400, 400, "成交日期格式不正确")
+		return
+	}
 	_, err = a.pool.Exec(r.Context(), `INSERT INTO t_trading_trades
 		(plan_id, uid, trade_date, side, price, qty, fee, note) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-		planID, uid(r), parseTDate(req.TradeDate), req.Side, req.Price, req.Qty, fee, req.Note)
+		planID, uid(r), tradeDate, req.Side, req.Price, req.Qty, fee, req.Note)
 	if err != nil {
 		fail(w, 500, 500, "保存做T流水失败")
 		return
@@ -499,8 +533,13 @@ func (a *App) updateTTrade(w http.ResponseWriter, r *http.Request) {
 	if req.Fee != nil && *req.Fee >= 0 {
 		fee = round2(*req.Fee)
 	}
+	tradeDate, err := parseTDate(req.TradeDate)
+	if err != nil {
+		fail(w, 400, 400, "成交日期格式不正确")
+		return
+	}
 	_, err = a.pool.Exec(r.Context(), `UPDATE t_trading_trades SET trade_date=$1, side=$2, price=$3, qty=$4, fee=$5, note=$6
-		WHERE id=$7 AND uid=$8`, parseTDate(req.TradeDate), req.Side, req.Price, req.Qty, fee, req.Note, id, uid(r))
+		WHERE id=$7 AND uid=$8`, tradeDate, req.Side, req.Price, req.Qty, fee, req.Note, id, uid(r))
 	if err != nil {
 		fail(w, 500, 500, "更新做T流水失败")
 		return
@@ -513,6 +552,17 @@ func (a *App) deleteTTrade(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r, "id")
 	if err != nil {
 		fail(w, 400, 400, "流水 ID 不正确")
+		return
+	}
+	var req struct {
+		Password string `json:"password"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		fail(w, 400, 400, "参数格式不正确")
+		return
+	}
+	if err := a.checkSecondPassword(r.Context(), uid(r), req.Password); err != nil {
+		fail(w, 400, 400, err.Error())
 		return
 	}
 	var planID int64

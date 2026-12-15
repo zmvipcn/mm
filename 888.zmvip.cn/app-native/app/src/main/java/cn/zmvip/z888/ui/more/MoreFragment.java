@@ -12,6 +12,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.text.Editable;
+import android.text.InputType;
 import android.text.TextWatcher;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
@@ -975,12 +976,25 @@ public class MoreFragment extends Fragment {
         boolean buy = !"sell".equals(side);
         spSide.setSelection(buy ? 0 : 1);
         etDate.setText(java.time.LocalDate.now().toString());
+        etDate.setFocusable(false);
+        etDate.setClickable(true);
+        etDate.setOnClickListener(v -> {
+            java.time.LocalDate initial;
+            try {
+                initial = java.time.LocalDate.parse(etDate.getText().toString().trim());
+            } catch (Exception e) {
+                initial = java.time.LocalDate.now();
+            }
+            new DatePickerDialog(requireContext(), (picker, year, month, day) ->
+                    etDate.setText(String.format(Locale.CHINA, "%04d-%02d-%02d", year, month + 1, day)),
+                    initial.getYear(), initial.getMonthValue() - 1, initial.getDayOfMonth()).show();
+        });
         double suggested = buy ? plan.suggestBuy : plan.suggestSell;
         if (suggested <= 0) suggested = plan.currentPrice;
         etPrice.setText(suggested > 0 ? trimNum(suggested) : "");
         etQty.setText("");
         tvTitle.setText(buy ? "添加买入" : "添加卖出");
-        tvHint.setText("下次建议：买 ¥" + trimNum(plan.suggestBuy) + " · 卖 ¥" + trimNum(plan.suggestSell)
+        tvHint.setText("参考：买 ¥" + trimNum(plan.suggestBuy) + " · 卖 ¥" + trimNum(plan.suggestSell)
                 + " · 最近成交 ¥" + trimNum(plan.lastTradePrice));
         spSide.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
             @Override
@@ -1099,41 +1113,71 @@ public class MoreFragment extends Fragment {
         });
     }
 
-    private void confirmDeleteTPlan(TTradingPlan plan) {
+    private interface PasswordCallback {
+        void onConfirmed(String password);
+    }
+
+    private void confirmWithTradePassword(String title, String message, PasswordCallback callback) {
         if (!isAdded()) return;
-        new AlertDialog.Builder(requireContext())
-                .setTitle("删除做T计划")
-                .setMessage("确定删除该计划及全部流水？")
+        EditText pwd = new EditText(requireContext());
+        pwd.setHint("请输入交易密码");
+        pwd.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        int pad = (int) (20 * getResources().getDisplayMetrics().density);
+        LinearLayout box = new LinearLayout(requireContext());
+        box.setPadding(pad, pad / 2, pad, 0);
+        box.addView(pwd, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        AlertDialog dialog = new AlertDialog.Builder(requireContext())
+                .setTitle(title)
+                .setMessage(message)
+                .setView(box)
                 .setNegativeButton("取消", null)
-                .setPositiveButton("删除", (d, w) -> executor.execute(() -> {
-                    try {
-                        ApiService.deleteTTradingPlan(plan.id);
-                        handler.post(this::loadTTradingNotes);
-                    } catch (Exception e) {
-                        handler.post(() -> Toast.makeText(requireContext(), "删除失败：" + e.getMessage(), Toast.LENGTH_SHORT).show());
-                    }
-                }))
-                .show();
+                .setPositiveButton("删除", null)
+                .create();
+        dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String password = pwd.getText().toString().trim();
+            if (password.isEmpty()) {
+                Toast.makeText(requireContext(), "请输入交易密码", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            dialog.dismiss();
+            callback.onConfirmed(password);
+        }));
+        dialog.show();
+    }
+
+    private void confirmDeleteTPlan(TTradingPlan plan) {
+        confirmWithTradePassword("删除做T计划", "确定删除该计划及全部流水？请输入交易密码。", password -> executor.execute(() -> {
+            try {
+                ApiResponse<Object> result = ApiService.deleteTTradingPlan(plan.id, password);
+                if (result == null || !result.isSuccess()) {
+                    String msg = result == null ? "删除失败" : result.getMessage();
+                    handler.post(() -> Toast.makeText(requireContext(), msg, Toast.LENGTH_SHORT).show());
+                    return;
+                }
+                handler.post(this::loadTTradingNotes);
+            } catch (Exception e) {
+                handler.post(() -> Toast.makeText(requireContext(), "删除失败：" + e.getMessage(), Toast.LENGTH_SHORT).show());
+            }
+        }));
     }
 
     private void confirmDeleteTTrade(TTradingPlan plan, TTradingTrade trade) {
-        if (!isAdded()) return;
-        new AlertDialog.Builder(requireContext())
-                .setTitle("删除做T流水")
-                .setMessage("确定删除这条流水？")
-                .setNegativeButton("取消", null)
-                .setPositiveButton("删除", (d, w) -> executor.execute(() -> {
-                    try {
-                        ApiService.deleteTTradingTrade(trade.id);
-                        handler.post(() -> {
-                            loadTTradingNotes();
-                            showTHistory(plan);
-                        });
-                    } catch (Exception e) {
-                        handler.post(() -> Toast.makeText(requireContext(), "删除失败：" + e.getMessage(), Toast.LENGTH_SHORT).show());
-                    }
-                }))
-                .show();
+        confirmWithTradePassword("删除做T流水", "确定删除这条流水？请输入交易密码。", password -> executor.execute(() -> {
+            try {
+                ApiResponse<TTradingPlanDetail> result = ApiService.deleteTTradingTrade(trade.id, password);
+                if (result == null || !result.isSuccess()) {
+                    String msg = result == null ? "删除失败" : result.getMessage();
+                    handler.post(() -> Toast.makeText(requireContext(), msg, Toast.LENGTH_SHORT).show());
+                    return;
+                }
+                handler.post(() -> {
+                    loadTTradingNotes();
+                    showTHistory(plan);
+                });
+            } catch (Exception e) {
+                handler.post(() -> Toast.makeText(requireContext(), "删除失败：" + e.getMessage(), Toast.LENGTH_SHORT).show());
+            }
+        }));
     }
 
     private static double parseDouble(String raw) {

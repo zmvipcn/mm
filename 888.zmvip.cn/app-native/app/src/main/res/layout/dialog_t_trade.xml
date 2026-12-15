@@ -38,8 +38,10 @@
         <EditText
             android:id="@+id/etTradeDate"
             style="@style/TFormInput"
-            android:hint="YYYY-MM-DD"
-            android:inputType="date" />
+            android:hint="点击选择日期"
+            android:focusable="false"
+            android:clickable="true"
+            android:inputType="none" />
 
         <TextView style="@style/TFormLabel" android:text="成交价格" />
         <EditText

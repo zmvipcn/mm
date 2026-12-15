@@ -69,10 +69,10 @@ public class TTradingPlanAdapter extends RecyclerView.Adapter<TTradingPlanAdapte
                 trim(plan.currentPrice), plan.positionQty, trim(plan.avgCost)));
         String side = "buy".equals(plan.nextSide) ? "买入" : "sell".equals(plan.nextSide) ? "卖出" : "—";
         StringBuilder suggest = new StringBuilder(String.format(Locale.CHINA, "下次建议：%s ¥%s", side, trim(plan.nextPrice)));
-        if (plan.suggestBuy > 0) {
+        if (plan.suggestBuy > 0 && !"buy".equals(plan.nextSide)) {
             suggest.append(" · 买 ¥").append(trim(plan.suggestBuy));
         }
-        if (plan.suggestSell > 0) {
+        if (plan.suggestSell > 0 && !"sell".equals(plan.nextSide)) {
             suggest.append(" · 卖 ¥").append(trim(plan.suggestSell));
         }
         if (plan.lastTradeDate != null && !plan.lastTradeDate.isEmpty()) {

@@ -1389,8 +1389,10 @@ public class ApiService {
         return gson.fromJson(putJson("/api/t-trading/plans/" + id, tPlanBody(plan)), type);
     }
 
-    public static ApiResponse<Object> deleteTTradingPlan(long id) throws IOException {
-        return simple(delete("/api/t-trading/plans/" + id));
+    public static ApiResponse<Object> deleteTTradingPlan(long id, String password) throws IOException {
+        com.google.gson.JsonObject body = new com.google.gson.JsonObject();
+        body.addProperty("password", password);
+        return simple(postJson("/api/t-trading/plans/" + id + "/remove", body));
     }
 
     public static ApiResponse<TTradingPlanDetail> createTTradingTrade(long planId, TTradingTrade trade) throws IOException {
@@ -1405,10 +1407,12 @@ public class ApiService {
         return gson.fromJson(putJson("/api/t-trading/trades/" + id, tTradeBody(trade)), type);
     }
 
-    public static ApiResponse<TTradingPlanDetail> deleteTTradingTrade(long id) throws IOException {
+    public static ApiResponse<TTradingPlanDetail> deleteTTradingTrade(long id, String password) throws IOException {
         Type type = new TypeToken<ApiResponse<TTradingPlanDetail>>() {
         }.getType();
-        return gson.fromJson(delete("/api/t-trading/trades/" + id), type);
+        com.google.gson.JsonObject body = new com.google.gson.JsonObject();
+        body.addProperty("password", password);
+        return gson.fromJson(postJson("/api/t-trading/trades/" + id + "/remove", body), type);
     }
 
     public static ApiResponse<List<StockSuggestion>> searchStocks(String keyword) throws IOException {

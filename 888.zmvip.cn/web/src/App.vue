@@ -686,15 +686,16 @@ async function saveTPlan() {
   }
 }
 
-async function removeTPlan(plan: TTradingPlan) {
-  if (!window.confirm(`删除 ${plan.stock_name || plan.stock_code} 的做T计划及全部流水？`)) return
-  try {
-    await api.deleteTPlan(plan.id)
-    delete tDetail[plan.id]
-    await loadTTrading()
-  } catch (err) {
-    tPlanMsg.value = messageOf(err)
-  }
+function removeTPlan(plan: TTradingPlan) {
+  openPassword('删除做T计划', `确定删除 ${plan.stock_name || plan.stock_code} 的做T计划及全部流水？请输入交易密码。`, async (password) => {
+    try {
+      await api.deleteTPlan(plan.id, password)
+      delete tDetail[plan.id]
+      await loadTTrading()
+    } catch (err) {
+      tPlanMsg.value = messageOf(err)
+    }
+  })
 }
 
 async function toggleTDetail(plan: TTradingPlan) {
@@ -750,15 +751,16 @@ async function saveTTrade() {
   }
 }
 
-async function removeTTrade(planId: number, tradeId: number) {
-  if (!window.confirm('删除这条做T流水？')) return
-  try {
-    const detail = await api.deleteTTrade(tradeId)
-    tDetail[planId] = detail.trades
-    await loadTTrading()
-  } catch (err) {
-    tPlanMsg.value = messageOf(err)
-  }
+function removeTTrade(planId: number, tradeId: number) {
+  openPassword('删除做T流水', '确定删除这条做T流水？请输入交易密码。', async (password) => {
+    try {
+      const detail = await api.deleteTTrade(tradeId, password)
+      tDetail[planId] = detail.trades
+      await loadTTrading()
+    } catch (err) {
+      tPlanMsg.value = messageOf(err)
+    }
+  })
 }
 
 async function loadView(id: ViewId) {
@@ -2361,8 +2363,8 @@ onMounted(loadMe)
               </p>
               <p class="muted">
                 下次建议：{{ plan.next_side === 'buy' ? '买入' : plan.next_side === 'sell' ? '卖出' : '—' }} ¥{{ money(plan.next_price) }}
-                <span v-if="plan.suggest_buy > 0"> · 买 ¥{{ money(plan.suggest_buy) }}</span>
-                <span v-if="plan.suggest_sell > 0"> · 卖 ¥{{ money(plan.suggest_sell) }}</span>
+                <span v-if="plan.suggest_buy > 0 && plan.next_side !== 'buy'"> · 买 ¥{{ money(plan.suggest_buy) }}</span>
+                <span v-if="plan.suggest_sell > 0 && plan.next_side !== 'sell'"> · 卖 ¥{{ money(plan.suggest_sell) }}</span>
                 <span v-if="plan.last_trade_date"> · 最近成交 {{ plan.last_trade_date }} ¥{{ money(plan.last_trade_price) }}</span>
               </p>
               <div class="tags" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">

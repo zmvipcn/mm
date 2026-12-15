@@ -786,8 +786,8 @@ export const api = {
   updateTPlan(id: number, payload: Partial<TTradingPlan>) {
     return request<TTradingDetail>(`/api/t-trading/plans/${id}`, { method: 'PUT', body: JSON.stringify(payload) })
   },
-  deleteTPlan(id: number) {
-    return request<{ ok: boolean }>(`/api/t-trading/plans/${id}`, { method: 'DELETE' })
+  deleteTPlan(id: number, password: string) {
+    return request<{ ok: boolean }>(`/api/t-trading/plans/${id}/remove`, { method: 'POST', body: JSON.stringify({ password }) })
   },
   createTTrade(planId: number, payload: Partial<TTradingTrade>) {
     return request<TTradingDetail>(`/api/t-trading/plans/${planId}/trades`, { method: 'POST', body: JSON.stringify(payload) })
@@ -795,8 +795,8 @@ export const api = {
   updateTTrade(id: number, payload: Partial<TTradingTrade>) {
     return request<TTradingDetail>(`/api/t-trading/trades/${id}`, { method: 'PUT', body: JSON.stringify(payload) })
   },
-  deleteTTrade(id: number) {
-    return request<TTradingDetail>(`/api/t-trading/trades/${id}`, { method: 'DELETE' })
+  deleteTTrade(id: number, password: string) {
+    return request<TTradingDetail>(`/api/t-trading/trades/${id}/remove`, { method: 'POST', body: JSON.stringify({ password }) })
   },
   createNote(payload: Partial<NoteRow>) {
     return request<{ id: number }>('/api/trading-notes', { method: 'POST', body: JSON.stringify(payload) })
