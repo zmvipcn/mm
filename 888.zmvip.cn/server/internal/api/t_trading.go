@@ -206,6 +206,9 @@ func parseTDate(raw string) string {
 
 func (a *App) listTPlans(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
+	if strings.TrimSpace(q.Get("status")) != "0" {
+		a.refreshTPlanQuotes(r.Context(), uid(r))
+	}
 	args := []any{uid(r)}
 	where := "WHERE uid = $1"
 	if s := strings.TrimSpace(q.Get("status")); s != "" {
@@ -266,6 +269,18 @@ func (a *App) createTPlan(w http.ResponseWriter, r *http.Request) {
 	if req.StockCode == "" && req.StockName == "" {
 		fail(w, 400, 400, "请填写股票代码或名称")
 		return
+	}
+	if req.StockCode != "" {
+		market, digits := normalizeStockCode(req.StockCode)
+		if digits != "" {
+			req.StockCode = market + digits
+		}
+		if quote, ok := lookupTencentQuote(r.Context(), req.StockCode); ok {
+			req.CurrentPrice = quote.Current
+			if req.StockName == "" {
+				req.StockName = quote.Name
+			}
+		}
 	}
 	if req.SuggestMode != "grid" {
 		req.SuggestMode = "direction"
@@ -351,9 +366,24 @@ func (a *App) updateTPlan(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, 400, "固定价模式请填写基准价")
 		return
 	}
+	req.StockCode = strings.TrimSpace(req.StockCode)
+	req.StockName = strings.TrimSpace(req.StockName)
+	if req.StockCode != "" {
+		market, digits := normalizeStockCode(req.StockCode)
+		if digits != "" {
+			req.StockCode = market + digits
+		}
+		if quote, ok := lookupTencentQuote(r.Context(), req.StockCode); ok {
+			req.CurrentPrice = quote.Current
+			if req.StockName == "" {
+				req.StockName = quote.Name
+			}
+		}
+	}
 	tag, err := a.pool.Exec(r.Context(), `UPDATE t_trading_plans SET
 		stock_code=$1, stock_name=$2, start_date=$3, ratio=$4, base_price=$5, suggest_mode=$6,
-		current_price=$7, buy_qty=$8, sell_qty=$9, fee_rate=$10, note=$11, status=COALESCE($12, status), updated_at=NOW()
+		current_price=CASE WHEN $7 > 0 THEN $7 ELSE current_price END,
+		buy_qty=$8, sell_qty=$9, fee_rate=$10, note=$11, status=COALESCE($12, status), updated_at=NOW()
 		WHERE id=$13 AND uid=$14`,
 		strings.TrimSpace(req.StockCode), strings.TrimSpace(req.StockName), parseTDate(req.StartDate),
 		req.Ratio, req.BasePrice, req.SuggestMode, req.CurrentPrice, req.BuyQty, req.SellQty,

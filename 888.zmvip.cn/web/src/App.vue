@@ -109,13 +109,11 @@ const tPlanForm = reactive({
   ratio: '10',
   base_price: '',
   suggest_mode: 'direction',
-  current_price: '',
   fee_rate: '0',
   note: '',
 })
 const tStockQuery = ref('')
 const tStockResults = ref<StockSuggestion[]>([])
-const tQuoteLoading = ref(false)
 let tStockTimer = 0
 const tDetail = reactive<Record<number, TTradingTrade[]>>({})
 const tTradeForm = reactive({
@@ -582,28 +580,6 @@ function logout() {
   overview.value = null
 }
 
-function roundPrice(value: number): number {
-  return Math.round(value * 100) / 100
-}
-
-function tPreview(form: { ratio: string; base_price: string; suggest_mode: string; current_price: string }) {
-  const ratio = Number(form.ratio) / 100
-  const price = Number(form.current_price)
-  if (!Number.isFinite(ratio) || ratio <= 0 || ratio >= 10 || !Number.isFinite(price) || price <= 0) {
-    return { buy: 0, sell: 0 }
-  }
-  const step = 1 + ratio
-  const base = Number(form.base_price)
-  if (form.suggest_mode === 'grid' && base > 0) {
-    let k = Math.max(0, Math.round(Math.log(price / base) / Math.log(step)))
-    const center = base * Math.pow(step, k)
-    return { buy: roundPrice(center / step), sell: roundPrice(center * step) }
-  }
-  return { buy: roundPrice(price * (1 - ratio)), sell: roundPrice(price * step) }
-}
-
-const tSuggestionPreview = computed(() => tPreview(tPlanForm))
-
 async function loadTTrading() {
   tPlanBusy.value = true
   tPlanMsg.value = ''
@@ -626,14 +602,12 @@ function openTPlan(plan?: TTradingPlan) {
   tPlanForm.ratio = String(plan?.ratio ?? 10)
   tPlanForm.base_price = plan && plan.base_price > 0 ? String(plan.base_price) : ''
   tPlanForm.suggest_mode = plan?.suggest_mode ?? 'direction'
-  tPlanForm.current_price = plan && plan.current_price > 0 ? String(plan.current_price) : ''
   tPlanForm.fee_rate = String(plan?.fee_rate ?? 0)
   tPlanForm.note = plan?.note ?? ''
   tStockQuery.value = plan ? `${plan.stock_name || ''} ${plan.stock_code}`.trim() : ''
   tStockResults.value = []
   tPlanOpen.value = true
   tPlanMsg.value = ''
-  if (plan?.stock_code) fetchTQuote(plan.stock_code)
 }
 
 function onTStockInput() {
@@ -652,29 +626,11 @@ function onTStockInput() {
   }, 300)
 }
 
-async function fetchTQuote(code: string) {
-  if (!code) return
-  tQuoteLoading.value = true
-  try {
-    const quote = await api.stockQuote(code)
-    tPlanForm.stock_code = quote.code
-    tPlanForm.stock_name = quote.name
-    tPlanForm.current_price = String(quote.current_price)
-  } catch (err) {
-    tPlanForm.current_price = ''
-    tPlanMsg.value = messageOf(err)
-  } finally {
-    tQuoteLoading.value = false
-  }
-}
-
 function selectTStock(item: StockSuggestion) {
   tStockResults.value = []
   tStockQuery.value = `${item.name} ${item.code}`
   tPlanForm.stock_code = item.code
   tPlanForm.stock_name = item.name
-  tPlanForm.current_price = ''
-  fetchTQuote(item.code)
 }
 
 async function resolveTStock() {
@@ -701,14 +657,6 @@ async function saveTPlan() {
     tPlanMsg.value = '请先搜索并选择股票'
     return
   }
-  if (tQuoteLoading.value) {
-    tPlanMsg.value = '正在获取实时价格，请稍候'
-    return
-  }
-  if (!(Number(tPlanForm.current_price) > 0)) {
-    tPlanMsg.value = '未能获取实时价格，请重新选择股票'
-    return
-  }
   tPlanSaving.value = true
   tPlanMsg.value = ''
   const payload = {
@@ -718,7 +666,6 @@ async function saveTPlan() {
     ratio: Number(tPlanForm.ratio) || 0,
     base_price: Number(tPlanForm.base_price) || 0,
     suggest_mode: tPlanForm.suggest_mode,
-    current_price: Number(tPlanForm.current_price) || 0,
     buy_qty: 0,
     sell_qty: 0,
     fee_rate: Number(tPlanForm.fee_rate) || 0,
@@ -2369,11 +2316,9 @@ onMounted(loadMe)
               </label>
               <label><span>做T比例（%）</span><input v-model="tPlanForm.ratio" type="number" step="0.01" min="0" /></label>
               <label v-if="tPlanForm.suggest_mode === 'grid'"><span>固定基准价</span><input v-model="tPlanForm.base_price" type="number" step="0.01" min="0" /></label>
-              <label><span>当前单价（自动获取）</span><input :value="tPlanForm.current_price" readonly :placeholder="tQuoteLoading ? '行情获取中…' : '选择股票后自动填入'" /></label>
               <label><span>手续费率（%）</span><input v-model="tPlanForm.fee_rate" type="number" step="0.001" min="0" placeholder="如 0.025" /></label>
               <label class="full"><span>备注</span><input v-model="tPlanForm.note" placeholder="可选" /></label>
             </div>
-            <p class="muted">价格参考：买入 ¥{{ money(tSuggestionPreview.buy) }} · 卖出 ¥{{ money(tSuggestionPreview.sell) }}</p>
             <button class="button primary" type="button" :disabled="tPlanSaving" @click="saveTPlan">{{ tPlanSaving ? '保存中…' : '保存计划' }}</button>
           </div>
 

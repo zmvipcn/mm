@@ -75,15 +75,6 @@
             android:hint="如 10"
             android:inputType="numberDecimal" />
 
-        <TextView style="@style/TFormLabel" android:text="当前单价（自动获取）" />
-        <EditText
-            android:id="@+id/etCurrentPrice"
-            style="@style/TFormInput"
-            android:hint="选择股票后自动获取"
-            android:focusable="false"
-            android:clickable="false"
-            android:inputType="numberDecimal" />
-
         <TextView style="@style/TFormLabel" android:text="手续费率（%）" />
         <EditText
             android:id="@+id/etFeeRate"
@@ -97,14 +88,6 @@
             style="@style/TFormInput"
             android:hint="可选"
             android:inputType="text" />
-
-        <TextView
-            android:id="@+id/tvPlanHint"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:textSize="11sp"
-            android:textColor="@color/text_secondary" />
 
         <LinearLayout
             android:layout_width="match_parent"

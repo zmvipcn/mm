@@ -153,50 +153,124 @@ type stockQuoteData struct {
 	Change    float64
 }
 
-func fetchTencentStockQuote(ctx context.Context, code string) (stockQuoteData, error) {
-	url := "http://qt.gtimg.cn/q=" + code
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return stockQuoteData{}, err
-	}
-	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
-	resp, err := indexHTTPClient.Do(req)
-	if err != nil {
-		return stockQuoteData{}, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return stockQuoteData{}, fmt.Errorf("status %d", resp.StatusCode)
-	}
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, 64*1024))
-	if err != nil {
-		return stockQuoteData{}, err
-	}
-	decoded, err := simplifiedchinese.GBK.NewDecoder().Bytes(raw)
-	if err != nil {
-		decoded = raw
-	}
-	text := string(decoded)
-	eq := strings.Index(text, "=\"")
-	if eq < 0 {
-		return stockQuoteData{}, fmt.Errorf("未找到该股票")
-	}
-	body := text[eq+2:]
-	if end := strings.LastIndex(body, "\""); end >= 0 {
-		body = body[:end]
-	}
-	parts := strings.Split(body, "~")
+func parseTencentStockQuoteBody(parts []string) (stockQuoteData, bool) {
 	if len(parts) < 33 || strings.TrimSpace(parts[1]) == "" {
-		return stockQuoteData{}, fmt.Errorf("未找到该股票")
+		return stockQuoteData{}, false
 	}
 	current, err1 := strconv.ParseFloat(strings.TrimSpace(parts[3]), 64)
 	prev, err2 := strconv.ParseFloat(strings.TrimSpace(parts[4]), 64)
 	change, err3 := strconv.ParseFloat(strings.TrimSpace(parts[32]), 64)
 	if err1 != nil || err2 != nil || err3 != nil {
-		return stockQuoteData{}, fmt.Errorf("行情数据解析失败")
+		return stockQuoteData{}, false
 	}
 	if current <= 0 {
-		return stockQuoteData{}, fmt.Errorf("该股票暂无实时行情（可能停牌）")
+		return stockQuoteData{}, false
 	}
-	return stockQuoteData{Name: strings.TrimSpace(parts[1]), Current: current, PrevClose: prev, Change: change}, nil
+	return stockQuoteData{Name: strings.TrimSpace(parts[1]), Current: current, PrevClose: prev, Change: change}, true
+}
+
+func fetchTencentStockQuoteRaw(ctx context.Context, code string) (string, error) {
+	url := "http://qt.gtimg.cn/q=" + code
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+	resp, err := indexHTTPClient.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("status %d", resp.StatusCode)
+	}
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 256*1024))
+	if err != nil {
+		return "", err
+	}
+	decoded, err := simplifiedchinese.GBK.NewDecoder().Bytes(raw)
+	if err != nil {
+		decoded = raw
+	}
+	return string(decoded), nil
+}
+
+func extractTencentQuoteBody(line string) (string, bool) {
+	line = strings.TrimSpace(line)
+	eq := strings.Index(line, "=\"")
+	if eq < 0 {
+		return "", false
+	}
+	body := line[eq+2:]
+	if end := strings.LastIndex(body, "\""); end >= 0 {
+		body = body[:end]
+	}
+	return body, true
+}
+
+func fetchTencentStockQuote(ctx context.Context, code string) (stockQuoteData, error) {
+	text, err := fetchTencentStockQuoteRaw(ctx, code)
+	if err != nil {
+		return stockQuoteData{}, err
+	}
+	body, ok := extractTencentQuoteBody(text)
+	if !ok {
+		return stockQuoteData{}, fmt.Errorf("未找到该股票")
+	}
+	parts := strings.Split(body, "~")
+	quote, ok := parseTencentStockQuoteBody(parts)
+	if !ok {
+		if len(parts) >= 33 && strings.TrimSpace(parts[1]) != "" {
+			return stockQuoteData{}, fmt.Errorf("该股票暂无实时行情（可能停牌）")
+		}
+		return stockQuoteData{}, fmt.Errorf("未找到该股票")
+	}
+	return quote, nil
+}
+
+func fetchTencentStockQuotes(ctx context.Context, codes []string) map[string]stockQuoteData {
+	result := map[string]stockQuoteData{}
+	for start := 0; start < len(codes); start += 60 {
+		end := start + 60
+		if end > len(codes) {
+			end = len(codes)
+		}
+		chunk := codes[start:end]
+		text, err := fetchTencentStockQuoteRaw(ctx, strings.Join(chunk, ","))
+		if err != nil {
+			continue
+		}
+		for _, line := range strings.Split(text, ";") {
+			line = strings.TrimSpace(line)
+			if !strings.HasPrefix(line, "v_") {
+				continue
+			}
+			eq := strings.Index(line, "=")
+			if eq < 0 {
+				continue
+			}
+			key := strings.TrimSpace(line[2:eq])
+			body, ok := extractTencentQuoteBody(line)
+			if !ok {
+				continue
+			}
+			quote, ok := parseTencentStockQuoteBody(strings.Split(body, "~"))
+			if ok {
+				result[key] = quote
+			}
+		}
+	}
+	return result
+}
+
+func lookupTencentQuote(ctx context.Context, stockCode string) (stockQuoteData, bool) {
+	market, digits := normalizeStockCode(stockCode)
+	if digits == "" {
+		return stockQuoteData{}, false
+	}
+	quote, err := fetchTencentStockQuote(ctx, strings.ToLower(market+digits))
+	if err != nil {
+		return stockQuoteData{}, false
+	}
+	return quote, true
 }

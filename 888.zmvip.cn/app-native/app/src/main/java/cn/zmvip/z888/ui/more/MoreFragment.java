@@ -46,7 +46,6 @@ import cn.zmvip.z888.model.DailyAsset;
 import cn.zmvip.z888.utils.PreferenceManager;
 import cn.zmvip.z888.model.FundRecord;
 import cn.zmvip.z888.model.Investor;
-import cn.zmvip.z888.model.StockQuote;
 import cn.zmvip.z888.model.StockSuggestion;
 import cn.zmvip.z888.model.TTradingPlan;
 import cn.zmvip.z888.model.TTradingPlanDetail;
@@ -765,10 +764,8 @@ public class MoreFragment extends Fragment {
         Spinner spMode = view.findViewById(R.id.spPlanMode);
         EditText etRatio = view.findViewById(R.id.etRatio);
         EditText etBasePrice = view.findViewById(R.id.etBasePrice);
-        EditText etCurrentPrice = view.findViewById(R.id.etCurrentPrice);
         EditText etFeeRate = view.findViewById(R.id.etFeeRate);
         EditText etNote = view.findViewById(R.id.etPlanNote);
-        TextView tvHint = view.findViewById(R.id.tvPlanHint);
         Button btnSave = view.findViewById(R.id.btnSaveTPlan);
         Button btnCancel = view.findViewById(R.id.btnCancelTPlan);
 
@@ -776,39 +773,6 @@ public class MoreFragment extends Fragment {
         ArrayAdapter<String> modeAdapter = new ArrayAdapter<>(requireContext(), android.R.layout.simple_spinner_item, modes);
         modeAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         spMode.setAdapter(modeAdapter);
-
-        View.OnClickListener preview = v -> {
-            double ratio = parseDouble(etRatio.getText().toString());
-            double price = parseDouble(etCurrentPrice.getText().toString());
-            double base = parseDouble(etBasePrice.getText().toString());
-            boolean grid = spMode.getSelectedItemPosition() == 1;
-            double buy = 0, sell = 0;
-            if (ratio > 0 && ratio < 1000 && price > 0) {
-                double step = 1 + ratio / 100.0;
-                if (grid && base > 0) {
-                    int k = (int) Math.max(0, Math.round(Math.log(price / base) / Math.log(step)));
-                    double center = base * Math.pow(step, k);
-                    buy = round2(center / step);
-                    sell = round2(center * step);
-                } else {
-                    buy = round2(price * (1 - ratio / 100.0));
-                    sell = round2(price * step);
-                }
-            }
-            tvHint.setText("价格参考：买入 ¥" + trimNum(buy) + " · 卖出 ¥" + trimNum(sell));
-        };
-        etRatio.setOnFocusChangeListener((v, has) -> { if (!has) preview.onClick(v); });
-        etBasePrice.setOnFocusChangeListener((v, has) -> { if (!has) preview.onClick(v); });
-        spMode.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
-            @Override
-            public void onItemSelected(android.widget.AdapterView<?> parent, View v, int position, long id) {
-                preview.onClick(v);
-            }
-
-            @Override
-            public void onNothingSelected(android.widget.AdapterView<?> parent) {
-            }
-        });
 
         final StockSuggestion[] selected = {null};
         final Runnable[] pendingSearch = new Runnable[1];
@@ -866,8 +830,7 @@ public class MoreFragment extends Fragment {
                                     etStockSearch.setText(item.toString());
                                     etStockSearch.setSelection(etStockSearch.getText().length());
                                     clearSuggestions.run();
-                                    tvStockSelected.setText("已选择：" + item.name + "（" + item.code + "），正在获取现价…");
-                                    fetchPlanQuote(item.code, etCurrentPrice, tvStockSelected, () -> preview.onClick(view));
+                                    tvStockSelected.setText("已选择：" + item.name + "（" + item.code + "）");
                                 });
                                 llStockSuggestions.addView(row);
                             }
@@ -913,11 +876,10 @@ public class MoreFragment extends Fragment {
             spMode.setSelection("grid".equals(plan.suggestMode) ? 1 : 0);
             etRatio.setText(trimNum(plan.ratio));
             etBasePrice.setText(plan.basePrice > 0 ? trimNum(plan.basePrice) : "");
-            etCurrentPrice.setText(plan.currentPrice > 0 ? trimNum(plan.currentPrice) : "");
             etFeeRate.setText(trimNum(plan.feeRate));
             etNote.setText(plan.note);
             if (!current.code.isEmpty()) {
-                fetchPlanQuote(current.code, etCurrentPrice, tvStockSelected, () -> preview.onClick(view));
+                tvStockSelected.setText("已选择：" + current.name + "（" + current.code + "）");
             }
         } else {
             tvTitle.setText("新增做T计划");
@@ -925,18 +887,12 @@ public class MoreFragment extends Fragment {
             etRatio.setText("10");
             etFeeRate.setText("0");
         }
-        preview.onClick(view);
 
         btnCancel.setOnClickListener(v -> dialog.dismiss());
         btnSave.setOnClickListener(v -> {
             StockSuggestion stock = selected[0];
             if (stock == null || stock.code.isEmpty()) {
                 Toast.makeText(requireContext(), "请从搜索结果中选择股票", Toast.LENGTH_SHORT).show();
-                return;
-            }
-            double price = parseDouble(etCurrentPrice.getText().toString());
-            if (price <= 0) {
-                Toast.makeText(requireContext(), "未能获取实时价格，请重新选择股票", Toast.LENGTH_SHORT).show();
                 return;
             }
             boolean grid = spMode.getSelectedItemPosition() == 1;
@@ -953,7 +909,7 @@ public class MoreFragment extends Fragment {
             payload.ratio = parseDouble(etRatio.getText().toString());
             payload.basePrice = base;
             payload.suggestMode = grid ? "grid" : "direction";
-            payload.currentPrice = price;
+            payload.currentPrice = 0;
             payload.buyQty = 0;
             payload.sellQty = 0;
             payload.feeRate = parseDouble(etFeeRate.getText().toString());
@@ -987,31 +943,6 @@ public class MoreFragment extends Fragment {
         if (shown != null) {
             shown.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         }
-    }
-
-    private void fetchPlanQuote(String code, EditText etPrice, TextView tvSelected, Runnable onDone) {
-        executor.execute(() -> {
-            try {
-                ApiResponse<StockQuote> result = ApiService.getStockQuote(code);
-                handler.post(() -> {
-                    if (!isAdded()) return;
-                    if (result != null && result.isSuccess() && result.getData() != null) {
-                        StockQuote quote = result.getData();
-                        etPrice.setText(trimNum(quote.currentPrice));
-                        tvSelected.setText("已选择：" + quote.name + "（" + quote.code + "） · 现价 ¥" + trimNum(quote.currentPrice));
-                        if (onDone != null) onDone.run();
-                    } else {
-                        Toast.makeText(requireContext(), result == null ? "实时行情获取失败" : result.getMessage(), Toast.LENGTH_SHORT).show();
-                    }
-                });
-            } catch (Exception e) {
-                handler.post(() -> {
-                    if (isAdded()) {
-                        Toast.makeText(requireContext(), "实时行情获取失败：" + e.getMessage(), Toast.LENGTH_SHORT).show();
-                    }
-                });
-            }
-        });
     }
 
     private void showTTradeDialog(TTradingPlan plan, String side) {

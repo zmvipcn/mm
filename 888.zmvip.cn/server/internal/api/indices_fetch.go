@@ -181,6 +181,7 @@ func (a *App) runIndexFetch(ctx context.Context) {
 	if minutes < 9*60+20 {
 		return
 	}
+	a.refreshTPlanQuotes(ctx, 0)
 	var exists bool
 	date := now.Format("2006-01-02")
 	_ = a.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM stock_indices WHERE index_date = $1)`, date).Scan(&exists)
