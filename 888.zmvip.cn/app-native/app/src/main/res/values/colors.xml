@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="primary">#2196F3</color>
+    <color name="primary_dark">#1976D2</color>
+    <color name="primary_light">#BBDEFB</color>
+    <color name="accent">#FF5722</color>
+    <color name="accent_dark">#E64A19</color>
+    
+    <color name="white">#FFFFFF</color>
+    <color name="black">#000000</color>
+    <color name="transparent">#00000000</color>
+    
+    <color name="text_primary">#212121</color>
+    <color name="text_secondary">#757575</color>
+    <color name="text_hint">#9E9E9E</color>
+    <color name="text_light">#BDBDBD</color>
+    
+    <color name="divider">#E0E0E0</color>
+    <color name="background">#F5F5F5</color>
+    <color name="background_light">#FAFAFA</color>
+    <color name="card_background">#FFFFFF</color>
+    
+    <color name="red">#F44336</color>
+    <color name="green">#4CAF50</color>
+    <color name="blue">#2196F3</color>
+    <color name="orange">#FF9800</color>
+    <color name="yellow">#FFEB3B</color>
+    <color name="purple">#9C27B0</color>
+    
+    <color name="rise">#F44336</color>
+    <color name="fall">#4CAF50</color>
+    <color name="flat">#9E9E9E</color>
+    <color name="profit_positive">#F44336</color>
+    <color name="profit_negative">#4CAF50</color>
+    <color name="profit_zero">#757575</color>
+    <color name="dividend_card_bg">#2C3E50</color>
+    
+    <color name="nav_selected">#2196F3</color>
+    <color name="nav_unselected">#9E9E9E</color>
+    
+    <color name="btn_primary">#2196F3</color>
+    <color name="btn_danger">#F44336</color>
+    <color name="btn_success">#4CAF50</color>
+    
+    <color name="input_background">#F5F5F5</color>
+    <color name="input_border">#E0E0E0</color>
+    <color name="input_focus">#2196F3</color>
+    
+    <color name="splash_background">#2196F3</color>
+</resources>

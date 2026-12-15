@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:background="@color/white"
+        android:padding="16dp">
+
+        <TextView
+            android:id="@+id/tvPlanDialogTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="新增做T计划"
+            android:textColor="@color/text_primary"
+            android:textSize="17sp"
+            android:textStyle="bold"
+            android:layout_marginBottom="10dp" />
+
+        <TextView style="@style/TFormLabel" android:text="股票代码" />
+        <EditText
+            android:id="@+id/etStockCode"
+            style="@style/TFormInput"
+            android:hint="如 600519"
+            android:inputType="text" />
+
+        <TextView style="@style/TFormLabel" android:text="股票名称" />
+        <EditText
+            android:id="@+id/etStockName"
+            style="@style/TFormInput"
+            android:hint="如 贵州茅台"
+            android:inputType="text" />
+
+        <TextView style="@style/TFormLabel" android:text="开始日期" />
+        <EditText
+            android:id="@+id/etStartDate"
+            style="@style/TFormInput"
+            android:hint="YYYY-MM-DD"
+            android:inputType="date" />
+
+        <TextView style="@style/TFormLabel" android:text="建议模式" />
+        <Spinner
+            android:id="@+id/spPlanMode"
+            android:layout_width="match_parent"
+            android:layout_height="42dp"
+            android:layout_marginBottom="8dp" />
+
+        <TextView style="@style/TFormLabel" android:text="做T比例（%）" />
+        <EditText
+            android:id="@+id/etRatio"
+            style="@style/TFormInput"
+            android:hint="如 10"
+            android:inputType="numberDecimal" />
+
+        <TextView style="@style/TFormLabel" android:text="固定基准价（固定价网格模式）" />
+        <EditText
+            android:id="@+id/etBasePrice"
+            style="@style/TFormInput"
+            android:hint="如 10"
+            android:inputType="numberDecimal" />
+
+        <TextView style="@style/TFormLabel" android:text="当前单价" />
+        <EditText
+            android:id="@+id/etCurrentPrice"
+            style="@style/TFormInput"
+            android:hint="如 15"
+            android:inputType="numberDecimal" />
+
+        <TextView style="@style/TFormLabel" android:text="每次买入数量" />
+        <EditText
+            android:id="@+id/etBuyQty"
+            style="@style/TFormInput"
+            android:hint="如 100"
+            android:inputType="number" />
+
+        <TextView style="@style/TFormLabel" android:text="每次卖出数量" />
+        <EditText
+            android:id="@+id/etSellQty"
+            style="@style/TFormInput"
+            android:hint="如 100"
+            android:inputType="number" />
+
+        <TextView style="@style/TFormLabel" android:text="手续费率（%）" />
+        <EditText
+            android:id="@+id/etFeeRate"
+            style="@style/TFormInput"
+            android:hint="如 0.025"
+            android:inputType="numberDecimal" />
+
+        <TextView style="@style/TFormLabel" android:text="备注" />
+        <EditText
+            android:id="@+id/etPlanNote"
+            style="@style/TFormInput"
+            android:hint="可选"
+            android:inputType="text" />
+
+        <TextView
+            android:id="@+id/tvPlanHint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:textSize="11sp"
+            android:textColor="@color/text_secondary" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnCancelTPlan"
+                android:layout_width="0dp"
+                android:layout_height="44dp"
+                android:layout_weight="1"
+                android:backgroundTint="#EEEEEE"
+                android:text="取消"
+                android:textColor="@color/text_primary" />
+
+            <Button
+                android:id="@+id/btnSaveTPlan"
+                android:layout_width="0dp"
+                android:layout_height="44dp"
+                android:layout_weight="1"
+                android:layout_marginStart="10dp"
+                android:backgroundTint="@color/primary"
+                android:text="保存"
+                android:textColor="@android:color/white" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

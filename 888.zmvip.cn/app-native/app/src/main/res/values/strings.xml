@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">炒股记录</string>
+    
+    <string name="navigation_home">首页</string>
+    <string name="navigation_more">更多</string>
+    <string name="navigation_add">添加</string>
+    <string name="navigation_notifications">通知</string>
+    <string name="navigation_profile">我</string>
+    
+    <string name="login_title">登录</string>
+    <string name="login_username_hint">请输入账号/手机号/邮箱</string>
+    <string name="login_password_hint">请输入密码</string>
+    <string name="login_second_password_hint">请输入交易密码</string>
+    <string name="login_button">登录</string>
+    <string name="login_remember">记住密码</string>
+    <string name="login_forgot_password">忘记密码？</string>
+    
+    <string name="home_tab_mine">我的</string>
+    <string name="home_tab_fund">基金</string>
+    
+    <string name="more_my_dividend">我的分红</string>
+    <string name="more_invest_records">投资记录</string>
+    <string name="more_my_transfers">我发起的资金记录</string>
+    <string name="more_my_investors">我的投资人</string>
+    <string name="more_holdings">交易持仓</string>
+    
+    <string name="add_asset">添加资产记录</string>
+    <string name="add_transfer">添加资金转入转出</string>
+    
+    <string name="social_notifications">通知中心</string>
+    <string name="social_friends">好友管理</string>
+    <string name="social_chat">聊天</string>
+    
+    <string name="profile_settings">个人设置</string>
+    <string name="profile_feedback">帮助与反馈</string>
+    <string name="profile_check_update">检查更新</string>
+    <string name="profile_clear_cache">清理缓存</string>
+    <string name="profile_logout">退出登录</string>
+    <string name="profile_admin">管理后台</string>
+    
+    <string name="net_value_chart">净值走势图</string>
+    <string name="profit_table">收益明细表</string>
+    <string name="asset_records">资产记录</string>
+    <string name="return_rate_chart">收益率走势</string>
+    
+    <string name="back">返回</string>
+    <string name="action_confirm">确认</string>
+    <string name="action_cancel">取消</string>
+    <string name="action_delete">删除</string>
+    <string name="action_edit">编辑</string>
+    <string name="action_save">保存</string>
+    <string name="action_search">搜索</string>
+    <string name="action_send">发送</string>
+    <string name="action_refresh">刷新</string>
+    
+    <string name="hint_input_content">请输入内容</string>
+    <string name="hint_input_amount">请输入金额</string>
+    <string name="hint_input_date">请选择日期</string>
+    <string name="hint_input_notes">请输入备注</string>
+    
+    <string name="msg_loading">加载中...</string>
+    <string name="msg_success">操作成功</string>
+    <string name="msg_error">操作失败</string>
+    <string name="msg_network_error">网络连接失败</string>
+    <string name="msg_login_required">请先登录</string>
+    <string name="msg_confirm_delete">确定要删除吗？</string>
+    <string name="msg_confirm_logout">确定要退出登录吗？</string>
+    
+    <string name="transfer_type_in">转入</string>
+    <string name="transfer_type_out">转出</string>
+    
+    <string name="chat_hint">请输入消息</string>
+    <string name="chat_send_image">发送图片</string>
+    <string name="chat_send_emoji">发送表情</string>
+    <string name="chat_history">聊天记录</string>
+    <string name="chat_search">搜索聊天记录</string>
+    
+    <string name="version">版本</string>
+    <string name="current_version">当前版本</string>
+    <string name="latest_version">已是最新版本</string>
+    <string name="update_available">发现新版本</string>
+    <string name="downloading">正在下载...</string>
+    <string name="install">安装</string>
+    
+    <string name="cache_cleared">缓存已清理</string>
+    <string name="cache_size">缓存大小</string>
+    
+    <string name="fund_external">对外投资</string>
+    <string name="fund_manager">基金经理</string>
+    <string name="fund_principal">本金</string>
+    <string name="fund_shares">份额</string>
+    <string name="fund_profit">盈亏</string>
+    <string name="fund_total_asset">总资产</string>
+    <string name="fund_net_value">净值</string>
+    
+    <string name="asset_date">日期</string>
+    <string name="asset_total">总资产</string>
+    <string name="asset_cash">现金</string>
+    <string name="asset_stock">股票市值</string>
+    <string name="asset_daily_profit">日收益</string>
+    <string name="asset_daily_rate">日收益率</string>
+    
+    <string name="friend_add">添加好友</string>
+    <string name="friend_request">好友申请</string>
+    <string name="friend_accept">接受</string>
+    <string name="friend_reject">拒绝</string>
+    <string name="friend_remove">删除好友</string>
+    
+    <string name="notification_unread">未读消息</string>
+    <string name="notification_mark_read">标记已读</string>
+    <string name="notification_mark_all_read">全部已读</string>
+    
+    <string name="settings_profile">个人信息</string>
+    <string name="settings_username">用户名</string>
+    <string name="settings_real_name">真实姓名</string>
+    <string name="settings_phone">手机号</string>
+    <string name="settings_email">邮箱</string>
+    <string name="settings_avatar">头像</string>
+    <string name="settings_password">修改密码</string>
+    <string name="settings_second_password">交易密码</string>
+    
+    <string name="feedback_title">反馈标题</string>
+    <string name="feedback_content">反馈内容</string>
+    <string name="feedback_type">反馈类型</string>
+    <string name="feedback_submit">提交反馈</string>
+    <string name="feedback_bug">问题反馈</string>
+    <string name="feedback_suggestion">功能建议</string>
+    <string name="feedback_question">使用咨询</string>
+    <string name="feedback_other">其他</string>
+    
+    <string name="yuan">元</string>
+    <string name="percent">%</string>
+    <string name="shares_unit">份</string>
+</resources>

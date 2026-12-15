@@ -1,0 +1,12 @@
+# Add project specific ProGuard rules here.
+-keep public class * extends android.app.Activity
+-keep public class * extends android.app.Service
+-keep public class * extends android.view.View
+-keep public class * extends android.app.Fragment
+-keep class cn.zmvip.z888.model.** { *; }
+-keep class cn.zmvip.z888.api.** { *; }
+-keepattributes *Annotation*
+-keepattributes SourceFile,LineNumberTable
+-keep class com.google.gson.** { *; }
+-keep class okhttp3.** { *; }
+-keep class okio.** { *; }

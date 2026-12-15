@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:background="@color/white"
+        android:padding="16dp">
+
+        <TextView
+            android:id="@+id/tvTradeDialogTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="添加买入"
+            android:textColor="@color/text_primary"
+            android:textSize="17sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tvTradeHint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:textSize="11sp"
+            android:textColor="@color/text_secondary" />
+
+        <TextView style="@style/TFormLabel" android:text="方向" />
+        <Spinner
+            android:id="@+id/spTradeSide"
+            android:layout_width="match_parent"
+            android:layout_height="42dp"
+            android:layout_marginBottom="8dp" />
+
+        <TextView style="@style/TFormLabel" android:text="成交日期" />
+        <EditText
+            android:id="@+id/etTradeDate"
+            style="@style/TFormInput"
+            android:hint="YYYY-MM-DD"
+            android:inputType="date" />
+
+        <TextView style="@style/TFormLabel" android:text="成交价格" />
+        <EditText
+            android:id="@+id/etTradePrice"
+            style="@style/TFormInput"
+            android:hint="建议价"
+            android:inputType="numberDecimal" />
+
+        <TextView style="@style/TFormLabel" android:text="数量" />
+        <EditText
+            android:id="@+id/etTradeQty"
+            style="@style/TFormInput"
+            android:hint="如 100"
+            android:inputType="number" />
+
+        <TextView style="@style/TFormLabel" android:text="手续费（留空自动计算）" />
+        <EditText
+            android:id="@+id/etTradeFee"
+            style="@style/TFormInput"
+            android:hint="可选"
+            android:inputType="numberDecimal" />
+
+        <TextView style="@style/TFormLabel" android:text="备注" />
+        <EditText
+            android:id="@+id/etTradeNote"
+            style="@style/TFormInput"
+            android:hint="可选"
+            android:inputType="text" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnCancelTTrade"
+                android:layout_width="0dp"
+                android:layout_height="44dp"
+                android:layout_weight="1"
+                android:backgroundTint="#EEEEEE"
+                android:text="取消"
+                android:textColor="@color/text_primary" />
+
+            <Button
+                android:id="@+id/btnSaveTTrade"
+                android:layout_width="0dp"
+                android:layout_height="44dp"
+                android:layout_weight="1"
+                android:layout_marginStart="10dp"
+                android:backgroundTint="@color/primary"
+                android:text="保存"
+                android:textColor="@android:color/white" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

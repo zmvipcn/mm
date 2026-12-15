@@ -163,6 +163,54 @@ export interface NoteRow {
   updated_at: string
 }
 
+export interface TTradingPlan {
+  id: number
+  stock_code: string
+  stock_name: string
+  start_date: string
+  ratio: number
+  base_price: number
+  suggest_mode: 'direction' | 'grid' | string
+  current_price: number
+  buy_qty: number
+  sell_qty: number
+  fee_rate: number
+  note: string
+  status: number
+  created_at: string
+  updated_at: string
+  last_trade_side: string
+  last_trade_price: number
+  last_trade_date: string
+  position_qty: number
+  avg_cost: number
+  realized_profit: number
+  unrealized_profit: number
+  total_profit: number
+  suggest_buy: number
+  suggest_sell: number
+  next_side: string
+  next_price: number
+}
+
+export interface TTradingTrade {
+  id: number
+  plan_id: number
+  trade_date: string
+  side: 'buy' | 'sell' | string
+  price: number
+  qty: number
+  fee: number
+  realized_profit: number
+  note: string
+  created_at: string
+}
+
+export interface TTradingDetail {
+  plan: TTradingPlan
+  trades: TTradingTrade[]
+}
+
 export interface AppVersionRow {
   id: number
   version: string
@@ -702,6 +750,32 @@ export const api = {
     return request<{ notes: NoteRow[]; my_tags: string[]; total: number }>(
       `/api/t-trading-notes${query({ keyword: filters.keyword, stock_code: filters.stock_code, tag: filters.tag, drafts: filters.drafts ? 1 : undefined })}`,
     )
+  },
+  tTradingPlans(filters: { keyword?: string; status?: string } = {}) {
+    return request<{ plans: TTradingPlan[]; total: number }>(
+      `/api/t-trading/plans${query({ keyword: filters.keyword, status: filters.status })}`,
+    )
+  },
+  tTradingPlan(id: number) {
+    return request<TTradingDetail>(`/api/t-trading/plans/${id}`)
+  },
+  createTPlan(payload: Partial<TTradingPlan>) {
+    return request<TTradingDetail>('/api/t-trading/plans', { method: 'POST', body: JSON.stringify(payload) })
+  },
+  updateTPlan(id: number, payload: Partial<TTradingPlan>) {
+    return request<TTradingDetail>(`/api/t-trading/plans/${id}`, { method: 'PUT', body: JSON.stringify(payload) })
+  },
+  deleteTPlan(id: number) {
+    return request<{ ok: boolean }>(`/api/t-trading/plans/${id}`, { method: 'DELETE' })
+  },
+  createTTrade(planId: number, payload: Partial<TTradingTrade>) {
+    return request<TTradingDetail>(`/api/t-trading/plans/${planId}/trades`, { method: 'POST', body: JSON.stringify(payload) })
+  },
+  updateTTrade(id: number, payload: Partial<TTradingTrade>) {
+    return request<TTradingDetail>(`/api/t-trading/trades/${id}`, { method: 'PUT', body: JSON.stringify(payload) })
+  },
+  deleteTTrade(id: number) {
+    return request<TTradingDetail>(`/api/t-trading/trades/${id}`, { method: 'DELETE' })
   },
   createNote(payload: Partial<NoteRow>) {
     return request<{ id: number }>('/api/trading-notes', { method: 'POST', body: JSON.stringify(payload) })

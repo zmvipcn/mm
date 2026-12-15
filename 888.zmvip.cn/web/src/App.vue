@@ -36,6 +36,8 @@ import {
   type TransactionRow,
   type TransferRow,
   type TransferStatRow,
+  type TTradingPlan,
+  type TTradingTrade,
 } from './api'
 
 type ViewId =
@@ -91,12 +93,39 @@ const indices = ref<IndexRow[]>([])
 const notifications = ref<NotificationRow[]>([])
 const notificationUnread = ref(0)
 const notes = ref<NoteRow[]>([])
-const tradingNotes = ref<NoteRow[]>([])
-const tradingTags = ref<string[]>([])
-const tradingTotal = ref(0)
-const tradingBusy = ref(false)
-const tradingMessage = ref('')
-const tradingFilters = reactive({ keyword: '', stock_code: '', tag: '', drafts: false })
+const tPlans = ref<TTradingPlan[]>([])
+const tPlanTotal = ref(0)
+const tPlanBusy = ref(false)
+const tPlanMsg = ref('')
+const tPlanFilter = reactive({ keyword: '', status: '1' })
+const tPlanOpen = ref(false)
+const tPlanSaving = ref(false)
+const tPlanForm = reactive({
+  id: 0,
+  stock_code: '',
+  stock_name: '',
+  start_date: today(),
+  ratio: '10',
+  base_price: '',
+  suggest_mode: 'direction',
+  current_price: '',
+  buy_qty: '100',
+  sell_qty: '100',
+  fee_rate: '0',
+  note: '',
+})
+const tDetail = reactive<Record<number, TTradingTrade[]>>({})
+const tTradeForm = reactive({
+  open: false,
+  planId: 0,
+  trade_date: today(),
+  side: 'buy',
+  price: '',
+  qty: '100',
+  fee: '',
+  note: '',
+})
+const tTradeSaving = ref(false)
 const dateFrom = ref(monthsAgo(6))
 const dateTo = ref(today())
 const netFrom = ref(monthsAgo(6))
@@ -550,23 +579,159 @@ function logout() {
   overview.value = null
 }
 
+function roundPrice(value: number): number {
+  return Math.round(value * 100) / 100
+}
+
+function tPreview(form: { ratio: string; base_price: string; suggest_mode: string; current_price: string }) {
+  const ratio = Number(form.ratio) / 100
+  const price = Number(form.current_price)
+  if (!Number.isFinite(ratio) || ratio <= 0 || ratio >= 10 || !Number.isFinite(price) || price <= 0) {
+    return { buy: 0, sell: 0 }
+  }
+  const step = 1 + ratio
+  const base = Number(form.base_price)
+  if (form.suggest_mode === 'grid' && base > 0) {
+    let k = Math.max(0, Math.round(Math.log(price / base) / Math.log(step)))
+    const center = base * Math.pow(step, k)
+    return { buy: roundPrice(center / step), sell: roundPrice(center * step) }
+  }
+  return { buy: roundPrice(price * (1 - ratio)), sell: roundPrice(price * step) }
+}
+
+const tSuggestionPreview = computed(() => tPreview(tPlanForm))
+
 async function loadTTrading() {
-  tradingBusy.value = true
-  tradingMessage.value = ''
+  tPlanBusy.value = true
+  tPlanMsg.value = ''
   try {
-    const result = await api.tTradingNotes({
-      keyword: tradingFilters.keyword,
-      stock_code: tradingFilters.stock_code,
-      tag: tradingFilters.tag,
-      drafts: tradingFilters.drafts,
-    })
-    tradingNotes.value = result.notes
-    tradingTags.value = result.my_tags
-    tradingTotal.value = result.total
+    const result = await api.tTradingPlans({ keyword: tPlanFilter.keyword, status: tPlanFilter.status })
+    tPlans.value = result.plans
+    tPlanTotal.value = result.total
   } catch (err) {
-    tradingMessage.value = messageOf(err)
+    tPlanMsg.value = messageOf(err)
   } finally {
-    tradingBusy.value = false
+    tPlanBusy.value = false
+  }
+}
+
+function openTPlan(plan?: TTradingPlan) {
+  tPlanForm.id = plan?.id ?? 0
+  tPlanForm.stock_code = plan?.stock_code ?? ''
+  tPlanForm.stock_name = plan?.stock_name ?? ''
+  tPlanForm.start_date = plan?.start_date ?? today()
+  tPlanForm.ratio = String(plan?.ratio ?? 10)
+  tPlanForm.base_price = plan && plan.base_price > 0 ? String(plan.base_price) : ''
+  tPlanForm.suggest_mode = plan?.suggest_mode ?? 'direction'
+  tPlanForm.current_price = plan && plan.current_price > 0 ? String(plan.current_price) : ''
+  tPlanForm.buy_qty = String(plan?.buy_qty ?? 100)
+  tPlanForm.sell_qty = String(plan?.sell_qty ?? 100)
+  tPlanForm.fee_rate = String(plan?.fee_rate ?? 0)
+  tPlanForm.note = plan?.note ?? ''
+  tPlanOpen.value = true
+  tPlanMsg.value = ''
+}
+
+async function saveTPlan() {
+  if (tPlanSaving.value) return
+  tPlanSaving.value = true
+  tPlanMsg.value = ''
+  const payload = {
+    stock_code: tPlanForm.stock_code.trim(),
+    stock_name: tPlanForm.stock_name.trim(),
+    start_date: tPlanForm.start_date,
+    ratio: Number(tPlanForm.ratio) || 0,
+    base_price: Number(tPlanForm.base_price) || 0,
+    suggest_mode: tPlanForm.suggest_mode,
+    current_price: Number(tPlanForm.current_price) || 0,
+    buy_qty: Number(tPlanForm.buy_qty) || 0,
+    sell_qty: Number(tPlanForm.sell_qty) || 0,
+    fee_rate: Number(tPlanForm.fee_rate) || 0,
+    note: tPlanForm.note.trim(),
+  }
+  try {
+    if (tPlanForm.id) {
+      await api.updateTPlan(tPlanForm.id, payload)
+    } else {
+      await api.createTPlan(payload)
+    }
+    tPlanOpen.value = false
+    await loadTTrading()
+  } catch (err) {
+    tPlanMsg.value = messageOf(err)
+  } finally {
+    tPlanSaving.value = false
+  }
+}
+
+async function removeTPlan(plan: TTradingPlan) {
+  if (!window.confirm(`删除 ${plan.stock_name || plan.stock_code} 的做T计划及全部流水？`)) return
+  try {
+    await api.deleteTPlan(plan.id)
+    delete tDetail[plan.id]
+    await loadTTrading()
+  } catch (err) {
+    tPlanMsg.value = messageOf(err)
+  }
+}
+
+async function toggleTDetail(plan: TTradingPlan) {
+  if (tDetail[plan.id]) {
+    delete tDetail[plan.id]
+    return
+  }
+  try {
+    const detail = await api.tTradingPlan(plan.id)
+    tDetail[plan.id] = detail.trades
+  } catch (err) {
+    tPlanMsg.value = messageOf(err)
+  }
+}
+
+function openTTrade(plan: TTradingPlan, side: 'buy' | 'sell') {
+  const suggested = side === 'buy' ? plan.suggest_buy : plan.suggest_sell
+  tTradeForm.open = true
+  tTradeForm.planId = plan.id
+  tTradeForm.trade_date = today()
+  tTradeForm.side = side
+  tTradeForm.price = String(suggested > 0 ? suggested : plan.current_price || '')
+  tTradeForm.qty = String(side === 'buy' ? plan.buy_qty || 100 : plan.sell_qty || 100)
+  tTradeForm.fee = ''
+  tTradeForm.note = ''
+  tPlanMsg.value = ''
+}
+
+async function saveTTrade() {
+  if (tTradeSaving.value) return
+  tTradeSaving.value = true
+  tPlanMsg.value = ''
+  try {
+    const detail = await api.createTTrade(tTradeForm.planId, {
+      trade_date: tTradeForm.trade_date,
+      side: tTradeForm.side,
+      price: Number(tTradeForm.price) || 0,
+      qty: Number(tTradeForm.qty) || 0,
+      fee: tTradeForm.fee === '' ? undefined : Number(tTradeForm.fee),
+      note: tTradeForm.note.trim(),
+    })
+    tDetail[tTradeForm.planId] = detail.trades
+    tTradeForm.open = false
+    await loadTTrading()
+  } catch (err) {
+    tPlanMsg.value = messageOf(err)
+  } finally {
+    tTradeSaving.value = false
+  }
+}
+
+async function removeTTrade(planId: number, tradeId: number) {
+  if (!window.confirm('删除这条做T流水？')) return
+  try {
+    const detail = await api.deleteTTrade(tradeId)
+    tDetail[planId] = detail.trades
+    await loadTTrading()
+  } catch (err) {
+    tPlanMsg.value = messageOf(err)
   }
 }
 
@@ -2088,33 +2253,110 @@ onMounted(loadMe)
         <div class="panel">
           <div class="panel-head">
             <div><p class="eyebrow">T-TRADING</p><h2>做T记录</h2></div>
-            <span class="pill">{{ tradingBusy ? '加载中…' : tradingTotal + ' 条' }}</span>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+              <span class="pill">{{ tPlanBusy ? '加载中…' : tPlanTotal + ' 个计划' }}</span>
+              <button class="button primary" type="button" @click="openTPlan()">新增做T</button>
+            </div>
           </div>
           <div class="filter-bar">
-            <input v-model="tradingFilters.keyword" placeholder="搜索标题/内容/股票..." @keyup.enter="loadTTrading" />
-            <input v-model="tradingFilters.tag" placeholder="标签" @keyup.enter="loadTTrading" />
-            <input v-model="tradingFilters.stock_code" placeholder="股票代码" @keyup.enter="loadTTrading" />
-            <label class="check"><input v-model="tradingFilters.drafts" type="checkbox" @change="loadTTrading" />草稿箱</label>
-            <button class="button primary" type="button" :disabled="tradingBusy" @click="loadTTrading">查询</button>
-            <button class="text-button" type="button" @click="Object.assign(tradingFilters, { keyword: '', stock_code: '', tag: '', drafts: false }); loadTTrading()">重置</button>
+            <input v-model="tPlanFilter.keyword" placeholder="搜索股票代码/名称" @keyup.enter="loadTTrading" />
+            <select v-model="tPlanFilter.status" @change="loadTTrading">
+              <option value="">全部状态</option>
+              <option value="1">进行中</option>
+              <option value="0">已结束</option>
+            </select>
+            <button class="button primary" type="button" :disabled="tPlanBusy" @click="loadTTrading">查询</button>
+            <button class="text-button" type="button" @click="tPlanFilter.keyword = ''; tPlanFilter.status = '1'; loadTTrading()">重置</button>
           </div>
-          <p v-if="tradingMessage" class="form-message">{{ tradingMessage }}</p>
-          <p v-if="tradingTags.length" class="muted">常用标签：{{ tradingTags.join(' · ') }}</p>
+          <p v-if="tPlanMsg" class="form-message">{{ tPlanMsg }}</p>
+
+          <div v-if="tPlanOpen" class="panel" style="margin-top:12px;background:var(--surface-2,#f7f9fc)">
+            <div class="panel-head">
+              <div><p class="eyebrow">PLAN</p><h3>{{ tPlanForm.id ? '编辑做T计划' : '新增做T计划' }}</h3></div>
+              <button class="text-button" type="button" @click="tPlanOpen = false">取消</button>
+            </div>
+            <div class="form-grid">
+              <label><span>股票代码</span><input v-model="tPlanForm.stock_code" placeholder="如 600519" /></label>
+              <label><span>股票名称</span><input v-model="tPlanForm.stock_name" placeholder="如 贵州茅台" /></label>
+              <label><span>开始日期</span><input v-model="tPlanForm.start_date" type="date" /></label>
+              <label><span>建议模式</span>
+                <select v-model="tPlanForm.suggest_mode">
+                  <option value="direction">按最近成交方向</option>
+                  <option value="grid">固定价网格</option>
+                </select>
+              </label>
+              <label><span>做T比例（%）</span><input v-model="tPlanForm.ratio" type="number" step="0.01" min="0" /></label>
+              <label v-if="tPlanForm.suggest_mode === 'grid'"><span>固定基准价</span><input v-model="tPlanForm.base_price" type="number" step="0.01" min="0" /></label>
+              <label><span>当前单价</span><input v-model="tPlanForm.current_price" type="number" step="0.01" min="0" /></label>
+              <label><span>每次买入数量</span><input v-model="tPlanForm.buy_qty" type="number" min="0" /></label>
+              <label><span>每次卖出数量</span><input v-model="tPlanForm.sell_qty" type="number" min="0" /></label>
+              <label><span>手续费率（%）</span><input v-model="tPlanForm.fee_rate" type="number" step="0.001" min="0" placeholder="如 0.025" /></label>
+              <label class="full"><span>备注</span><input v-model="tPlanForm.note" placeholder="可选" /></label>
+            </div>
+            <p class="muted">价格参考：买入 ¥{{ money(tSuggestionPreview.buy) }} · 卖出 ¥{{ money(tSuggestionPreview.sell) }}</p>
+            <button class="button primary" type="button" :disabled="tPlanSaving" @click="saveTPlan">{{ tPlanSaving ? '保存中…' : '保存计划' }}</button>
+          </div>
+
+          <div v-if="tTradeForm.open" class="panel" style="margin-top:12px;background:var(--surface-2,#f7f9fc)">
+            <div class="panel-head">
+              <div><p class="eyebrow">TRADE</p><h3>{{ tTradeForm.side === 'buy' ? '添加买入' : '添加卖出' }}</h3></div>
+              <button class="text-button" type="button" @click="tTradeForm.open = false">取消</button>
+            </div>
+            <div class="form-grid">
+              <label><span>方向</span>
+                <select v-model="tTradeForm.side">
+                  <option value="buy">买入</option>
+                  <option value="sell">卖出</option>
+                </select>
+              </label>
+              <label><span>成交日期</span><input v-model="tTradeForm.trade_date" type="date" /></label>
+              <label><span>成交价格</span><input v-model="tTradeForm.price" type="number" step="0.01" min="0" /></label>
+              <label><span>数量</span><input v-model="tTradeForm.qty" type="number" min="1" /></label>
+              <label><span>手续费</span><input v-model="tTradeForm.fee" type="number" step="0.01" min="0" placeholder="留空自动计算" /></label>
+              <label class="full"><span>备注</span><input v-model="tTradeForm.note" placeholder="可选" /></label>
+            </div>
+            <button class="button primary" type="button" :disabled="tTradeSaving" @click="saveTTrade">{{ tTradeSaving ? '保存中…' : '保存流水' }}</button>
+          </div>
+
           <div class="note-list">
-            <article v-for="row in tradingNotes" :key="row.id" class="note-card">
+            <article v-for="plan in tPlans" :key="plan.id" class="note-card">
               <div class="note-head">
                 <div>
-                  <strong>{{ row.title || '未命名记录' }}</strong>
+                  <strong>{{ plan.stock_name || plan.stock_code || '未命名计划' }}</strong>
                   <small>
-                    <span v-if="row.stock_code" class="tag">{{ row.stock_code }}</span>
-                    {{ row.stock_name || '' }} · {{ dateText(row.created_at) }} · {{ row.status === 0 ? '草稿' : '已发布' }}
+                    <span v-if="plan.stock_code" class="tag">{{ plan.stock_code }}</span>
+                    开始 {{ plan.start_date }} · 比例 {{ plan.ratio }}% · {{ plan.suggest_mode === 'grid' ? '固定价网格' : '方向模式' }} · {{ plan.status === 1 ? '进行中' : '已结束' }}
                   </small>
                 </div>
+                <strong :class="plan.total_profit >= 0 ? 'up' : 'down'">¥{{ signedMoney(plan.total_profit) }}</strong>
               </div>
-              <p v-if="row.content">{{ row.content }}</p>
-              <div v-if="row.tags" class="tags"><span v-for="tag in row.tags.split(/[,，]/)" :key="tag">{{ tag }}</span></div>
+              <p>
+                当前价 ¥{{ money(plan.current_price) }} · 持仓 {{ plan.position_qty }} 股 · 成本 ¥{{ money(plan.avg_cost) }}
+                · 已实现 ¥{{ signedMoney(plan.realized_profit) }} · 浮动 ¥{{ signedMoney(plan.unrealized_profit) }}
+              </p>
+              <p class="muted">
+                下次建议：{{ plan.next_side === 'buy' ? '买入' : plan.next_side === 'sell' ? '卖出' : '—' }} ¥{{ money(plan.next_price) }}
+                <span v-if="plan.suggest_buy > 0"> · 买 ¥{{ money(plan.suggest_buy) }}</span>
+                <span v-if="plan.suggest_sell > 0"> · 卖 ¥{{ money(plan.suggest_sell) }}</span>
+                <span v-if="plan.last_trade_date"> · 最近成交 {{ plan.last_trade_date }} ¥{{ money(plan.last_trade_price) }}</span>
+              </p>
+              <div class="tags" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+                <button class="button primary" type="button" @click="openTTrade(plan, 'buy')">加买入</button>
+                <button class="button ghost" type="button" @click="openTTrade(plan, 'sell')">加卖出</button>
+                <button class="text-button" type="button" @click="toggleTDetail(plan)">{{ tDetail[plan.id] ? '收起流水' : '查看流水' }}</button>
+                <button class="text-button" type="button" @click="openTPlan(plan)">编辑</button>
+                <button class="text-button" type="button" @click="removeTPlan(plan)">删除</button>
+              </div>
+              <div v-if="tDetail[plan.id]" style="margin-top:8px">
+                <p v-for="trade in tDetail[plan.id]" :key="trade.id" class="muted">
+                  {{ trade.trade_date }} {{ trade.side === 'buy' ? '买入' : '卖出' }} ¥{{ money(trade.price) }} × {{ trade.qty }}
+                  · 手续费 ¥{{ money(trade.fee) }} · 盈亏 ¥{{ signedMoney(trade.realized_profit) }}
+                  <button class="text-button" type="button" @click="removeTTrade(plan.id, trade.id)">删除</button>
+                </p>
+                <p v-if="!tDetail[plan.id].length" class="muted">暂无流水</p>
+              </div>
             </article>
-            <p v-if="!tradingNotes.length" class="empty">暂无做T记录</p>
+            <p v-if="!tPlans.length" class="empty">暂无做T计划，点击右上角「新增做T」</p>
           </div>
         </div>
       </section>
