@@ -1337,6 +1337,7 @@ public class ApiService {
         body.addProperty("buy_qty", plan.buyQty);
         body.addProperty("sell_qty", plan.sellQty);
         body.addProperty("fee_rate", plan.feeRate);
+        body.addProperty("fee_rate_unit", plan.feeRateUnit);
         body.addProperty("min_fee", plan.minFee);
         body.addProperty("stamp_duty_rate", plan.stampDutyRate);
         body.addProperty("transfer_fee_rate", plan.transferFeeRate);

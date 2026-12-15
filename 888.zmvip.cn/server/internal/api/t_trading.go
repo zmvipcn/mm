@@ -28,6 +28,7 @@ type tTradingPlan struct {
 	BuyQty          int       `json:"buy_qty"`
 	SellQty         int       `json:"sell_qty"`
 	FeeRate         float64   `json:"fee_rate"`
+	FeeRateUnit     string    `json:"fee_rate_unit"`
 	MinFee          float64   `json:"min_fee"`
 	StampDutyRate   float64   `json:"stamp_duty_rate"`
 	TransferFeeRate float64   `json:"transfer_fee_rate"`
@@ -73,11 +74,11 @@ func (a *App) loadTPlan(ctx context.Context, uid int64, id int64) (*tTradingPlan
 	var p tTradingPlan
 	err := a.pool.QueryRow(ctx, `SELECT id, stock_code, stock_name, start_date::text,
 		ratio::float8, base_price::float8, suggest_mode, current_price::float8,
-		buy_qty, sell_qty, fee_rate::float8, min_fee::float8, stamp_duty_rate::float8,
+		buy_qty, sell_qty, fee_rate::float8, fee_rate_unit, min_fee::float8, stamp_duty_rate::float8,
 		transfer_fee_rate::float8, note, status, created_at, updated_at
 		FROM t_trading_plans WHERE id = $1 AND uid = $2`, id, uid).Scan(
 		&p.ID, &p.StockCode, &p.StockName, &p.StartDate, &p.Ratio, &p.BasePrice,
-		&p.SuggestMode, &p.CurrentPrice, &p.BuyQty, &p.SellQty, &p.FeeRate,
+		&p.SuggestMode, &p.CurrentPrice, &p.BuyQty, &p.SellQty, &p.FeeRate, &p.FeeRateUnit,
 		&p.MinFee, &p.StampDutyRate, &p.TransferFeeRate,
 		&p.Note, &p.Status, &p.CreatedAt, &p.UpdatedAt)
 	if err != nil {
@@ -252,6 +253,25 @@ func resolveTPlanFees(feeRate, minFee, stampRate, transferRate *float64,
 	return fr, mf, sr, tr
 }
 
+func resolveTPlanFeeUnit(unit *string, fallback string) string {
+	if fallback != "permyriad" {
+		fallback = "percent"
+	}
+	if unit == nil {
+		return fallback
+	}
+	switch strings.TrimSpace(*unit) {
+	case "percent":
+		return "percent"
+	case "permyriad":
+		return "permyriad"
+	case "":
+		return fallback
+	default:
+		return "percent"
+	}
+}
+
 // calcTTradeFee 按沪深京 A 股标准计算单笔交易费用：
 // 佣金 = max(成交额×佣金率, 最低起收价)；过户费双向；印花税仅卖出。
 func calcTTradeFee(p *tTradingPlan, side string, price float64, qty int) (total, commission, stampDuty, transferFee float64) {
@@ -322,7 +342,7 @@ func (a *App) listTPlans(w http.ResponseWriter, r *http.Request) {
 	}
 	rows, err := a.pool.Query(r.Context(), `SELECT id, stock_code, stock_name, start_date::text,
 		ratio::float8, base_price::float8, suggest_mode, current_price::float8,
-		buy_qty, sell_qty, fee_rate::float8, min_fee::float8, stamp_duty_rate::float8,
+		buy_qty, sell_qty, fee_rate::float8, fee_rate_unit, min_fee::float8, stamp_duty_rate::float8,
 		transfer_fee_rate::float8, note, status, created_at, updated_at
 		FROM t_trading_plans `+where+` ORDER BY status DESC, updated_at DESC, id DESC LIMIT 200`, args...)
 	if err != nil {
@@ -334,7 +354,7 @@ func (a *App) listTPlans(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var p tTradingPlan
 		if err := rows.Scan(&p.ID, &p.StockCode, &p.StockName, &p.StartDate, &p.Ratio, &p.BasePrice,
-			&p.SuggestMode, &p.CurrentPrice, &p.BuyQty, &p.SellQty, &p.FeeRate,
+			&p.SuggestMode, &p.CurrentPrice, &p.BuyQty, &p.SellQty, &p.FeeRate, &p.FeeRateUnit,
 			&p.MinFee, &p.StampDutyRate, &p.TransferFeeRate,
 			&p.Note, &p.Status, &p.CreatedAt, &p.UpdatedAt); err != nil {
 			fail(w, 500, 500, "读取做T计划失败")
@@ -361,6 +381,7 @@ func (a *App) createTPlan(w http.ResponseWriter, r *http.Request) {
 		BuyQty          int      `json:"buy_qty"`
 		SellQty         int      `json:"sell_qty"`
 		FeeRate         *float64 `json:"fee_rate"`
+		FeeRateUnit     *string  `json:"fee_rate_unit"`
 		MinFee          *float64 `json:"min_fee"`
 		StampDutyRate   *float64 `json:"stamp_duty_rate"`
 		TransferFeeRate *float64 `json:"transfer_fee_rate"`
@@ -411,14 +432,16 @@ func (a *App) createTPlan(w http.ResponseWriter, r *http.Request) {
 	}
 	feeRate, minFee, stampDutyRate, transferFeeRate := resolveTPlanFees(req.FeeRate, req.MinFee, req.StampDutyRate, req.TransferFeeRate,
 		defaultTFeeRate, defaultTMinFee, defaultTStampDutyRate, defaultTTransferFeeRate)
+	feeRate = round5(feeRate)
+	feeRateUnit := resolveTPlanFeeUnit(req.FeeRateUnit, "percent")
 	var id int64
 	err = a.pool.QueryRow(r.Context(), `INSERT INTO t_trading_plans
 		(uid, stock_code, stock_name, start_date, ratio, base_price, suggest_mode, current_price, buy_qty, sell_qty,
-		 fee_rate, min_fee, stamp_duty_rate, transfer_fee_rate, note)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`,
+		 fee_rate, fee_rate_unit, min_fee, stamp_duty_rate, transfer_fee_rate, note)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id`,
 		uid(r), req.StockCode, req.StockName, startDate, req.Ratio, req.BasePrice,
 		req.SuggestMode, req.CurrentPrice, req.BuyQty, req.SellQty,
-		feeRate, minFee, stampDutyRate, transferFeeRate, req.Note).Scan(&id)
+		feeRate, feeRateUnit, minFee, stampDutyRate, transferFeeRate, req.Note).Scan(&id)
 	if err != nil {
 		fail(w, 500, 500, "保存做T计划失败")
 		return
@@ -467,6 +490,7 @@ func (a *App) updateTPlan(w http.ResponseWriter, r *http.Request) {
 		BuyQty          int      `json:"buy_qty"`
 		SellQty         int      `json:"sell_qty"`
 		FeeRate         *float64 `json:"fee_rate"`
+		FeeRateUnit     *string  `json:"fee_rate_unit"`
 		MinFee          *float64 `json:"min_fee"`
 		StampDutyRate   *float64 `json:"stamp_duty_rate"`
 		TransferFeeRate *float64 `json:"transfer_fee_rate"`
@@ -514,15 +538,17 @@ func (a *App) updateTPlan(w http.ResponseWriter, r *http.Request) {
 	}
 	feeRate, minFee, stampDutyRate, transferFeeRate := resolveTPlanFees(req.FeeRate, req.MinFee, req.StampDutyRate, req.TransferFeeRate,
 		curFeeRate, curMinFee, curStampRate, curTransferRate)
+	feeRate = round5(feeRate)
+	feeRateUnit := resolveTPlanFeeUnit(req.FeeRateUnit, current.FeeRateUnit)
 	tag, err := a.pool.Exec(r.Context(), `UPDATE t_trading_plans SET
 		stock_code=$1, stock_name=$2, start_date=$3, ratio=$4, base_price=$5, suggest_mode=$6,
 		current_price=CASE WHEN $7 > 0 THEN $7 ELSE current_price END,
-		buy_qty=$8, sell_qty=$9, fee_rate=$10, min_fee=$11, stamp_duty_rate=$12, transfer_fee_rate=$13,
-		note=$14, status=COALESCE($15, status), updated_at=NOW()
-		WHERE id=$16 AND uid=$17`,
+		buy_qty=$8, sell_qty=$9, fee_rate=$10, fee_rate_unit=$11, min_fee=$12, stamp_duty_rate=$13,
+		transfer_fee_rate=$14, note=$15, status=COALESCE($16, status), updated_at=NOW()
+		WHERE id=$17 AND uid=$18`,
 		strings.TrimSpace(req.StockCode), strings.TrimSpace(req.StockName), startDate,
 		req.Ratio, req.BasePrice, req.SuggestMode, req.CurrentPrice, req.BuyQty, req.SellQty,
-		feeRate, minFee, stampDutyRate, transferFeeRate,
+		feeRate, feeRateUnit, minFee, stampDutyRate, transferFeeRate,
 		req.Note, req.Status, id, uid(r))
 	if err != nil {
 		fail(w, 500, 500, "更新做T计划失败")

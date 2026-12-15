@@ -75,12 +75,28 @@
             android:hint="如 10"
             android:inputType="numberDecimal" />
 
-        <TextView style="@style/TFormLabel" android:text="手续费率（%）" />
-        <EditText
-            android:id="@+id/etFeeRate"
-            style="@style/TFormInput"
-            android:hint="默认 0.025（万2.5）"
-            android:inputType="numberDecimal" />
+        <TextView style="@style/TFormLabel" android:text="佣金" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:layout_marginBottom="8dp">
+
+            <EditText
+                android:id="@+id/etFeeRate"
+                style="@style/TFormInput"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_marginBottom="0dp"
+                android:hint="默认 0.02500"
+                android:inputType="numberDecimal" />
+
+            <Spinner
+                android:id="@+id/spFeeRateUnit"
+                android:layout_width="120dp"
+                android:layout_height="42dp"
+                android:layout_marginStart="8dp" />
+        </LinearLayout>
 
         <TextView style="@style/TFormLabel" android:text="最低起收价（元）" />
         <EditText
@@ -106,7 +122,7 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="沪深京标准：佣金万2.5（不足最低起收价按起收价）、印花税万5（仅卖出）、过户费万0.1（双向，沪深京统一）"
+            android:text="沪深京标准：佣金万2.5（% 保留5位小数，‱ 万分之保留3位小数；不足最低起收价按起收价）、印花税万5（仅卖出）、过户费万0.1（双向，沪深京统一）"
             android:textSize="11sp"
             android:textColor="@color/text_secondary"
             android:layout_marginBottom="8dp" />

@@ -761,6 +761,7 @@ public class MoreFragment extends Fragment {
         EditText etRatio = view.findViewById(R.id.etRatio);
         EditText etBasePrice = view.findViewById(R.id.etBasePrice);
         EditText etFeeRate = view.findViewById(R.id.etFeeRate);
+        Spinner spFeeRateUnit = view.findViewById(R.id.spFeeRateUnit);
         EditText etMinFee = view.findViewById(R.id.etMinFee);
         EditText etStampDutyRate = view.findViewById(R.id.etStampDutyRate);
         EditText etTransferFeeRate = view.findViewById(R.id.etTransferFeeRate);
@@ -772,6 +773,10 @@ public class MoreFragment extends Fragment {
         ArrayAdapter<String> modeAdapter = new ArrayAdapter<>(requireContext(), android.R.layout.simple_spinner_item, modes);
         modeAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         spMode.setAdapter(modeAdapter);
+        String[] feeUnits = {"%", "‱ 万分之"};
+        ArrayAdapter<String> feeUnitAdapter = new ArrayAdapter<>(requireContext(), android.R.layout.simple_spinner_item, feeUnits);
+        feeUnitAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        spFeeRateUnit.setAdapter(feeUnitAdapter);
 
         final StockSuggestion[] selected = {null};
         final Runnable[] pendingSearch = new Runnable[1];
@@ -862,6 +867,7 @@ public class MoreFragment extends Fragment {
                     initial.getYear(), initial.getMonthValue() - 1, initial.getDayOfMonth()).show();
         });
 
+        final String[] feeUnitState = {"percent"};
         boolean editing = plan != null;
         if (editing) {
             tvTitle.setText("编辑做T计划");
@@ -875,7 +881,13 @@ public class MoreFragment extends Fragment {
             spMode.setSelection("grid".equals(plan.suggestMode) ? 1 : 0);
             etRatio.setText(trimNum(plan.ratio));
             etBasePrice.setText(plan.basePrice > 0 ? trimNum(plan.basePrice) : "");
-            etFeeRate.setText(trimRate(plan.feeRate > 0 ? plan.feeRate : 0.025));
+            String editFeeUnit = "permyriad".equals(plan.feeRateUnit) ? "permyriad" : "percent";
+            feeUnitState[0] = editFeeUnit;
+            spFeeRateUnit.setSelection("permyriad".equals(editFeeUnit) ? 1 : 0);
+            double editFeePercent = plan.feeRate > 0 ? plan.feeRate : 0.025;
+            etFeeRate.setText("permyriad".equals(editFeeUnit)
+                    ? String.format(Locale.CHINA, "%.3f", editFeePercent * 100)
+                    : String.format(Locale.CHINA, "%.5f", editFeePercent));
             etMinFee.setText(trimRate(plan.minFee >= 0 ? plan.minFee : 5));
             etStampDutyRate.setText(trimRate(plan.stampDutyRate >= 0 ? plan.stampDutyRate : 0.05));
             etTransferFeeRate.setText(trimRate(plan.transferFeeRate >= 0 ? plan.transferFeeRate : 0.001));
@@ -887,11 +899,39 @@ public class MoreFragment extends Fragment {
             tvTitle.setText("新增做T计划");
             etStartDate.setText(java.time.LocalDate.now().toString());
             etRatio.setText("10");
-            etFeeRate.setText("0.025");
+            feeUnitState[0] = "percent";
+            spFeeRateUnit.setSelection(0);
+            etFeeRate.setText("0.02500");
             etMinFee.setText("5");
             etStampDutyRate.setText("0.05");
             etTransferFeeRate.setText("0.001");
         }
+        spFeeRateUnit.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(android.widget.AdapterView<?> parent, View v, int position, long id) {
+                String newUnit = position == 1 ? "permyriad" : "percent";
+                if (newUnit.equals(feeUnitState[0])) return;
+                double value = parseDouble(etFeeRate.getText().toString());
+                if ("permyriad".equals(newUnit)) {
+                    etFeeRate.setText(String.format(Locale.CHINA, "%.3f", value * 100));
+                } else {
+                    etFeeRate.setText(String.format(Locale.CHINA, "%.5f", value / 100));
+                }
+                feeUnitState[0] = newUnit;
+            }
+
+            @Override
+            public void onNothingSelected(android.widget.AdapterView<?> parent) {
+            }
+        });
+        etFeeRate.setOnFocusChangeListener((v, hasFocus) -> {
+            if (!hasFocus) {
+                double value = parseDouble(etFeeRate.getText().toString());
+                etFeeRate.setText("permyriad".equals(feeUnitState[0])
+                        ? String.format(Locale.CHINA, "%.3f", value)
+                        : String.format(Locale.CHINA, "%.5f", value));
+            }
+        });
 
         btnCancel.setOnClickListener(v -> dialog.dismiss());
         btnSave.setOnClickListener(v -> {
@@ -921,7 +961,17 @@ public class MoreFragment extends Fragment {
             String minFeeRaw = etMinFee.getText().toString().trim();
             String stampRaw = etStampDutyRate.getText().toString().trim();
             String transferRaw = etTransferFeeRate.getText().toString().trim();
-            payload.feeRate = feeRateRaw.isEmpty() ? 0.025 : parseDouble(feeRateRaw);
+            String feeUnit = spFeeRateUnit.getSelectedItemPosition() == 1 ? "permyriad" : "percent";
+            double feePercent;
+            if (feeRateRaw.isEmpty()) {
+                feePercent = 0.025;
+            } else if ("permyriad".equals(feeUnit)) {
+                feePercent = parseDouble(feeRateRaw) / 100;
+            } else {
+                feePercent = parseDouble(feeRateRaw);
+            }
+            payload.feeRate = Math.round(feePercent * 100000.0) / 100000.0;
+            payload.feeRateUnit = feeUnit;
             payload.minFee = minFeeRaw.isEmpty() ? 5 : parseDouble(minFeeRaw);
             payload.stampDutyRate = stampRaw.isEmpty() ? 0.05 : parseDouble(stampRaw);
             payload.transferFeeRate = transferRaw.isEmpty() ? 0.001 : parseDouble(transferRaw);

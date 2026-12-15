@@ -27,6 +27,8 @@ public class TTradingPlan implements Serializable {
     public int sellQty = 100;
     @SerializedName("fee_rate")
     public double feeRate;
+    @SerializedName("fee_rate_unit")
+    public String feeRateUnit = "percent";
     @SerializedName("min_fee")
     public double minFee = 5;
     @SerializedName("stamp_duty_rate")
