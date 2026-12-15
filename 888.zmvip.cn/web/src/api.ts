@@ -215,7 +215,7 @@ export interface TTradingTrade {
   id: number
   plan_id: number
   trade_date: string
-  side: 'buy' | 'sell' | string
+  side: 'buy' | 'sell' | 'dividend' | string
   price: number
   qty: number
   fee: number

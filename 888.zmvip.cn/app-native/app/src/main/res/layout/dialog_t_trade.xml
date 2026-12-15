@@ -43,21 +43,30 @@
             android:clickable="true"
             android:inputType="none" />
 
-        <TextView style="@style/TFormLabel" android:text="成交价格" />
+        <TextView
+            android:id="@+id/tvTradePriceLabel"
+            style="@style/TFormLabel"
+            android:text="成交价格" />
         <EditText
             android:id="@+id/etTradePrice"
             style="@style/TFormInput"
             android:hint="建议价"
             android:inputType="numberDecimal" />
 
-        <TextView style="@style/TFormLabel" android:text="数量" />
+        <TextView
+            android:id="@+id/tvTradeQtyLabel"
+            style="@style/TFormLabel"
+            android:text="数量" />
         <EditText
             android:id="@+id/etTradeQty"
             style="@style/TFormInput"
             android:hint="如 100"
             android:inputType="number" />
 
-        <TextView style="@style/TFormLabel" android:text="手续费（留空自动计算，含过户/印花）" />
+        <TextView
+            android:id="@+id/tvTradeFeeLabel"
+            style="@style/TFormLabel"
+            android:text="手续费（合计，留空自动计算，含过户/印花）" />
         <EditText
             android:id="@+id/etTradeFee"
             style="@style/TFormInput"

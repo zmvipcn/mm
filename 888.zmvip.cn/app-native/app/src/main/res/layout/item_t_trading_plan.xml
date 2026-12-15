@@ -76,25 +76,13 @@
         android:orientation="horizontal">
 
         <TextView
-            android:id="@+id/btnPlanBuy"
+            android:id="@+id/btnPlanTrade"
             android:layout_width="0dp"
             android:layout_height="32dp"
             android:layout_weight="1"
             android:background="@drawable/bg_input"
             android:gravity="center"
-            android:text="买入"
-            android:textColor="@color/primary"
-            android:textSize="12sp" />
-
-        <TextView
-            android:id="@+id/btnPlanSell"
-            android:layout_width="0dp"
-            android:layout_height="32dp"
-            android:layout_weight="1"
-            android:layout_marginStart="6dp"
-            android:background="@drawable/bg_input"
-            android:gravity="center"
-            android:text="卖出"
+            android:text="交易"
             android:textColor="@color/primary"
             android:textSize="12sp" />
 

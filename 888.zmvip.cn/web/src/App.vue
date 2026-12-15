@@ -109,7 +109,7 @@ const tPlanForm = reactive({
   ratio: '10',
   base_price: '',
   suggest_mode: 'direction',
-  fee_rate: '0.03',
+  fee_rate: '0.025',
   min_fee: '5',
   stamp_duty_rate: '0.05',
   transfer_fee_rate: '0.001',
@@ -605,7 +605,7 @@ function openTPlan(plan?: TTradingPlan) {
   tPlanForm.ratio = String(plan?.ratio ?? 10)
   tPlanForm.base_price = plan && plan.base_price > 0 ? String(plan.base_price) : ''
   tPlanForm.suggest_mode = plan?.suggest_mode ?? 'direction'
-  tPlanForm.fee_rate = String(plan?.fee_rate ?? 0.03)
+  tPlanForm.fee_rate = String(plan?.fee_rate ?? 0.025)
   tPlanForm.min_fee = String(plan?.min_fee ?? 5)
   tPlanForm.stamp_duty_rate = String(plan?.stamp_duty_rate ?? 0.05)
   tPlanForm.transfer_fee_rate = String(plan?.transfer_fee_rate ?? 0.001)
@@ -674,7 +674,7 @@ async function saveTPlan() {
     suggest_mode: tPlanForm.suggest_mode,
     buy_qty: 0,
     sell_qty: 0,
-    fee_rate: tPlanForm.fee_rate.trim() === '' ? 0.03 : Number(tPlanForm.fee_rate),
+    fee_rate: tPlanForm.fee_rate.trim() === '' ? 0.025 : Number(tPlanForm.fee_rate),
     min_fee: tPlanForm.min_fee.trim() === '' ? 5 : Number(tPlanForm.min_fee),
     stamp_duty_rate: tPlanForm.stamp_duty_rate.trim() === '' ? 0.05 : Number(tPlanForm.stamp_duty_rate),
     transfer_fee_rate: tPlanForm.transfer_fee_rate.trim() === '' ? 0.001 : Number(tPlanForm.transfer_fee_rate),
@@ -720,23 +720,45 @@ async function toggleTDetail(plan: TTradingPlan) {
   }
 }
 
-function openTTrade(plan: TTradingPlan, side: 'buy' | 'sell') {
-  const suggested = side === 'buy' ? plan.suggest_buy : plan.suggest_sell
+function tTradeSideLabel(side: string) {
+  if (side === 'buy') return '买入'
+  if (side === 'sell') return '卖出'
+  if (side === 'dividend') return '股息红利'
+  return side
+}
+
+function openTTrade(plan: TTradingPlan, side: 'buy' | 'sell' | 'dividend' = 'buy') {
+  const suggested = side === 'buy' ? plan.suggest_buy : side === 'sell' ? plan.suggest_sell : 0
   tTradeForm.open = true
   tTradeForm.planId = plan.id
   tTradeForm.trade_date = today()
   tTradeForm.side = side
-  tTradeForm.price = String(suggested > 0 ? suggested : plan.current_price || '')
+  tTradeForm.price = side === 'dividend' ? '' : String(suggested > 0 ? suggested : plan.current_price || '')
   tTradeForm.qty = ''
   tTradeForm.fee = ''
   tTradeForm.note = ''
   tPlanMsg.value = ''
 }
 
+function changeTTradeSide() {
+  const plan = tPlans.value.find((p) => p.id === tTradeForm.planId)
+  if (!plan) return
+  if (tTradeForm.side === 'dividend') {
+    tTradeForm.price = ''
+    tTradeForm.qty = ''
+    tTradeForm.fee = ''
+    return
+  }
+  const suggested = tTradeForm.side === 'buy' ? plan.suggest_buy : plan.suggest_sell
+  tTradeForm.price = String(suggested > 0 ? suggested : plan.current_price || '')
+  tTradeForm.qty = ''
+  tTradeForm.fee = ''
+}
+
 async function saveTTrade() {
   if (tTradeSaving.value) return
-  if (!(Number(tTradeForm.qty) > 0)) {
-    tPlanMsg.value = '请填写实际成交数量'
+  if (!(Number(tTradeForm.price) > 0) || !(Number(tTradeForm.qty) > 0)) {
+    tPlanMsg.value = tTradeForm.side === 'dividend' ? '请填写每股股息和持股数量' : '请填写有效的价格和数量'
     return
   }
   tTradeSaving.value = true
@@ -2327,11 +2349,11 @@ onMounted(loadMe)
               </label>
               <label><span>做T比例（%）</span><input v-model="tPlanForm.ratio" type="number" step="0.01" min="0" /></label>
               <label v-if="tPlanForm.suggest_mode === 'grid'"><span>固定基准价</span><input v-model="tPlanForm.base_price" type="number" step="0.01" min="0" /></label>
-              <label><span>手续费率（%）</span><input v-model="tPlanForm.fee_rate" type="number" step="0.001" min="0" placeholder="默认 0.03（万3）" /></label>
+              <label><span>手续费率（%）</span><input v-model="tPlanForm.fee_rate" type="number" step="0.001" min="0" placeholder="默认 0.025（万2.5）" /></label>
               <label><span>最低起收价（元）</span><input v-model="tPlanForm.min_fee" type="number" step="0.01" min="0" placeholder="默认 5" /></label>
               <label><span>印花税率（%，仅卖出）</span><input v-model="tPlanForm.stamp_duty_rate" type="number" step="0.001" min="0" placeholder="默认 0.05（万5）" /></label>
               <label><span>过户费率（%，双向）</span><input v-model="tPlanForm.transfer_fee_rate" type="number" step="0.001" min="0" placeholder="默认 0.001（万0.1）" /></label>
-              <p class="muted full">沪深京 A 股默认标准：佣金万3（不足最低起收价按起收价）、印花税万5（仅卖出）、过户费万0.1（买卖双向）</p>
+              <p class="muted full">沪深京 A 股默认标准：佣金万2.5（不足最低起收价按起收价）、印花税万5（仅卖出）、过户费万0.1（双向，沪深京统一）</p>
               <label class="full"><span>备注</span><input v-model="tPlanForm.note" placeholder="可选" /></label>
             </div>
             <button class="button primary" type="button" :disabled="tPlanSaving" @click="saveTPlan">{{ tPlanSaving ? '保存中…' : '保存计划' }}</button>
@@ -2339,20 +2361,22 @@ onMounted(loadMe)
 
           <div v-if="tTradeForm.open" class="panel" style="margin-top:12px;background:var(--surface-2,#f7f9fc)">
             <div class="panel-head">
-              <div><p class="eyebrow">TRADE</p><h3>{{ tTradeForm.side === 'buy' ? '添加买入' : '添加卖出' }}</h3></div>
+              <div><p class="eyebrow">TRADE</p><h3>添加{{ tTradeSideLabel(tTradeForm.side) }}</h3></div>
               <button class="text-button" type="button" @click="tTradeForm.open = false">取消</button>
             </div>
             <div class="form-grid">
               <label><span>方向</span>
-                <select v-model="tTradeForm.side">
+                <select v-model="tTradeForm.side" @change="changeTTradeSide">
                   <option value="buy">买入</option>
                   <option value="sell">卖出</option>
+                  <option value="dividend">股息红利</option>
                 </select>
               </label>
               <label><span>成交日期</span><input v-model="tTradeForm.trade_date" type="date" /></label>
-              <label><span>成交价格</span><input v-model="tTradeForm.price" type="number" step="0.01" min="0" /></label>
-              <label><span>数量</span><input v-model="tTradeForm.qty" type="number" min="1" /></label>
-              <label><span>手续费（合计）</span><input v-model="tTradeForm.fee" type="number" step="0.01" min="0" placeholder="留空按计划费率自动计算" /></label>
+              <label><span>{{ tTradeForm.side === 'dividend' ? '每股股息（元）' : '成交价格' }}</span><input v-model="tTradeForm.price" type="number" step="0.01" min="0" :placeholder="tTradeForm.side === 'dividend' ? '如 0.5' : '建议价'" /></label>
+              <label><span>{{ tTradeForm.side === 'dividend' ? '持股数量（股）' : '数量' }}</span><input v-model="tTradeForm.qty" type="number" min="1" /></label>
+              <label><span>{{ tTradeForm.side === 'dividend' ? '手续费（合计，默认0）' : '手续费（合计）' }}</span><input v-model="tTradeForm.fee" type="number" step="0.01" min="0" placeholder="留空按计划费率自动计算" /></label>
+              <p v-if="tTradeForm.side === 'dividend'" class="muted full">股息红利按「每股股息 × 持股数量」计入已实现盈亏，不改变持仓数量，默认不收佣金/过户费/印花税。</p>
               <label class="full"><span>备注</span><input v-model="tTradeForm.note" placeholder="可选" /></label>
             </div>
             <button class="button primary" type="button" :disabled="tTradeSaving" @click="saveTTrade">{{ tTradeSaving ? '保存中…' : '保存流水' }}</button>
@@ -2382,15 +2406,14 @@ onMounted(loadMe)
                 <span v-if="plan.last_trade_date"> · 最近成交 {{ plan.last_trade_date }} ¥{{ money(plan.last_trade_price) }}</span>
               </p>
               <div class="tags" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-                <button class="button primary" type="button" @click="openTTrade(plan, 'buy')">加买入</button>
-                <button class="button ghost" type="button" @click="openTTrade(plan, 'sell')">加卖出</button>
+                <button class="button primary" type="button" @click="openTTrade(plan)">交易</button>
                 <button class="text-button" type="button" @click="toggleTDetail(plan)">{{ tDetail[plan.id] ? '收起流水' : '查看流水' }}</button>
                 <button class="text-button" type="button" @click="openTPlan(plan)">编辑</button>
                 <button class="text-button" type="button" @click="removeTPlan(plan)">删除</button>
               </div>
               <div v-if="tDetail[plan.id]" style="margin-top:8px">
                 <p v-for="trade in tDetail[plan.id]" :key="trade.id" class="muted">
-                  {{ trade.trade_date }} {{ trade.side === 'buy' ? '买入' : '卖出' }} ¥{{ money(trade.price) }} × {{ trade.qty }}
+                  {{ trade.trade_date }} {{ tTradeSideLabel(trade.side) }} ¥{{ money(trade.price) }} × {{ trade.qty }}
                   · 手续费 ¥{{ money(trade.fee) }}
                   <span v-if="(trade.stamp_duty || 0) + (trade.transfer_fee || 0) > 0">（佣金 ¥{{ money(trade.commission) }} · 过户费 ¥{{ money(trade.transfer_fee) }} · 印花税 ¥{{ money(trade.stamp_duty) }}）</span>
                   · 盈亏 ¥{{ signedMoney(trade.realized_profit) }}

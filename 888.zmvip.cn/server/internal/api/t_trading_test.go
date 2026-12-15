@@ -4,7 +4,7 @@ import "testing"
 
 func TestCalcTTradeFeeDefaultAndCustom(t *testing.T) {
 	p := &tTradingPlan{
-		FeeRate:         0.03,
+		FeeRate:         0.025,
 		MinFee:          5,
 		StampDutyRate:   0.05,
 		TransferFeeRate: 0.001,
@@ -12,6 +12,10 @@ func TestCalcTTradeFeeDefaultAndCustom(t *testing.T) {
 	total, commission, stamp, transfer := calcTTradeFee(p, "buy", 10, 100)
 	if commission != 5 || transfer != 0.01 || stamp != 0 || total != 5.01 {
 		t.Fatalf("buy default fee = %v (%v/%v/%v), want 5.01 (5/0.01/0)", total, commission, transfer, stamp)
+	}
+	total, commission, stamp, transfer = calcTTradeFee(p, "dividend", 100, 100)
+	if total != 0 || commission != 0 || stamp != 0 || transfer != 0 {
+		t.Fatalf("dividend fee = %v (%v/%v/%v), want 0", total, commission, transfer, stamp)
 	}
 	total, commission, stamp, transfer = calcTTradeFee(p, "sell", 100, 100)
 	if commission != 5 || transfer != 0.1 || stamp != 5 || total != 10.1 {
@@ -21,5 +25,27 @@ func TestCalcTTradeFeeDefaultAndCustom(t *testing.T) {
 	total, commission, stamp, transfer = calcTTradeFee(custom, "sell", 100, 100)
 	if commission != 1 || transfer != 0.2 || stamp != 2 || total != 3.2 {
 		t.Fatalf("sell custom fee = %v (%v/%v/%v), want 3.2 (1/0.2/2)", total, commission, transfer, stamp)
+	}
+}
+
+func TestCalcTPlanDividend(t *testing.T) {
+	p := &tTradingPlan{CurrentPrice: 12}
+	trades := []tTradingTrade{
+		{Side: "buy", Price: 10, Qty: 100, Fee: 5},
+		{Side: "sell", Price: 12, Qty: 100, Fee: 5},
+		{Side: "dividend", Price: 0.5, Qty: 100, Fee: 0, TradeDate: "2026-12-03"},
+	}
+	calcTPlan(p, trades)
+	if trades[2].RealizedProfit != 50 {
+		t.Fatalf("dividend realized = %v, want 50", trades[2].RealizedProfit)
+	}
+	if p.RealizedProfit != 240 {
+		t.Fatalf("plan realized = %v, want 240", p.RealizedProfit)
+	}
+	if p.PositionQty != 0 {
+		t.Fatalf("position = %v, want 0", p.PositionQty)
+	}
+	if p.LastTradeSide != "sell" || p.LastTradePrice != 12 {
+		t.Fatalf("last trade = %s %v, want sell 12", p.LastTradeSide, p.LastTradePrice)
 	}
 }

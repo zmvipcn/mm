@@ -19,9 +19,7 @@ import cn.zmvip.z888.model.TTradingPlan;
 public class TTradingPlanAdapter extends RecyclerView.Adapter<TTradingPlanAdapter.ViewHolder> {
 
     public interface Listener {
-        void onBuy(TTradingPlan plan);
-
-        void onSell(TTradingPlan plan);
+        void onTrade(TTradingPlan plan);
 
         void onHistory(TTradingPlan plan);
 
@@ -83,11 +81,8 @@ public class TTradingPlanAdapter extends RecyclerView.Adapter<TTradingPlanAdapte
                 trim(plan.realizedProfit), trim(plan.unrealizedProfit), trim(plan.totalProfit)));
         holder.tvProfit.setTextColor(ContextCompat.getColor(holder.itemView.getContext(), profitColor(plan.totalProfit)));
 
-        holder.btnBuy.setOnClickListener(v -> {
-            if (listener != null) listener.onBuy(plan);
-        });
-        holder.btnSell.setOnClickListener(v -> {
-            if (listener != null) listener.onSell(plan);
+        holder.btnTrade.setOnClickListener(v -> {
+            if (listener != null) listener.onTrade(plan);
         });
         holder.btnHistory.setOnClickListener(v -> {
             if (listener != null) listener.onHistory(plan);
@@ -125,8 +120,7 @@ public class TTradingPlanAdapter extends RecyclerView.Adapter<TTradingPlanAdapte
         final TextView tvSummary;
         final TextView tvSuggest;
         final TextView tvProfit;
-        final TextView btnBuy;
-        final TextView btnSell;
+        final TextView btnTrade;
         final TextView btnHistory;
         final TextView btnEdit;
         final TextView btnDelete;
@@ -139,8 +133,7 @@ public class TTradingPlanAdapter extends RecyclerView.Adapter<TTradingPlanAdapte
             tvSummary = itemView.findViewById(R.id.tvPlanSummary);
             tvSuggest = itemView.findViewById(R.id.tvPlanSuggest);
             tvProfit = itemView.findViewById(R.id.tvPlanProfit);
-            btnBuy = itemView.findViewById(R.id.btnPlanBuy);
-            btnSell = itemView.findViewById(R.id.btnPlanSell);
+            btnTrade = itemView.findViewById(R.id.btnPlanTrade);
             btnHistory = itemView.findViewById(R.id.btnPlanHistory);
             btnEdit = itemView.findViewById(R.id.btnPlanEdit);
             btnDelete = itemView.findViewById(R.id.btnPlanDelete);

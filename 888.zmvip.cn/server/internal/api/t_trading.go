@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	defaultTFeeRate         = 0.03
+	defaultTFeeRate         = 0.025
 	defaultTMinFee          = 5.0
 	defaultTStampDutyRate   = 0.05
 	defaultTTransferFeeRate = 0.001
@@ -115,18 +115,22 @@ func calcTPlan(p *tTradingPlan, trades []tTradingTrade) {
 	realized := 0.0
 	for i := range trades {
 		t := &trades[i]
-		if t.Side == "buy" {
+		switch t.Side {
+		case "buy":
 			buyQty += float64(t.Qty)
 			buyCost += t.Price*float64(t.Qty) + t.Fee
 			t.RealizedProfit = 0
-			continue
+		case "dividend":
+			t.RealizedProfit = round2(t.Price*float64(t.Qty) - t.Fee)
+			realized += t.RealizedProfit
+		default:
+			avg := 0.0
+			if buyQty > 0 {
+				avg = buyCost / buyQty
+			}
+			t.RealizedProfit = round2((t.Price-avg)*float64(t.Qty) - t.Fee)
+			realized += t.RealizedProfit
 		}
-		avg := 0.0
-		if buyQty > 0 {
-			avg = buyCost / buyQty
-		}
-		t.RealizedProfit = round2((t.Price-avg)*float64(t.Qty) - t.Fee)
-		realized += t.RealizedProfit
 	}
 	position := int(buyQty)
 	if buyQty > 0 {
@@ -147,11 +151,14 @@ func calcTPlan(p *tTradingPlan, trades []tTradingTrade) {
 	}
 	p.TotalProfit = round2(p.RealizedProfit + p.Unrealized)
 
-	if n := len(trades); n > 0 {
-		last := trades[n-1]
-		p.LastTradeSide = last.Side
-		p.LastTradePrice = last.Price
-		p.LastTradeDate = last.TradeDate
+	for i := len(trades) - 1; i >= 0; i-- {
+		last := trades[i]
+		if last.Side == "buy" || last.Side == "sell" {
+			p.LastTradeSide = last.Side
+			p.LastTradePrice = last.Price
+			p.LastTradeDate = last.TradeDate
+			break
+		}
 	}
 	p.SuggestBuy, p.SuggestSell, p.NextSide, p.NextPrice = calcTSuggest(*p)
 }
@@ -248,6 +255,9 @@ func resolveTPlanFees(feeRate, minFee, stampRate, transferRate *float64,
 // calcTTradeFee 按沪深京 A 股标准计算单笔交易费用：
 // 佣金 = max(成交额×佣金率, 最低起收价)；过户费双向；印花税仅卖出。
 func calcTTradeFee(p *tTradingPlan, side string, price float64, qty int) (total, commission, stampDuty, transferFee float64) {
+	if side == "dividend" {
+		return 0, 0, 0, 0
+	}
 	amount := price * float64(qty)
 	feeRate := p.FeeRate
 	if feeRate <= 0 {
@@ -569,8 +579,8 @@ func (a *App) createTTrade(w http.ResponseWriter, r *http.Request) {
 		fail(w, 404, 404, "做T计划不存在")
 		return
 	}
-	if req.Side != "buy" && req.Side != "sell" {
-		fail(w, 400, 400, "买卖方向不正确")
+	if req.Side != "buy" && req.Side != "sell" && req.Side != "dividend" {
+		fail(w, 400, 400, "交易方向不正确")
 		return
 	}
 	if req.Price <= 0 || req.Qty <= 0 {
@@ -595,8 +605,10 @@ func (a *App) createTTrade(w http.ResponseWriter, r *http.Request) {
 		fail(w, 500, 500, "保存做T流水失败")
 		return
 	}
-	_, _ = a.pool.Exec(r.Context(), `UPDATE t_trading_plans SET current_price=$1, updated_at=NOW() WHERE id=$2 AND uid=$3`,
-		req.Price, planID, uid(r))
+	if req.Side != "dividend" {
+		_, _ = a.pool.Exec(r.Context(), `UPDATE t_trading_plans SET current_price=$1, updated_at=NOW() WHERE id=$2 AND uid=$3`,
+			req.Price, planID, uid(r))
+	}
 	a.recomputeTPlan(r.Context(), planID)
 	a.respondTPlan(w, r, planID)
 }
@@ -619,8 +631,8 @@ func (a *App) updateTTrade(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, 400, "参数格式不正确")
 		return
 	}
-	if req.Side != "buy" && req.Side != "sell" {
-		fail(w, 400, 400, "买卖方向不正确")
+	if req.Side != "buy" && req.Side != "sell" && req.Side != "dividend" {
+		fail(w, 400, 400, "交易方向不正确")
 		return
 	}
 	if req.Price <= 0 || req.Qty <= 0 {
