@@ -67,6 +67,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var subscriptionsExpanded by mutableStateOf(false)
         private set
+    var mainTab by mutableStateOf(0)
+        private set
     var requests by mutableStateOf<List<FriendRequest>>(emptyList())
         private set
     var active by mutableStateOf<Conversation?>(null)
@@ -227,6 +229,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun toggleSubscriptions() {
         subscriptionsExpanded = !subscriptionsExpanded
+    }
+
+    fun selectMainTab(index: Int) {
+        mainTab = index
     }
 
     private suspend fun verifySession() {

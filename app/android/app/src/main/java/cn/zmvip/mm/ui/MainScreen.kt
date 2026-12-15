@@ -30,7 +30,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
@@ -100,8 +99,6 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun MainScreen(vm: MainViewModel, onOpenUrl: (String) -> Unit) {
-    var tab by rememberSaveable { mutableStateOf(0) }
-    var showNewChat by rememberSaveable { mutableStateOf(false) }
     var showAddFriend by rememberSaveable { mutableStateOf(false) }
     var showPersonalCenter by rememberSaveable { mutableStateOf(false) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
@@ -136,33 +133,25 @@ fun MainScreen(vm: MainViewModel, onOpenUrl: (String) -> Unit) {
                 NavigationItem(
                     label = "消息",
                     icon = Icons.Rounded.Message,
-                    selected = tab == 0,
+                    selected = vm.mainTab == 0,
                     badge = unread
-                ) { tab = 0 }
+                ) { vm.selectMainTab(0) }
                 NavigationItem(
                     label = "通讯录",
                     icon = Icons.Rounded.Contacts,
-                    selected = tab == 1,
+                    selected = vm.mainTab == 1,
                     badge = vm.requests.size
-                ) { tab = 1 }
+                ) { vm.selectMainTab(1) }
                 NavigationItem(
                     label = "我的",
                     icon = Icons.Rounded.Person,
-                    selected = tab == 2
-                ) { tab = 2 }
+                    selected = vm.mainTab == 2
+                ) { vm.selectMainTab(2) }
             }
         },
         floatingActionButton = {
-            when (tab) {
-                0 -> FloatingActionButton(
-                    onClick = { showNewChat = true },
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = Color.White
-                ) {
-                    Icon(Icons.Rounded.Add, contentDescription = "发起聊天")
-                }
-
-                1 -> FloatingActionButton(
+            if (vm.mainTab == 1) {
+                FloatingActionButton(
                     onClick = { showAddFriend = true },
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = Color.White
@@ -177,7 +166,7 @@ fun MainScreen(vm: MainViewModel, onOpenUrl: (String) -> Unit) {
                 .fillMaxSize()
                 .padding(padding)
         ) {
-            when (tab) {
+            when (vm.mainTab) {
                 0 -> {
                     GradientHeader(
                         title = "消息",
@@ -236,19 +225,6 @@ fun MainScreen(vm: MainViewModel, onOpenUrl: (String) -> Unit) {
                 }
             }
         }
-    }
-
-    if (showNewChat) {
-        UserSearchDialog(
-            vm = vm,
-            title = "发起聊天",
-            actionLabel = "发消息",
-            onDismiss = { showNewChat = false },
-            onSelect = { user ->
-                showNewChat = false
-                vm.startDirect(user.uid)
-            }
-        )
     }
 
     if (showAddFriend) {
