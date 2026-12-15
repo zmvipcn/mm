@@ -1,0 +1,307 @@
+package cn.zmvip.z888.ui.more;
+
+import android.app.AlertDialog;
+import android.graphics.Color;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.InputType;
+import android.view.View;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+import cn.zmvip.z888.BaseActivity;
+import cn.zmvip.z888.R;
+import cn.zmvip.z888.api.ApiService;
+import cn.zmvip.z888.model.ApiResponse;
+import cn.zmvip.z888.model.TTradingPlan;
+import cn.zmvip.z888.model.TTradingPlanDetail;
+import cn.zmvip.z888.model.TTradingTrade;
+
+public class TTradingDetailActivity extends BaseActivity {
+
+    private long planId;
+    private TTradingPlan plan;
+    private List<TTradingTrade> trades = new ArrayList<>();
+    private ExecutorService executor;
+    private Handler handler;
+
+    private TextView tvLoading;
+    private LinearLayout llContent;
+    private TextView tvStock;
+    private TextView tvCode;
+    private TextView tvStatus;
+    private TextView tvProfit;
+    private TextView tvBasic;
+    private TextView tvFees;
+    private TextView tvSummary;
+    private TextView tvSuggest;
+    private TextView tvNote;
+    private LinearLayout llTrades;
+    private TextView tvNoTrades;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_ttrading_detail);
+        planId = getIntent().getLongExtra("plan_id", 0);
+        executor = Executors.newSingleThreadExecutor();
+        handler = new Handler(Looper.getMainLooper());
+        initViews();
+        loadDetail();
+    }
+
+    private void initViews() {
+        ImageView ivBack = findViewById(R.id.ivBack);
+        tvLoading = findViewById(R.id.tvDetailLoading);
+        llContent = findViewById(R.id.llDetailContent);
+        tvStock = findViewById(R.id.tvDetailStock);
+        tvCode = findViewById(R.id.tvDetailCode);
+        tvStatus = findViewById(R.id.tvDetailStatus);
+        tvProfit = findViewById(R.id.tvDetailProfit);
+        tvBasic = findViewById(R.id.tvDetailBasic);
+        tvFees = findViewById(R.id.tvDetailFees);
+        tvSummary = findViewById(R.id.tvDetailSummary);
+        tvSuggest = findViewById(R.id.tvDetailSuggest);
+        tvNote = findViewById(R.id.tvDetailNote);
+        llTrades = findViewById(R.id.llDetailTrades);
+        tvNoTrades = findViewById(R.id.tvDetailNoTrades);
+        Button btnEdit = findViewById(R.id.btnDetailEdit);
+        Button btnDelete = findViewById(R.id.btnDetailDelete);
+
+        ivBack.setOnClickListener(v -> finish());
+        btnEdit.setOnClickListener(v -> {
+            if (plan != null) {
+                TTradingPlanFormDialog.show(this, executor, handler, plan, this::loadDetail);
+            }
+        });
+        btnDelete.setOnClickListener(v -> confirmDeletePlan());
+    }
+
+    private void loadDetail() {
+        if (plan == null) {
+            tvLoading.setVisibility(View.VISIBLE);
+            llContent.setVisibility(View.GONE);
+        }
+        executor.execute(() -> {
+            try {
+                ApiResponse<TTradingPlanDetail> response = ApiService.getTTradingPlan(planId);
+                handler.post(() -> {
+                    if (response != null && response.isSuccess() && response.getData() != null) {
+                        applyDetail(response.getData());
+                    } else {
+                        tvLoading.setVisibility(View.GONE);
+                        Toast.makeText(this, response == null ? "读取详情失败" : response.getMessage(), Toast.LENGTH_SHORT).show();
+                    }
+                });
+            } catch (Exception e) {
+                handler.post(() -> {
+                    tvLoading.setVisibility(View.GONE);
+                    Toast.makeText(this, "读取详情失败：" + e.getMessage(), Toast.LENGTH_SHORT).show();
+                });
+            }
+        });
+    }
+
+    private void applyDetail(TTradingPlanDetail detail) {
+        if (detail.plan != null) {
+            plan = detail.plan;
+        }
+        trades = detail.trades == null ? new ArrayList<>() : detail.trades;
+        render();
+    }
+
+    private void render() {
+        if (plan == null) return;
+        tvLoading.setVisibility(View.GONE);
+        llContent.setVisibility(View.VISIBLE);
+        String title = plan.stockName == null || plan.stockName.isEmpty() ? plan.stockCode : plan.stockName;
+        tvStock.setText(title == null ? "" : title);
+        tvCode.setText(plan.stockCode == null ? "" : plan.stockCode);
+        tvStatus.setText(plan.status == 0 ? "已结束" : "进行中");
+        tvStatus.setTextColor(plan.status == 0 ? getColor(R.color.text_secondary) : getColor(R.color.primary));
+        tvProfit.setText(String.format(Locale.CHINA, "合计 ¥%s", signed(plan.totalProfit)));
+        tvProfit.setTextColor(plan.totalProfit > 0 ? getColor(R.color.profit_positive)
+                : plan.totalProfit < 0 ? getColor(R.color.profit_negative) : getColor(R.color.profit_zero));
+        String mode = "grid".equals(plan.suggestMode) ? "固定价网格" : "方向模式";
+        tvBasic.setText(String.format(Locale.CHINA, "开始日期 %s · 比例 %s%% · %s",
+                plan.startDate == null ? "" : plan.startDate, trim(plan.ratio), mode));
+        tvFees.setText(String.format(Locale.CHINA, "佣金 %s（最低 ¥%s） · 印花税 %s%%（仅卖出） · 过户费 %s%%（双向）",
+                formatCommission(plan.feeRate), trim(plan.minFee), trim(plan.stampDutyRate), trim(plan.transferFeeRate)));
+        tvSummary.setText(String.format(Locale.CHINA, "当前价 ¥%s · 持仓 %d 股 · 成本 ¥%s\n已实现 ¥%s · 浮动 ¥%s",
+                trim(plan.currentPrice), plan.positionQty, trim(plan.avgCost),
+                signed(plan.realizedProfit), signed(plan.unrealizedProfit)));
+        String side = "buy".equals(plan.nextSide) ? "买" : "sell".equals(plan.nextSide) ? "卖" : "—";
+        StringBuilder suggest = new StringBuilder();
+        String lastDate = plan.lastTradeDate == null || plan.lastTradeDate.isEmpty() ? "—" : plan.lastTradeDate;
+        suggest.append("最近成交 ").append(lastDate).append(" ¥").append(trim(plan.lastTradePrice));
+        suggest.append(" · 下次建议：").append(side).append(" ¥").append(trim(plan.nextPrice));
+        if (plan.suggestBuy > 0 && !"buy".equals(plan.nextSide)) {
+            suggest.append(" · 买 ¥").append(trim(plan.suggestBuy));
+        }
+        if (plan.suggestSell > 0 && !"sell".equals(plan.nextSide)) {
+            suggest.append(" · 卖 ¥").append(trim(plan.suggestSell));
+        }
+        tvSuggest.setText(suggest.toString());
+        if (plan.note == null || plan.note.trim().isEmpty()) {
+            tvNote.setVisibility(View.GONE);
+        } else {
+            tvNote.setVisibility(View.VISIBLE);
+            tvNote.setText("备注：" + plan.note.trim());
+        }
+        renderTrades();
+    }
+
+    private void renderTrades() {
+        llTrades.removeAllViews();
+        if (trades == null || trades.isEmpty()) {
+            tvNoTrades.setVisibility(View.VISIBLE);
+            return;
+        }
+        tvNoTrades.setVisibility(View.GONE);
+        int pad = (int) (getResources().getDisplayMetrics().density * 8);
+        for (TTradingTrade trade : trades) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            row.setPadding(0, pad, 0, pad);
+
+            TextView text = new TextView(this);
+            text.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            StringBuilder content = new StringBuilder();
+            content.append(trade.tradeDate).append(" ").append(tradeSideLabel(trade.side))
+                    .append(" ¥").append(trim(trade.price)).append(" × ").append(trade.qty)
+                    .append(" · 费 ¥").append(trim(trade.fee));
+            if (trade.commission > 0 || trade.stampDuty > 0 || trade.transferFee > 0) {
+                content.append("\n佣 ¥").append(trim(trade.commission))
+                        .append(" · 过 ¥").append(trim(trade.transferFee))
+                        .append(" · 印 ¥").append(trim(trade.stampDuty));
+            }
+            content.append(" · 盈亏 ¥").append(signed(trade.realizedProfit));
+            if (trade.note != null && !trade.note.trim().isEmpty()) {
+                content.append("\n备注：").append(trade.note.trim());
+            }
+            text.setText(content.toString());
+            text.setTextSize(12);
+            text.setTextColor(getColor(R.color.text_primary));
+
+            TextView del = new TextView(this);
+            del.setText("删除");
+            del.setTextSize(12);
+            del.setTextColor(getColor(R.color.btn_danger));
+            del.setPadding(pad * 2, pad, pad, pad);
+            del.setOnClickListener(v -> confirmDeleteTrade(trade));
+
+            row.addView(text);
+            row.addView(del);
+            llTrades.addView(row);
+        }
+    }
+
+    private interface PasswordCallback {
+        void onConfirmed(String password);
+    }
+
+    private void confirmWithTradePassword(String title, String message, PasswordCallback callback) {
+        EditText pwd = new EditText(this);
+        pwd.setHint("请输入交易密码");
+        pwd.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        int pad = (int) (20 * getResources().getDisplayMetrics().density);
+        LinearLayout box = new LinearLayout(this);
+        box.setPadding(pad, pad / 2, pad, 0);
+        box.addView(pwd, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(title)
+                .setMessage(message)
+                .setView(box)
+                .setNegativeButton("取消", null)
+                .setPositiveButton("删除", null)
+                .create();
+        dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String password = pwd.getText().toString().trim();
+            if (password.isEmpty()) {
+                Toast.makeText(this, "请输入交易密码", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            dialog.dismiss();
+            callback.onConfirmed(password);
+        }));
+        dialog.show();
+    }
+
+    private void confirmDeleteTrade(TTradingTrade trade) {
+        confirmWithTradePassword("删除做T流水", "确定删除这条流水？请输入交易密码。", password -> executor.execute(() -> {
+            try {
+                ApiResponse<TTradingPlanDetail> result = ApiService.deleteTTradingTrade(trade.id, password);
+                handler.post(() -> {
+                    if (result != null && result.isSuccess() && result.getData() != null) {
+                        applyDetail(result.getData());
+                        Toast.makeText(this, "已删除", Toast.LENGTH_SHORT).show();
+                    } else {
+                        Toast.makeText(this, result == null ? "删除失败" : result.getMessage(), Toast.LENGTH_SHORT).show();
+                    }
+                });
+            } catch (Exception e) {
+                handler.post(() -> Toast.makeText(this, "删除失败：" + e.getMessage(), Toast.LENGTH_SHORT).show());
+            }
+        }));
+    }
+
+    private void confirmDeletePlan() {
+        confirmWithTradePassword("删除做T计划", "确定删除该计划及全部流水？请输入交易密码。", password -> executor.execute(() -> {
+            try {
+                ApiResponse<Object> result = ApiService.deleteTTradingPlan(planId, password);
+                handler.post(() -> {
+                    if (result != null && result.isSuccess()) {
+                        Toast.makeText(this, "已删除", Toast.LENGTH_SHORT).show();
+                        finish();
+                    } else {
+                        Toast.makeText(this, result == null ? "删除失败" : result.getMessage(), Toast.LENGTH_SHORT).show();
+                    }
+                });
+            } catch (Exception e) {
+                handler.post(() -> Toast.makeText(this, "删除失败：" + e.getMessage(), Toast.LENGTH_SHORT).show());
+            }
+        }));
+    }
+
+    private static String tradeSideLabel(String side) {
+        if ("buy".equals(side)) return "买入";
+        if ("sell".equals(side)) return "卖出";
+        if ("dividend".equals(side)) return "股息红利";
+        return side == null ? "" : side;
+    }
+
+    private static String formatCommission(double feeRate) {
+        return String.format(Locale.CHINA, "万%.3f", feeRate * 100);
+    }
+
+    private static String trim(double value) {
+        if (Math.abs(value - Math.rint(value)) < 0.000001) {
+            return String.format(Locale.CHINA, "%.0f", value);
+        }
+        return String.format(Locale.CHINA, "%.2f", value);
+    }
+
+    private static String signed(double value) {
+        return String.format(Locale.CHINA, "%s%.2f", value >= 0 ? "+" : "", value);
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        if (executor != null) {
+            executor.shutdownNow();
+        }
+    }
+}

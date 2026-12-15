@@ -130,6 +130,8 @@ const tStockQuery = ref('')
 const tStockResults = ref<StockSuggestion[]>([])
 let tStockTimer = 0
 const tDetail = reactive<Record<number, TTradingTrade[]>>({})
+const tDetailPlanId = ref(0)
+const tDetailPlan = computed(() => tPlans.value.find((p) => p.id === tDetailPlanId.value) || null)
 const tTradeForm = reactive({
   open: false,
   planId: 0,
@@ -714,6 +716,7 @@ function removeTPlan(plan: TTradingPlan) {
     try {
       await api.deleteTPlan(plan.id, password)
       delete tDetail[plan.id]
+      if (tDetailPlanId.value === plan.id) tDetailPlanId.value = 0
       await loadTTrading()
     } catch (err) {
       tPlanMsg.value = messageOf(err)
@@ -721,17 +724,24 @@ function removeTPlan(plan: TTradingPlan) {
   })
 }
 
-async function toggleTDetail(plan: TTradingPlan) {
-  if (tDetail[plan.id]) {
-    delete tDetail[plan.id]
-    return
-  }
+async function openTPlanDetail(plan: TTradingPlan) {
+  tDetailPlanId.value = plan.id
+  tPlanMsg.value = ''
   try {
     const detail = await api.tTradingPlan(plan.id)
     tDetail[plan.id] = detail.trades
   } catch (err) {
     tPlanMsg.value = messageOf(err)
   }
+}
+
+function closeTPlanDetail() {
+  tDetailPlanId.value = 0
+}
+
+function shortTDate(value?: string) {
+  if (!value) return ''
+  return value.length >= 10 ? value.slice(5, 10) : value
 }
 
 function tTradeSideLabel(side: string) {
@@ -2320,13 +2330,18 @@ onMounted(loadMe)
       <section v-else-if="active === 'ttrading'" class="view">
         <div class="panel">
           <div class="panel-head">
-            <div><p class="eyebrow">T-TRADING</p><h2>做T记录</h2></div>
+            <div><p class="eyebrow">{{ tDetailPlanId ? 'PLAN DETAIL' : 'T-TRADING' }}</p><h2>{{ tDetailPlanId ? '做T计划详情' : '做T记录' }}</h2></div>
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-              <span class="pill">{{ tPlanBusy ? '加载中…' : tPlanTotal + ' 个计划' }}</span>
-              <button class="button primary" type="button" @click="openTPlan()">新增做T</button>
+              <template v-if="tDetailPlanId">
+                <button class="button ghost" type="button" @click="closeTPlanDetail">返回列表</button>
+              </template>
+              <template v-else>
+                <span class="pill">{{ tPlanBusy ? '加载中…' : tPlanTotal + ' 个计划' }}</span>
+                <button class="button primary" type="button" @click="openTPlan()">新增做T</button>
+              </template>
             </div>
           </div>
-          <div class="filter-bar">
+          <div v-if="!tDetailPlanId" class="filter-bar">
             <input v-model="tPlanFilter.keyword" placeholder="搜索股票代码/名称" @keyup.enter="loadTTrading" />
             <select v-model="tPlanFilter.status" @change="loadTTrading">
               <option value="">全部状态</option>
@@ -2399,48 +2414,84 @@ onMounted(loadMe)
             <button class="button primary" type="button" :disabled="tTradeSaving" @click="saveTTrade">{{ tTradeSaving ? '保存中…' : '保存流水' }}</button>
           </div>
 
-          <div class="note-list">
-            <article v-for="plan in tPlans" :key="plan.id" class="note-card">
+          <template v-if="!tDetailPlanId">
+            <div class="note-list">
+              <article v-for="plan in tPlans" :key="plan.id" class="note-card" style="cursor:pointer" @click="openTPlanDetail(plan)">
+                <div class="note-head">
+                  <div>
+                    <strong>{{ plan.stock_name || plan.stock_code || '未命名计划' }}</strong>
+                    <small>
+                      <span v-if="plan.stock_code" class="tag">{{ plan.stock_code }}</span>
+                      比例 {{ plan.ratio }}% · {{ plan.suggest_mode === 'grid' ? '固定价网格' : '方向模式' }} · {{ plan.status === 1 ? '进行中' : '已结束' }}
+                      · 佣金 {{ formatTCommissionRate(plan.fee_rate) }}（最低 ¥{{ money(plan.min_fee) }}） · 印花税 {{ plan.stamp_duty_rate }}% · 过户费 {{ plan.transfer_fee_rate }}%
+                    </small>
+                  </div>
+                  <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">
+                    <strong :class="plan.total_profit >= 0 ? 'up' : 'down'">¥{{ signedMoney(plan.total_profit) }}</strong>
+                    <span class="tag" :class="{ ok: plan.status === 1 }">{{ plan.status === 1 ? '进行中' : '已结束' }}</span>
+                    <button class="button primary" type="button" @click.stop="openTTrade(plan)">交易</button>
+                  </div>
+                </div>
+                <p>
+                  当前价 ¥{{ money(plan.current_price) }} · 持仓 {{ plan.position_qty }} 股 · 成本 ¥{{ money(plan.avg_cost) }}
+                  · 已实现 ¥{{ signedMoney(plan.realized_profit) }} · 浮动 ¥{{ signedMoney(plan.unrealized_profit) }}
+                </p>
+                <p class="muted">
+                  <span v-if="plan.last_trade_date">最近成交 {{ shortTDate(plan.last_trade_date) }} ¥{{ money(plan.last_trade_price) }} · </span>
+                  下次建议：{{ plan.next_side === 'buy' ? '买' : plan.next_side === 'sell' ? '卖' : '—' }} ¥{{ money(plan.next_price) }}
+                  <span v-if="plan.suggest_buy > 0 && plan.next_side !== 'buy'"> · 买 ¥{{ money(plan.suggest_buy) }}</span>
+                  <span v-if="plan.suggest_sell > 0 && plan.next_side !== 'sell'"> · 卖 ¥{{ money(plan.suggest_sell) }}</span>
+                </p>
+              </article>
+              <p v-if="!tPlans.length" class="empty">暂无做T计划，点击右上角「新增做T」</p>
+            </div>
+          </template>
+
+          <template v-else-if="tDetailPlan">
+            <article class="note-card">
               <div class="note-head">
                 <div>
-                  <strong>{{ plan.stock_name || plan.stock_code || '未命名计划' }}</strong>
+                  <strong>{{ tDetailPlan.stock_name || tDetailPlan.stock_code || '未命名计划' }}</strong>
                   <small>
-                    <span v-if="plan.stock_code" class="tag">{{ plan.stock_code }}</span>
-                    开始 {{ plan.start_date }} · 比例 {{ plan.ratio }}% · {{ plan.suggest_mode === 'grid' ? '固定价网格' : '方向模式' }} · {{ plan.status === 1 ? '进行中' : '已结束' }}
-                    · 佣金 {{ formatTCommissionRate(plan.fee_rate) }}（最低 ¥{{ money(plan.min_fee) }}） · 印花税 {{ plan.stamp_duty_rate }}% · 过户费 {{ plan.transfer_fee_rate }}%
+                    <span v-if="tDetailPlan.stock_code" class="tag">{{ tDetailPlan.stock_code }}</span>
+                    开始日期 {{ tDetailPlan.start_date }} · 比例 {{ tDetailPlan.ratio }}% · {{ tDetailPlan.suggest_mode === 'grid' ? '固定价网格' : '方向模式' }} · {{ tDetailPlan.status === 1 ? '进行中' : '已结束' }}
                   </small>
                 </div>
-                <strong :class="plan.total_profit >= 0 ? 'up' : 'down'">¥{{ signedMoney(plan.total_profit) }}</strong>
+                <strong :class="tDetailPlan.total_profit >= 0 ? 'up' : 'down'">¥{{ signedMoney(tDetailPlan.total_profit) }}</strong>
               </div>
               <p>
-                当前价 ¥{{ money(plan.current_price) }} · 持仓 {{ plan.position_qty }} 股 · 成本 ¥{{ money(plan.avg_cost) }}
-                · 已实现 ¥{{ signedMoney(plan.realized_profit) }} · 浮动 ¥{{ signedMoney(plan.unrealized_profit) }}
+                当前价 ¥{{ money(tDetailPlan.current_price) }} · 持仓 {{ tDetailPlan.position_qty }} 股 · 成本 ¥{{ money(tDetailPlan.avg_cost) }}
+                · 已实现 ¥{{ signedMoney(tDetailPlan.realized_profit) }} · 浮动 ¥{{ signedMoney(tDetailPlan.unrealized_profit) }}
               </p>
               <p class="muted">
-                下次建议：{{ plan.next_side === 'buy' ? '买' : plan.next_side === 'sell' ? '卖' : '—' }} ¥{{ money(plan.next_price) }}
-                <span v-if="plan.suggest_buy > 0 && plan.next_side !== 'buy'"> · 买 ¥{{ money(plan.suggest_buy) }}</span>
-                <span v-if="plan.suggest_sell > 0 && plan.next_side !== 'sell'"> · 卖 ¥{{ money(plan.suggest_sell) }}</span>
-                <span v-if="plan.last_trade_date"> · 最近成交 {{ plan.last_trade_date }} ¥{{ money(plan.last_trade_price) }}</span>
+                最近成交 {{ tDetailPlan.last_trade_date || '—' }} ¥{{ money(tDetailPlan.last_trade_price) }}
+                · 下次建议：{{ tDetailPlan.next_side === 'buy' ? '买' : tDetailPlan.next_side === 'sell' ? '卖' : '—' }} ¥{{ money(tDetailPlan.next_price) }}
+                <span v-if="tDetailPlan.suggest_buy > 0 && tDetailPlan.next_side !== 'buy'"> · 买 ¥{{ money(tDetailPlan.suggest_buy) }}</span>
+                <span v-if="tDetailPlan.suggest_sell > 0 && tDetailPlan.next_side !== 'sell'"> · 卖 ¥{{ money(tDetailPlan.suggest_sell) }}</span>
               </p>
+              <p class="muted">
+                佣金 {{ formatTCommissionRate(tDetailPlan.fee_rate) }}（最低 ¥{{ money(tDetailPlan.min_fee) }}）
+                · 印花税 {{ tDetailPlan.stamp_duty_rate }}%（仅卖出） · 过户费 {{ tDetailPlan.transfer_fee_rate }}%（双向）
+              </p>
+              <p v-if="tDetailPlan.note" class="muted">备注：{{ tDetailPlan.note }}</p>
               <div class="tags" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-                <button class="button primary" type="button" @click="openTTrade(plan)">交易</button>
-                <button class="text-button" type="button" @click="toggleTDetail(plan)">{{ tDetail[plan.id] ? '收起流水' : '查看流水' }}</button>
-                <button class="text-button" type="button" @click="openTPlan(plan)">编辑</button>
-                <button class="text-button" type="button" @click="removeTPlan(plan)">删除</button>
+                <button class="text-button" type="button" @click="openTPlan(tDetailPlan)">编辑</button>
+                <button class="text-button" type="button" @click="removeTPlan(tDetailPlan)">删除计划</button>
               </div>
-              <div v-if="tDetail[plan.id]" style="margin-top:8px">
-                <p v-for="trade in tDetail[plan.id]" :key="trade.id" class="muted">
+              <div style="margin-top:12px">
+                <p class="eyebrow">TRADES</p>
+                <p v-for="trade in (tDetail[tDetailPlan.id] || [])" :key="trade.id" class="muted">
                   {{ trade.trade_date }} {{ tTradeSideLabel(trade.side) }} ¥{{ money(trade.price) }} × {{ trade.qty }}
                   · 手续费 ¥{{ money(trade.fee) }}
                   <span v-if="(trade.stamp_duty || 0) + (trade.transfer_fee || 0) > 0">（佣金 ¥{{ money(trade.commission) }} · 过户费 ¥{{ money(trade.transfer_fee) }} · 印花税 ¥{{ money(trade.stamp_duty) }}）</span>
                   · 盈亏 ¥{{ signedMoney(trade.realized_profit) }}
-                  <button class="text-button" type="button" @click="removeTTrade(plan.id, trade.id)">删除</button>
+                  <button class="text-button" type="button" @click="removeTTrade(tDetailPlan.id, trade.id)">删除</button>
                 </p>
-                <p v-if="!tDetail[plan.id].length" class="muted">暂无流水</p>
+                <p v-if="!tDetail[tDetailPlan.id]" class="muted">流水加载中…</p>
+                <p v-else-if="!tDetail[tDetailPlan.id].length" class="muted">暂无流水</p>
               </div>
             </article>
-            <p v-if="!tPlans.length" class="empty">暂无做T计划，点击右上角「新增做T」</p>
-          </div>
+          </template>
         </div>
       </section>
 

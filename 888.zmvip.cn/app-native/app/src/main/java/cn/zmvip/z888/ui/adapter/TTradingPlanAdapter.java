@@ -21,11 +21,7 @@ public class TTradingPlanAdapter extends RecyclerView.Adapter<TTradingPlanAdapte
     public interface Listener {
         void onTrade(TTradingPlan plan);
 
-        void onHistory(TTradingPlan plan);
-
-        void onEdit(TTradingPlan plan);
-
-        void onDelete(TTradingPlan plan);
+        void onDetail(TTradingPlan plan);
     }
 
     private final List<TTradingPlan> data = new ArrayList<>();
@@ -61,20 +57,22 @@ public class TTradingPlanAdapter extends RecyclerView.Adapter<TTradingPlanAdapte
         holder.tvStock.setText(title);
         holder.tvStatus.setText(plan.status == 0 ? "已结束" : "进行中");
         String mode = "grid".equals(plan.suggestMode) ? "固定价网格" : "方向模式";
-        holder.tvSub.setText(String.format(Locale.CHINA, "%s · 开始 %s · 比例 %s%% · %s",
-                plan.stockCode == null ? "" : plan.stockCode, plan.startDate, trim(plan.ratio), mode));
+        holder.tvSub.setText(String.format(Locale.CHINA, "%s · 比例 %s%% · %s",
+                plan.stockCode == null ? "" : plan.stockCode, trim(plan.ratio), mode));
         holder.tvSummary.setText(String.format(Locale.CHINA, "当前价 ¥%s · 持仓 %d 股 · 成本 ¥%s",
                 trim(plan.currentPrice), plan.positionQty, trim(plan.avgCost)));
         String side = "buy".equals(plan.nextSide) ? "买" : "sell".equals(plan.nextSide) ? "卖" : "—";
-        StringBuilder suggest = new StringBuilder(String.format(Locale.CHINA, "下次建议：%s ¥%s", side, trim(plan.nextPrice)));
+        StringBuilder suggest = new StringBuilder();
+        if (plan.lastTradeDate != null && !plan.lastTradeDate.isEmpty()) {
+            suggest.append("最近成交 ").append(shortDate(plan.lastTradeDate))
+                    .append(" ¥").append(trim(plan.lastTradePrice)).append(" · ");
+        }
+        suggest.append(String.format(Locale.CHINA, "下次建议：%s ¥%s", side, trim(plan.nextPrice)));
         if (plan.suggestBuy > 0 && !"buy".equals(plan.nextSide)) {
             suggest.append(" · 买 ¥").append(trim(plan.suggestBuy));
         }
         if (plan.suggestSell > 0 && !"sell".equals(plan.nextSide)) {
             suggest.append(" · 卖 ¥").append(trim(plan.suggestSell));
-        }
-        if (plan.lastTradeDate != null && !plan.lastTradeDate.isEmpty()) {
-            suggest.append(" · 最近 ").append(plan.lastTradeDate).append(" ¥").append(trim(plan.lastTradePrice));
         }
         holder.tvSuggest.setText(suggest.toString());
         holder.tvProfit.setText(String.format(Locale.CHINA, "已实现 ¥%s · 浮动 ¥%s · 合计 ¥%s",
@@ -84,14 +82,8 @@ public class TTradingPlanAdapter extends RecyclerView.Adapter<TTradingPlanAdapte
         holder.btnTrade.setOnClickListener(v -> {
             if (listener != null) listener.onTrade(plan);
         });
-        holder.btnHistory.setOnClickListener(v -> {
-            if (listener != null) listener.onHistory(plan);
-        });
-        holder.btnEdit.setOnClickListener(v -> {
-            if (listener != null) listener.onEdit(plan);
-        });
-        holder.btnDelete.setOnClickListener(v -> {
-            if (listener != null) listener.onDelete(plan);
+        holder.itemView.setOnClickListener(v -> {
+            if (listener != null) listener.onDetail(plan);
         });
     }
 
@@ -99,6 +91,11 @@ public class TTradingPlanAdapter extends RecyclerView.Adapter<TTradingPlanAdapte
         if (value > 0) return R.color.profit_positive;
         if (value < 0) return R.color.profit_negative;
         return R.color.profit_zero;
+    }
+
+    private static String shortDate(String value) {
+        if (value == null) return "";
+        return value.length() >= 10 ? value.substring(5, 10) : value;
     }
 
     private static String trim(double value) {
@@ -121,9 +118,6 @@ public class TTradingPlanAdapter extends RecyclerView.Adapter<TTradingPlanAdapte
         final TextView tvSuggest;
         final TextView tvProfit;
         final TextView btnTrade;
-        final TextView btnHistory;
-        final TextView btnEdit;
-        final TextView btnDelete;
 
         ViewHolder(View itemView) {
             super(itemView);
@@ -134,9 +128,6 @@ public class TTradingPlanAdapter extends RecyclerView.Adapter<TTradingPlanAdapte
             tvSuggest = itemView.findViewById(R.id.tvPlanSuggest);
             tvProfit = itemView.findViewById(R.id.tvPlanProfit);
             btnTrade = itemView.findViewById(R.id.btnPlanTrade);
-            btnHistory = itemView.findViewById(R.id.btnPlanHistory);
-            btnEdit = itemView.findViewById(R.id.btnPlanEdit);
-            btnDelete = itemView.findViewById(R.id.btnPlanDelete);
         }
     }
 }
