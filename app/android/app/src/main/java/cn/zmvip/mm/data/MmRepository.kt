@@ -68,6 +68,14 @@ class MmRepository(private val store: SessionStore) {
         ApiClient.get<Conversation>("/conversations/$id")
     }
 
+    suspend fun deleteConversation(id: Long) {
+        io { ApiClient.delete<Unit>("/conversations/$id") }
+    }
+
+    suspend fun subscriptions(): List<SubscriptionAccount> = io {
+        ApiClient.get("/subscriptions")
+    }
+
     suspend fun messages(id: Long, beforeId: Long = 0, limit: Int = 50): List<Message> = io {
         ApiClient.get(
             "/conversations/$id/messages",

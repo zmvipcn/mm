@@ -71,20 +71,21 @@ type Conversation struct {
 }
 
 type SubscriptionAccount struct {
-	ID          int64                `json:"id"`
-	Name        string               `json:"name"`
-	Avatar      string               `json:"avatar"`
-	Description string               `json:"description"`
-	Type        string               `json:"type"`
-	Status      int                  `json:"status"`
-	Sort        int                  `json:"sort"`
-	CreatedBy   int                  `json:"created_by"`
-	CreatedAt   time.Time            `json:"created_at"`
-	UpdatedAt   time.Time            `json:"updated_at"`
-	UserCount   int                  `json:"user_count"`
-	ModuleCount int                  `json:"module_count"`
-	Menus       json.RawMessage      `json:"menus"`
-	Modules     []SubscriptionModule `json:"modules,omitempty"`
+	ID             int64                `json:"id"`
+	Name           string               `json:"name"`
+	Avatar         string               `json:"avatar"`
+	Description    string               `json:"description"`
+	Type           string               `json:"type"`
+	Status         int                  `json:"status"`
+	Sort           int                  `json:"sort"`
+	CreatedBy      int                  `json:"created_by"`
+	CreatedAt      time.Time            `json:"created_at"`
+	UpdatedAt      time.Time            `json:"updated_at"`
+	UserCount      int                  `json:"user_count"`
+	ModuleCount    int                  `json:"module_count"`
+	Menus          json.RawMessage      `json:"menus"`
+	Modules        []SubscriptionModule `json:"modules,omitempty"`
+	ConversationID int64                `json:"conversation_id,omitempty"`
 }
 
 type SubscriptionModule struct {

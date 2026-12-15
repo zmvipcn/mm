@@ -204,6 +204,35 @@ func (a *App) loadSubscriptionModules(accountID int64, enabledOnly bool) ([]mode
 	return list, rows.Err()
 }
 
+func (a *App) ListSubscriptions(c *gin.Context) {
+	uid := currentUID(c)
+	a.ensureSubscriptionConversations(uid)
+	rows, err := a.DB.Query(`SELECT id, name, avatar, description, type, status, sort, created_by, created_at, updated_at, menus
+		FROM subscription_accounts WHERE status = 1 ORDER BY sort ASC, id ASC`)
+	if err != nil {
+		util.ServerError(c, "读取订阅号失败")
+		return
+	}
+	subs := make([]model.SubscriptionAccount, 0)
+	for rows.Next() {
+		var sub model.SubscriptionAccount
+		var menus []byte
+		if err := rows.Scan(&sub.ID, &sub.Name, &sub.Avatar, &sub.Description, &sub.Type, &sub.Status,
+			&sub.Sort, &sub.CreatedBy, &sub.CreatedAt, &sub.UpdatedAt, &menus); err != nil {
+			continue
+		}
+		if len(menus) > 0 {
+			sub.Menus = json.RawMessage(menus)
+		}
+		_ = a.DB.QueryRow(`SELECT c.id FROM conversations c
+			JOIN conversation_members cm ON cm.conversation_id = c.id
+			WHERE c.subscription_id = ? AND cm.user_uid = ? ORDER BY c.id ASC LIMIT 1`, sub.ID, uid).Scan(&sub.ConversationID)
+		subs = append(subs, sub)
+	}
+	rows.Close()
+	util.OK(c, subs)
+}
+
 func (a *App) AdminListSubscriptions(c *gin.Context) {
 	rows, err := a.DB.Query(`SELECT a.id, a.name, a.avatar, a.description, a.type, a.status, a.sort,
 		a.created_by, a.created_at, a.updated_at,

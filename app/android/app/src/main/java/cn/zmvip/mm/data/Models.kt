@@ -96,7 +96,8 @@ data class SubscriptionAccount(
     @SerializedName("user_count") val userCount: Int = 0,
     @SerializedName("module_count") val moduleCount: Int = 0,
     val menus: List<SubscriptionMenu>? = null,
-    val modules: List<SubscriptionModule>? = null
+    val modules: List<SubscriptionModule>? = null,
+    @SerializedName("conversation_id") val conversationId: Long = 0
 )
 
 data class Conversation(

@@ -152,6 +152,7 @@ func (a *App) ListConversations(c *gin.Context) {
 		JOIN conversation_members cm ON cm.conversation_id = c.id
 		LEFT JOIN subscription_accounts sa ON sa.id = c.subscription_id
 		WHERE cm.user_uid = ? AND (c.subscription_id IS NULL OR sa.status = 1)
+			AND EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id = c.id AND m.deleted = 0 AND m.id > cm.cleared_before_id)
 		ORDER BY c.updated_at DESC LIMIT 200`, uid)
 	if err != nil {
 		util.ServerError(c, "读取会话失败")
@@ -173,6 +174,27 @@ func (a *App) ListConversations(c *gin.Context) {
 		}
 	}
 	util.OK(c, convs)
+}
+
+func (a *App) DeleteConversation(c *gin.Context) {
+	id, _ := strconv.ParseInt(c.Param("id"), 10, 64)
+	uid := currentUID(c)
+	member, _, err := a.isConversationMember(id, uid)
+	if err != nil || !member {
+		util.NotFound(c, "会话不存在")
+		return
+	}
+	var maxID int64
+	_ = a.DB.QueryRow("SELECT COALESCE(MAX(id), 0) FROM messages WHERE conversation_id = ?", id).Scan(&maxID)
+	if _, err := a.DB.Exec(`UPDATE conversation_members
+		SET cleared_before_id = GREATEST(cleared_before_id, ?),
+		    last_read_message_id = GREATEST(last_read_message_id, ?)
+		WHERE conversation_id = ? AND user_uid = ?`, maxID, maxID, id, uid); err != nil {
+		util.ServerError(c, "删除会话失败")
+		return
+	}
+	a.Hub.SendToUser(uid, ws.Event{Type: "conversation_deleted", Data: gin.H{"conversation_id": id}})
+	util.OK(c, nil)
 }
 
 func (a *App) GetConversation(c *gin.Context) {
@@ -211,12 +233,16 @@ func (a *App) buildConversation(id int64, viewer int) (*model.Conversation, erro
 			}
 		}
 	}
-	_ = a.DB.QueryRow("SELECT role, last_read_message_id FROM conversation_members WHERE conversation_id = ? AND user_uid = ?", id, viewer).Scan(&conv.MyRole, &conv.LastReadMessageID)
+	var clearedBefore int64
+	_ = a.DB.QueryRow("SELECT role, last_read_message_id, cleared_before_id FROM conversation_members WHERE conversation_id = ? AND user_uid = ?", id, viewer).Scan(&conv.MyRole, &conv.LastReadMessageID, &clearedBefore)
+	if clearedBefore > conv.LastReadMessageID {
+		conv.LastReadMessageID = clearedBefore
+	}
 	_ = a.DB.QueryRow("SELECT COUNT(*) FROM conversation_members WHERE conversation_id = ?", id).Scan(&conv.MemberCount)
 	_ = a.DB.QueryRow("SELECT COUNT(*) FROM messages WHERE conversation_id = ? AND id > ? AND sender_uid <> ? AND deleted = 0", id, conv.LastReadMessageID, viewer).Scan(&conv.UnreadCount)
 
 	last, err := a.lastMessage(id)
-	if err == nil {
+	if err == nil && last.ID > clearedBefore {
 		conv.LastMessage = last
 	}
 	members, err := a.conversationMembers(id)

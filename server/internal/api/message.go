@@ -14,11 +14,14 @@ import (
 
 func (a *App) ListMessages(c *gin.Context) {
 	convID, _ := strconv.ParseInt(c.Param("id"), 10, 64)
-	member, _, err := a.isConversationMember(convID, currentUID(c))
+	uid := currentUID(c)
+	member, _, err := a.isConversationMember(convID, uid)
 	if err != nil || !member {
 		util.NotFound(c, "会话不存在")
 		return
 	}
+	var clearedBefore int64
+	_ = a.DB.QueryRow("SELECT cleared_before_id FROM conversation_members WHERE conversation_id = ? AND user_uid = ?", convID, uid).Scan(&clearedBefore)
 	before, _ := strconv.ParseInt(c.Query("before_id"), 10, 64)
 	limit := atoiDefault(c.Query("limit"), 30)
 	if limit <= 0 || limit > 100 {
@@ -28,11 +31,11 @@ func (a *App) ListMessages(c *gin.Context) {
 	if before > 0 {
 		rows, err = a.DB.Query(`SELECT m.id, m.conversation_id, m.sender_uid, COALESCE(u.nickname,'系统通知'), COALESCE(u.avatar,''), m.type, m.content, m.extra, m.created_at
 			FROM messages m LEFT JOIN users u ON u.uid = m.sender_uid
-			WHERE m.conversation_id = ? AND m.id < ? AND m.deleted = 0 ORDER BY m.id DESC LIMIT ?`, convID, before, limit)
+			WHERE m.conversation_id = ? AND m.id < ? AND m.id > ? AND m.deleted = 0 ORDER BY m.id DESC LIMIT ?`, convID, before, clearedBefore, limit)
 	} else {
 		rows, err = a.DB.Query(`SELECT m.id, m.conversation_id, m.sender_uid, COALESCE(u.nickname,'系统通知'), COALESCE(u.avatar,''), m.type, m.content, m.extra, m.created_at
 			FROM messages m LEFT JOIN users u ON u.uid = m.sender_uid
-			WHERE m.conversation_id = ? AND m.deleted = 0 ORDER BY m.id DESC LIMIT ?`, convID, limit)
+			WHERE m.conversation_id = ? AND m.id > ? AND m.deleted = 0 ORDER BY m.id DESC LIMIT ?`, convID, clearedBefore, limit)
 	}
 	if err != nil {
 		util.ServerError(c, "读取消息失败")

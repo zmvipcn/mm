@@ -19,6 +19,7 @@ import cn.zmvip.mm.data.Message
 import cn.zmvip.mm.data.MmRepository
 import cn.zmvip.mm.data.SavedAccount
 import cn.zmvip.mm.data.SessionStore
+import cn.zmvip.mm.data.SubscriptionAccount
 import cn.zmvip.mm.data.UpdateDownloadPhase
 import cn.zmvip.mm.data.UpdateDownloadState
 import cn.zmvip.mm.data.UpdateDownloader
@@ -61,6 +62,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var conversations by mutableStateOf<List<Conversation>>(emptyList())
         private set
     var friends by mutableStateOf<List<ContactUser>>(emptyList())
+        private set
+    var subscriptions by mutableStateOf<List<SubscriptionAccount>>(emptyList())
         private set
     var requests by mutableStateOf<List<FriendRequest>>(emptyList())
         private set
@@ -182,6 +185,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         startConversationPolling()
         refreshConversations()
         refreshFriends()
+        refreshSubscriptions()
         refreshRequests()
         viewModelScope.launch { verifySession() }
     }
@@ -198,6 +202,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         refreshConversations()
         refreshFriends()
+        refreshSubscriptions()
         refreshRequests()
         startConversationPolling()
         active?.let { conversation ->
@@ -509,6 +514,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun resetChatData() {
         conversations = emptyList()
         friends = emptyList()
+        subscriptions = emptyList()
         requests = emptyList()
         active = null
         messages = emptyList()
@@ -630,6 +636,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun refreshSubscriptions() {
+        viewModelScope.launch {
+            runCatching { repo.subscriptions() }.onSuccess {
+                subscriptions = it
+            }
+        }
+    }
+
     fun refreshRequests() {
         viewModelScope.launch {
             runCatching { repo.friendRequests() }.onSuccess {
@@ -738,6 +752,40 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         active = null
         messages = emptyList()
         typingUsers = emptySet()
+    }
+
+    fun deleteConversation(conversation: Conversation) {
+        viewModelScope.launch {
+            try {
+                repo.deleteConversation(conversation.id)
+                conversations = conversations.filter { it.id != conversation.id }
+                if (active?.id == conversation.id) closeConversation()
+                cacheConversations()
+            } catch (e: Exception) {
+                error = friendly(e)
+            }
+        }
+    }
+
+    fun openSubscription(subscription: SubscriptionAccount) {
+        if (subscription.conversationId > 0) {
+            openConversationById(subscription.conversationId)
+            return
+        }
+        viewModelScope.launch {
+            try {
+                val list = repo.subscriptions()
+                subscriptions = list
+                val fresh = list.firstOrNull { it.id == subscription.id }
+                if (fresh != null && fresh.conversationId > 0) {
+                    openConversationById(fresh.conversationId)
+                } else {
+                    error = "订阅号会话暂不可用"
+                }
+            } catch (e: Exception) {
+                error = friendly(e)
+            }
+        }
     }
 
     fun openConversationById(id: Long) {
@@ -1263,6 +1311,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
 
             "friend_request" -> refreshRequests()
+
+            "conversation_deleted" -> {
+                if (data == null || data.isJsonNull) return
+                val id = data.asJsonObject.get("conversation_id")?.asLong ?: return
+                conversations = conversations.filter { it.id != id }
+                if (active?.id == id) closeConversation()
+                cacheConversations()
+            }
 
             "typing" -> {
                 if (data == null || data.isJsonNull) return

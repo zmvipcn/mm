@@ -3,8 +3,10 @@ package cn.zmvip.mm.ui
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Box
@@ -12,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,6 +32,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -69,22 +73,29 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import cn.zmvip.mm.MainViewModel
 import cn.zmvip.mm.data.ContactUser
 import cn.zmvip.mm.data.Conversation
 import cn.zmvip.mm.data.FriendRequest
+import cn.zmvip.mm.data.SubscriptionAccount
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 fun MainScreen(vm: MainViewModel, onOpenUrl: (String) -> Unit) {
@@ -190,7 +201,7 @@ fun MainScreen(vm: MainViewModel, onOpenUrl: (String) -> Unit) {
                         subtitle = if (vm.syncing) {
                             "正在同步联系人…"
                         } else {
-                            "${vm.friends.size} 位好友 · ${vm.requests.size} 条新申请"
+                            "${vm.friends.size} 位好友 · ${vm.subscriptions.size} 个订阅号 · ${vm.requests.size} 条新申请"
                         },
                         actions = {
                             CompactIconButton(onClick = { showAddFriend = true }) {
@@ -316,17 +327,22 @@ private fun GradientHeader(
 
 @Composable
 private fun ConversationsTab(vm: MainViewModel) {
-    if (vm.conversations.isEmpty()) {
+    val visible = vm.conversations.filter { it.lastMessage != null }
+    if (visible.isEmpty()) {
         EmptyState(
             icon = Icons.Rounded.ChatBubbleOutline,
             title = "还没有会话",
-            subtitle = "点击右下角按钮，搜索用户开始聊天"
+            subtitle = "在通讯录选择好友或订阅号开始聊天"
         )
         return
     }
     LazyColumn(modifier = Modifier.fillMaxSize()) {
-        items(vm.conversations, key = { it.id }) { conversation ->
-            ConversationRow(conversation) { vm.openConversation(conversation) }
+        items(visible, key = { it.id }) { conversation ->
+            ConversationRow(
+                conversation = conversation,
+                onClick = { vm.openConversation(conversation) },
+                onDelete = { vm.deleteConversation(conversation) }
+            )
             HorizontalDivider(
                 modifier = Modifier.padding(start = 78.dp, end = 16.dp),
                 color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
@@ -337,7 +353,16 @@ private fun ConversationsTab(vm: MainViewModel) {
 }
 
 @Composable
-private fun ConversationRow(conversation: Conversation, onClick: () -> Unit) {
+private fun ConversationRow(
+    conversation: Conversation,
+    onClick: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val density = LocalDensity.current
+    val actionWidth = 88.dp
+    val actionWidthPx = with(density) { actionWidth.toPx() }
+    val offsetX = remember(conversation.id) { Animatable(0f) }
+    val scope = rememberCoroutineScope()
     val last = conversation.lastMessage
     val preview = when {
         last == null -> "还没有消息"
@@ -346,56 +371,113 @@ private fun ConversationRow(conversation: Conversation, onClick: () -> Unit) {
 
         else -> messagePreview(last)
     }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        UserAvatar(
-            name = conversation.title,
-            avatar = conversation.avatarUrl,
-            uid = conversation.peer?.uid ?: conversation.id.toInt(),
-            size = 52.dp,
-            online = conversation.online
-        )
-        Spacer(Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = conversation.title,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 15.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
+    Box(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .matchParentSize()
+                .background(Color(0xFFE53935))
+                .clickable {
+                    scope.launch { offsetX.snapTo(0f) }
+                    onDelete()
+                },
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(
+                modifier = Modifier
+                    .width(actionWidth)
+                    .fillMaxHeight()
+                    .padding(vertical = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Icon(
+                    Icons.Rounded.DeleteOutline,
+                    contentDescription = "删除",
+                    tint = Color.White,
+                    modifier = Modifier.size(21.dp)
                 )
-                Text(
-                    text = formatListTime(conversation.lastMessage?.createdAt ?: conversation.updatedAt),
-                    fontSize = 10.5.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Spacer(Modifier.height(3.dp))
+                Text("删除", color = Color.White, fontSize = 12.sp)
             }
-            Spacer(Modifier.height(5.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = preview,
-                    fontSize = 12.5.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                if (conversation.unreadCount > 0) {
-                    Spacer(Modifier.width(8.dp))
-                    Badge(containerColor = MaterialTheme.colorScheme.primary) {
-                        Text(
-                            text = if (conversation.unreadCount > 99) "99+"
-                            else conversation.unreadCount.toString(),
-                            color = Color.White,
-                            fontSize = 10.sp
-                        )
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .graphicsLayer { translationX = offsetX.value }
+                .background(MaterialTheme.colorScheme.surface)
+                .pointerInput(conversation.id) {
+                    detectHorizontalDragGestures(
+                        onHorizontalDrag = { change, dragAmount ->
+                            change.consume()
+                            val next = (offsetX.value + dragAmount).coerceIn(-actionWidthPx, 0f)
+                            scope.launch { offsetX.snapTo(next) }
+                        },
+                        onDragEnd = {
+                            scope.launch {
+                                val target = if (offsetX.value < -actionWidthPx / 2) -actionWidthPx else 0f
+                                offsetX.animateTo(target)
+                            }
+                        },
+                        onDragCancel = {
+                            scope.launch { offsetX.animateTo(0f) }
+                        }
+                    )
+                }
+                .clickable {
+                    if (offsetX.value < -1f) {
+                        scope.launch { offsetX.animateTo(0f) }
+                    } else {
+                        onClick()
+                    }
+                }
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            UserAvatar(
+                name = conversation.title,
+                avatar = conversation.avatarUrl,
+                uid = conversation.peer?.uid ?: conversation.id.toInt(),
+                size = 52.dp,
+                online = conversation.online
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = conversation.title,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = formatListTime(conversation.lastMessage?.createdAt ?: conversation.updatedAt),
+                        fontSize = 10.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Spacer(Modifier.height(5.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = preview,
+                        fontSize = 12.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (conversation.unreadCount > 0) {
+                        Spacer(Modifier.width(8.dp))
+                        Badge(containerColor = MaterialTheme.colorScheme.primary) {
+                            Text(
+                                text = if (conversation.unreadCount > 99) "99+"
+                                else conversation.unreadCount.toString(),
+                                color = Color.White,
+                                fontSize = 10.sp
+                            )
+                        }
                     }
                 }
             }
@@ -405,53 +487,269 @@ private fun ConversationRow(conversation: Conversation, onClick: () -> Unit) {
 
 @Composable
 private fun ContactsTab(vm: MainViewModel) {
-    LazyColumn(modifier = Modifier.fillMaxSize()) {
-        if (vm.requests.isNotEmpty()) {
-            item {
-                SectionTitle("新的朋友", vm.requests.size)
+    var selectedFriend by remember { mutableStateOf<ContactUser?>(null) }
+    var selectedSubscription by remember { mutableStateOf<SubscriptionAccount?>(null) }
+    LaunchedEffect(Unit) { vm.refreshSubscriptions() }
+    Box(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(modifier = Modifier.fillMaxSize()) {
+            if (vm.requests.isNotEmpty()) {
+                item {
+                    SectionTitle("新的朋友", vm.requests.size)
+                }
+                items(vm.requests, key = { "req-${it.id}" }) { request ->
+                    FriendRequestRow(vm, request)
+                }
+                item { Spacer(Modifier.height(8.dp)) }
             }
-            items(vm.requests, key = { "req-${it.id}" }) { request ->
-                FriendRequestRow(vm, request)
-            }
-            item { Spacer(Modifier.height(8.dp)) }
-        }
-        item {
-            SectionTitle("好友", vm.friends.size)
-        }
-        if (vm.friends.isEmpty()) {
             item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 36.dp),
-                    contentAlignment = Alignment.Center
+                SectionTitle("订阅号", vm.subscriptions.size)
+            }
+            if (vm.subscriptions.isEmpty()) {
+                item {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 22.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(
+                                Icons.Rounded.Campaign,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(34.dp)
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                "暂无订阅号",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 13.sp
+                            )
+                        }
+                    }
+                }
+            } else {
+                items(vm.subscriptions, key = { "sub-${it.id}" }) { subscription ->
+                    SubscriptionRow(subscription) { selectedSubscription = subscription }
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 74.dp, end = 16.dp),
+                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f)
+                    )
+                }
+            }
+            item {
+                SectionTitle("好友", vm.friends.size)
+            }
+            if (vm.friends.isEmpty()) {
+                item {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 36.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(
+                                Icons.Rounded.Groups,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(42.dp)
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                "还没有好友，点击右上角添加",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 13.sp
+                            )
+                        }
+                    }
+                }
+            } else {
+                items(vm.friends, key = { "friend-${it.uid}" }) { friend ->
+                    FriendRow(friend) { selectedFriend = friend }
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 74.dp, end = 16.dp),
+                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f)
+                    )
+                }
+            }
+            item { Spacer(Modifier.height(88.dp)) }
+        }
+        selectedFriend?.let { friend ->
+            FriendProfileDialog(
+                friend = friend,
+                onDismiss = { selectedFriend = null },
+                onChat = {
+                    selectedFriend = null
+                    vm.startDirect(friend.uid)
+                }
+            )
+        }
+        selectedSubscription?.let { subscription ->
+            SubscriptionProfileDialog(
+                subscription = subscription,
+                onDismiss = { selectedSubscription = null },
+                onOpen = {
+                    selectedSubscription = null
+                    vm.openSubscription(subscription)
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun SubscriptionRow(subscription: SubscriptionAccount, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        UserAvatar(
+            name = subscription.name,
+            avatar = subscription.avatar.takeIf { it.isNotBlank() },
+            uid = (200000 + subscription.id).toInt(),
+            size = 46.dp
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(subscription.name, fontWeight = FontWeight.Medium, fontSize = 14.5.sp)
+            Text(
+                text = subscription.description.takeIf { it.isNotBlank() }
+                    ?: if (subscription.type == "system") "系统订阅号" else "订阅号",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Icon(
+            Icons.Rounded.ChevronRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp)
+        )
+    }
+}
+
+@Composable
+private fun FriendProfileDialog(friend: ContactUser, onDismiss: () -> Unit, onChat: () -> Unit) {
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 4.dp,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                UserAvatar(
+                    name = friend.displayName,
+                    avatar = friend.avatar,
+                    uid = friend.uid,
+                    size = 78.dp,
+                    online = friend.online
+                )
+                Spacer(Modifier.height(12.dp))
+                Text(friend.displayName, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "UID ${friend.uid} · @${friend.username}${if (friend.online) " · 在线" else ""}",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 12.sp
+                )
+                Spacer(Modifier.height(14.dp))
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(
-                            Icons.Rounded.Groups,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(42.dp)
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            "还没有好友，点击右上角添加",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 13.sp
-                        )
+                    Text(
+                        text = friend.bio?.takeIf { it.isNotBlank() } ?: "还没有个性签名",
+                        modifier = Modifier.padding(14.dp),
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Spacer(Modifier.height(18.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    FilledTonalButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
+                        Text("关闭")
+                    }
+                    Button(onClick = onChat, modifier = Modifier.weight(1f)) {
+                        Text("发消息")
                     }
                 }
             }
-        } else {
-            items(vm.friends, key = { "friend-${it.uid}" }) { friend ->
-                FriendRow(friend) { vm.startDirect(friend.uid) }
-                HorizontalDivider(
-                    modifier = Modifier.padding(start = 74.dp, end = 16.dp),
-                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f)
+        }
+    }
+}
+
+@Composable
+private fun SubscriptionProfileDialog(
+    subscription: SubscriptionAccount,
+    onDismiss: () -> Unit,
+    onOpen: () -> Unit
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 4.dp,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                UserAvatar(
+                    name = subscription.name,
+                    avatar = subscription.avatar.takeIf { it.isNotBlank() },
+                    uid = (200000 + subscription.id).toInt(),
+                    size = 78.dp
                 )
+                Spacer(Modifier.height(12.dp))
+                Text(subscription.name, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                Spacer(Modifier.height(4.dp))
+                LabelChip(if (subscription.type == "system") "系统订阅号" else "订阅号")
+                Spacer(Modifier.height(14.dp))
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = subscription.description.takeIf { it.isNotBlank() } ?: "暂无简介",
+                        modifier = Modifier.padding(14.dp),
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Spacer(Modifier.height(18.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    FilledTonalButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
+                        Text("关闭")
+                    }
+                    Button(onClick = onOpen, modifier = Modifier.weight(1f)) {
+                        Text("进入订阅号")
+                    }
+                }
             }
         }
-        item { Spacer(Modifier.height(88.dp)) }
     }
 }
 
