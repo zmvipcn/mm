@@ -18,6 +18,7 @@ import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.RadioGroup;
 import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -91,6 +92,9 @@ public class MoreFragment extends Fragment {
     private AssetAdapter assetAdapter;
     private HoldingAdapter holdingAdapter;
     private TTradingPlanAdapter tTradingPlanAdapter;
+    private AlertDialog tHistoryDialog;
+    private android.widget.ScrollView tHistoryScroll;
+    private boolean tHistoryLoading;
 
     private ExecutorService executor;
     private Handler handler;
@@ -761,7 +765,6 @@ public class MoreFragment extends Fragment {
         EditText etRatio = view.findViewById(R.id.etRatio);
         EditText etBasePrice = view.findViewById(R.id.etBasePrice);
         EditText etFeeRate = view.findViewById(R.id.etFeeRate);
-        Spinner spFeeRateUnit = view.findViewById(R.id.spFeeRateUnit);
         EditText etMinFee = view.findViewById(R.id.etMinFee);
         EditText etStampDutyRate = view.findViewById(R.id.etStampDutyRate);
         EditText etTransferFeeRate = view.findViewById(R.id.etTransferFeeRate);
@@ -773,10 +776,6 @@ public class MoreFragment extends Fragment {
         ArrayAdapter<String> modeAdapter = new ArrayAdapter<>(requireContext(), android.R.layout.simple_spinner_item, modes);
         modeAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         spMode.setAdapter(modeAdapter);
-        String[] feeUnits = {"%", "‱ 万分之"};
-        ArrayAdapter<String> feeUnitAdapter = new ArrayAdapter<>(requireContext(), android.R.layout.simple_spinner_item, feeUnits);
-        feeUnitAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-        spFeeRateUnit.setAdapter(feeUnitAdapter);
 
         final StockSuggestion[] selected = {null};
         final Runnable[] pendingSearch = new Runnable[1];
@@ -867,7 +866,6 @@ public class MoreFragment extends Fragment {
                     initial.getYear(), initial.getMonthValue() - 1, initial.getDayOfMonth()).show();
         });
 
-        final String[] feeUnitState = {"percent"};
         boolean editing = plan != null;
         if (editing) {
             tvTitle.setText("编辑做T计划");
@@ -881,13 +879,8 @@ public class MoreFragment extends Fragment {
             spMode.setSelection("grid".equals(plan.suggestMode) ? 1 : 0);
             etRatio.setText(trimNum(plan.ratio));
             etBasePrice.setText(plan.basePrice > 0 ? trimNum(plan.basePrice) : "");
-            String editFeeUnit = "permyriad".equals(plan.feeRateUnit) ? "permyriad" : "percent";
-            feeUnitState[0] = editFeeUnit;
-            spFeeRateUnit.setSelection("permyriad".equals(editFeeUnit) ? 1 : 0);
             double editFeePercent = plan.feeRate > 0 ? plan.feeRate : 0.025;
-            etFeeRate.setText("permyriad".equals(editFeeUnit)
-                    ? String.format(Locale.CHINA, "%.3f", editFeePercent * 100)
-                    : String.format(Locale.CHINA, "%.5f", editFeePercent));
+            etFeeRate.setText(String.format(Locale.CHINA, "%.3f", editFeePercent * 100));
             etMinFee.setText(trimRate(plan.minFee >= 0 ? plan.minFee : 5));
             etStampDutyRate.setText(trimRate(plan.stampDutyRate >= 0 ? plan.stampDutyRate : 0.05));
             etTransferFeeRate.setText(trimRate(plan.transferFeeRate >= 0 ? plan.transferFeeRate : 0.001));
@@ -899,37 +892,15 @@ public class MoreFragment extends Fragment {
             tvTitle.setText("新增做T计划");
             etStartDate.setText(java.time.LocalDate.now().toString());
             etRatio.setText("10");
-            feeUnitState[0] = "percent";
-            spFeeRateUnit.setSelection(0);
-            etFeeRate.setText("0.02500");
+            etFeeRate.setText("2.500");
             etMinFee.setText("5");
             etStampDutyRate.setText("0.05");
             etTransferFeeRate.setText("0.001");
         }
-        spFeeRateUnit.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
-            @Override
-            public void onItemSelected(android.widget.AdapterView<?> parent, View v, int position, long id) {
-                String newUnit = position == 1 ? "permyriad" : "percent";
-                if (newUnit.equals(feeUnitState[0])) return;
-                double value = parseDouble(etFeeRate.getText().toString());
-                if ("permyriad".equals(newUnit)) {
-                    etFeeRate.setText(String.format(Locale.CHINA, "%.3f", value * 100));
-                } else {
-                    etFeeRate.setText(String.format(Locale.CHINA, "%.5f", value / 100));
-                }
-                feeUnitState[0] = newUnit;
-            }
-
-            @Override
-            public void onNothingSelected(android.widget.AdapterView<?> parent) {
-            }
-        });
         etFeeRate.setOnFocusChangeListener((v, hasFocus) -> {
             if (!hasFocus) {
                 double value = parseDouble(etFeeRate.getText().toString());
-                etFeeRate.setText("permyriad".equals(feeUnitState[0])
-                        ? String.format(Locale.CHINA, "%.3f", value)
-                        : String.format(Locale.CHINA, "%.5f", value));
+                etFeeRate.setText(String.format(Locale.CHINA, "%.3f", value));
             }
         });
 
@@ -961,17 +932,9 @@ public class MoreFragment extends Fragment {
             String minFeeRaw = etMinFee.getText().toString().trim();
             String stampRaw = etStampDutyRate.getText().toString().trim();
             String transferRaw = etTransferFeeRate.getText().toString().trim();
-            String feeUnit = spFeeRateUnit.getSelectedItemPosition() == 1 ? "permyriad" : "percent";
-            double feePercent;
-            if (feeRateRaw.isEmpty()) {
-                feePercent = 0.025;
-            } else if ("permyriad".equals(feeUnit)) {
-                feePercent = parseDouble(feeRateRaw) / 100;
-            } else {
-                feePercent = parseDouble(feeRateRaw);
-            }
+            double feePercent = feeRateRaw.isEmpty() ? 0.025 : parseDouble(feeRateRaw) / 100;
             payload.feeRate = Math.round(feePercent * 100000.0) / 100000.0;
-            payload.feeRateUnit = feeUnit;
+            payload.feeRateUnit = "permyriad";
             payload.minFee = minFeeRaw.isEmpty() ? 5 : parseDouble(minFeeRaw);
             payload.stampDutyRate = stampRaw.isEmpty() ? 0.05 : parseDouble(stampRaw);
             payload.transferFeeRate = transferRaw.isEmpty() ? 0.001 : parseDouble(transferRaw);
@@ -1024,7 +987,7 @@ public class MoreFragment extends Fragment {
         TextView tvPriceLabel = view.findViewById(R.id.tvTradePriceLabel);
         TextView tvQtyLabel = view.findViewById(R.id.tvTradeQtyLabel);
         TextView tvFeeLabel = view.findViewById(R.id.tvTradeFeeLabel);
-        Spinner spSide = view.findViewById(R.id.spTradeSide);
+        RadioGroup rgSide = view.findViewById(R.id.rgTradeSide);
         EditText etDate = view.findViewById(R.id.etTradeDate);
         EditText etPrice = view.findViewById(R.id.etTradePrice);
         EditText etQty = view.findViewById(R.id.etTradeQty);
@@ -1033,11 +996,6 @@ public class MoreFragment extends Fragment {
         Button btnSave = view.findViewById(R.id.btnSaveTTrade);
         Button btnCancel = view.findViewById(R.id.btnCancelTTrade);
 
-        String[] sides = {"买入", "卖出", "股息红利"};
-        ArrayAdapter<String> sideAdapter = new ArrayAdapter<>(requireContext(), android.R.layout.simple_spinner_item, sides);
-        sideAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-        spSide.setAdapter(sideAdapter);
-        spSide.setSelection(0);
         etDate.setText(java.time.LocalDate.now().toString());
         etDate.setFocusable(false);
         etDate.setClickable(true);
@@ -1052,48 +1010,40 @@ public class MoreFragment extends Fragment {
                     etDate.setText(String.format(Locale.CHINA, "%04d-%02d-%02d", year, month + 1, day)),
                     initial.getYear(), initial.getMonthValue() - 1, initial.getDayOfMonth()).show();
         });
-        tvTitle.setText("添加买入");
-        tvPriceLabel.setText("成交价格");
-        tvQtyLabel.setText("数量");
-        tvFeeLabel.setText("手续费（合计，留空自动计算，含过户/印花）");
-        tvHint.setText("参考：买 ¥" + trimNum(plan.suggestBuy) + " · 卖 ¥" + trimNum(plan.suggestSell)
-                + " · 最近成交 ¥" + trimNum(plan.lastTradePrice));
-        double suggested = plan.suggestBuy > 0 ? plan.suggestBuy : plan.currentPrice;
-        etPrice.setText(suggested > 0 ? trimNum(suggested) : "");
-        etQty.setText("");
-        spSide.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
-            @Override
-            public void onItemSelected(android.widget.AdapterView<?> parent, View v, int position, long id) {
-                if (position == 2) {
-                    tvTitle.setText("添加股息红利");
-                    tvPriceLabel.setText("每股股息（元）");
-                    tvQtyLabel.setText("持股数量（股）");
-                    tvFeeLabel.setText("手续费（合计，默认0）");
-                    etPrice.setHint("如 0.5");
-                    etPrice.setText("");
-                    etQty.setText("");
-                    etFee.setText("");
-                    tvHint.setText("股息红利按 每股股息×持股数量 计入已实现盈亏，不改变持仓");
-                    return;
-                }
-                boolean isBuy = position == 0;
-                tvTitle.setText(isBuy ? "添加买入" : "添加卖出");
-                tvPriceLabel.setText("成交价格");
-                tvQtyLabel.setText("数量");
-                tvFeeLabel.setText("手续费（合计，留空自动计算，含过户/印花）");
-                etPrice.setHint("建议价");
-                double hintPrice = isBuy ? plan.suggestBuy : plan.suggestSell;
-                etPrice.setText(hintPrice > 0 ? trimNum(hintPrice) : "");
+        final String[] currentSide = {"buy"};
+        final Runnable[] applySide = new Runnable[1];
+        applySide[0] = () -> {
+            if ("dividend".equals(currentSide[0])) {
+                tvTitle.setText("添加股息红利");
+                tvPriceLabel.setText("每股股息（元）");
+                tvQtyLabel.setText("持股数量（股）");
+                tvFeeLabel.setText("手续费（合计，默认0）");
+                etPrice.setHint("如 0.5");
+                etPrice.setText("");
                 etQty.setText("");
                 etFee.setText("");
-                tvHint.setText("参考：买 ¥" + trimNum(plan.suggestBuy) + " · 卖 ¥" + trimNum(plan.suggestSell)
-                        + " · 最近成交 ¥" + trimNum(plan.lastTradePrice));
+                tvHint.setText("股息红利按 每股股息×持股数量 计入已实现盈亏，不改变持仓");
+                return;
             }
-
-            @Override
-            public void onNothingSelected(android.widget.AdapterView<?> parent) {
-            }
+            boolean isBuy = "buy".equals(currentSide[0]);
+            tvTitle.setText(isBuy ? "添加买入" : "添加卖出");
+            tvPriceLabel.setText("成交价格");
+            tvQtyLabel.setText("数量");
+            tvFeeLabel.setText("手续费（合计，留空自动计算，含过户/印花）");
+            etPrice.setHint("建议价");
+            double hintPrice = isBuy ? plan.suggestBuy : plan.suggestSell;
+            etPrice.setText(hintPrice > 0 ? trimNum(hintPrice) : "");
+            etQty.setText("");
+            etFee.setText("");
+            tvHint.setText("参考：买 ¥" + trimNum(plan.suggestBuy) + " · 卖 ¥" + trimNum(plan.suggestSell)
+                    + " · 最近成交 ¥" + trimNum(plan.lastTradePrice));
+        };
+        rgSide.setOnCheckedChangeListener((group, checkedId) -> {
+            currentSide[0] = checkedId == R.id.rbTradeSell ? "sell" : checkedId == R.id.rbTradeDividend ? "dividend" : "buy";
+            applySide[0].run();
         });
+        rgSide.check(R.id.rbTradeBuy);
+        applySide[0].run();
 
         btnCancel.setOnClickListener(v -> dialog.dismiss());
         btnSave.setOnClickListener(v -> {
@@ -1104,8 +1054,7 @@ public class MoreFragment extends Fragment {
                 return;
             }
             TTradingTrade trade = new TTradingTrade();
-            int sidePos = spSide.getSelectedItemPosition();
-            trade.side = sidePos == 0 ? "buy" : sidePos == 1 ? "sell" : "dividend";
+            trade.side = currentSide[0];
             trade.tradeDate = etDate.getText().toString().trim();
             trade.price = price;
             trade.qty = qty;
@@ -1141,66 +1090,86 @@ public class MoreFragment extends Fragment {
     }
 
     private void showTHistory(TTradingPlan plan) {
+        if (!isAdded() || tHistoryLoading) return;
+        if (tHistoryDialog != null && tHistoryDialog.isShowing()) return;
+        tHistoryLoading = true;
         executor.execute(() -> {
             try {
                 ApiResponse<TTradingPlanDetail> result = ApiService.getTTradingPlan(plan.id);
                 handler.post(() -> {
+                    tHistoryLoading = false;
                     if (result == null || !result.isSuccess() || result.getData() == null) {
                         Toast.makeText(requireContext(), result == null ? "读取流水失败" : result.getMessage(), Toast.LENGTH_SHORT).show();
                         return;
                     }
                     if (!isAdded()) return;
                     TTradingPlanDetail detail = result.getData();
-                    LinearLayout box = new LinearLayout(requireContext());
-                    box.setOrientation(LinearLayout.VERTICAL);
-                    int pad = (int) (getResources().getDisplayMetrics().density * 16);
-                    box.setPadding(pad, pad, pad, pad);
-                    AlertDialog.Builder builder = new AlertDialog.Builder(requireContext());
-                    builder.setTitle(plan.stockName == null || plan.stockName.isEmpty() ? plan.stockCode : plan.stockName);
-                    if (detail.trades == null || detail.trades.isEmpty()) {
-                        TextView empty = new TextView(requireContext());
-                        empty.setText("暂无流水");
-                        empty.setTextColor(getResources().getColor(R.color.text_secondary, requireContext().getTheme()));
-                        box.addView(empty);
-                    } else {
-                        for (TTradingTrade trade : detail.trades) {
-                            LinearLayout row = new LinearLayout(requireContext());
-                            row.setOrientation(LinearLayout.HORIZONTAL);
-                            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
-                            row.setPadding(0, pad / 3, 0, pad / 3);
-                            TextView text = new TextView(requireContext());
-                            text.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-                            String feeText = "费 ¥" + trimNum(trade.fee);
-                            if (trade.stampDuty + trade.transferFee > 0) {
-                                feeText += "（佣 ¥" + trimNum(trade.commission) + "·过 ¥" + trimNum(trade.transferFee)
-                                        + "·印 ¥" + trimNum(trade.stampDuty) + "）";
-                            }
-                            text.setText(String.format(Locale.CHINA, "%s %s ¥%s × %d · %s · 盈亏 ¥%s",
-                                    trade.tradeDate, tradeSideLabel(trade.side),
-                                    trimNum(trade.price), trade.qty, feeText, trimNum(trade.realizedProfit)));
-                            text.setTextSize(12);
-                            text.setTextColor(getResources().getColor(R.color.text_primary, requireContext().getTheme()));
-                            TextView del = new TextView(requireContext());
-                            del.setText("删除");
-                            del.setTextSize(12);
-                            del.setTextColor(getResources().getColor(R.color.btn_danger, requireContext().getTheme()));
-                            del.setPadding(pad / 2, pad / 4, pad / 2, pad / 4);
-                            del.setOnClickListener(v -> confirmDeleteTTrade(plan, trade));
-                            row.addView(text);
-                            row.addView(del);
-                            box.addView(row);
-                        }
-                    }
                     android.widget.ScrollView scroll = new android.widget.ScrollView(requireContext());
-                    scroll.addView(box);
-                    builder.setView(scroll);
-                    builder.setNegativeButton("关闭", (d, w) -> d.dismiss());
-                    builder.show();
+                    scroll.addView(buildTHistoryBox(plan, detail.trades));
+                    AlertDialog dialog = new AlertDialog.Builder(requireContext())
+                            .setTitle(plan.stockName == null || plan.stockName.isEmpty() ? plan.stockCode : plan.stockName)
+                            .setView(scroll)
+                            .setNegativeButton("关闭", (d, w) -> d.dismiss())
+                            .create();
+                    dialog.setOnDismissListener(d -> {
+                        if (tHistoryDialog == d) {
+                            tHistoryDialog = null;
+                            tHistoryScroll = null;
+                        }
+                    });
+                    tHistoryDialog = dialog;
+                    tHistoryScroll = scroll;
+                    dialog.show();
                 });
             } catch (Exception e) {
-                handler.post(() -> Toast.makeText(requireContext(), "读取流水失败：" + e.getMessage(), Toast.LENGTH_SHORT).show());
+                handler.post(() -> {
+                    tHistoryLoading = false;
+                    Toast.makeText(requireContext(), "读取流水失败：" + e.getMessage(), Toast.LENGTH_SHORT).show();
+                });
             }
         });
+    }
+
+    private LinearLayout buildTHistoryBox(TTradingPlan plan, List<TTradingTrade> trades) {
+        LinearLayout box = new LinearLayout(requireContext());
+        box.setOrientation(LinearLayout.VERTICAL);
+        int pad = (int) (getResources().getDisplayMetrics().density * 16);
+        box.setPadding(pad, pad, pad, pad);
+        if (trades == null || trades.isEmpty()) {
+            TextView empty = new TextView(requireContext());
+            empty.setText("暂无流水");
+            empty.setTextColor(getResources().getColor(R.color.text_secondary, requireContext().getTheme()));
+            box.addView(empty);
+            return box;
+        }
+        for (TTradingTrade trade : trades) {
+            LinearLayout row = new LinearLayout(requireContext());
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            row.setPadding(0, pad / 3, 0, pad / 3);
+            TextView text = new TextView(requireContext());
+            text.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            String feeText = "费 ¥" + trimNum(trade.fee);
+            if (trade.stampDuty + trade.transferFee > 0) {
+                feeText += "（佣 ¥" + trimNum(trade.commission) + "·过 ¥" + trimNum(trade.transferFee)
+                        + "·印 ¥" + trimNum(trade.stampDuty) + "）";
+            }
+            text.setText(String.format(Locale.CHINA, "%s %s ¥%s × %d · %s · 盈亏 ¥%s",
+                    trade.tradeDate, tradeSideLabel(trade.side),
+                    trimNum(trade.price), trade.qty, feeText, trimNum(trade.realizedProfit)));
+            text.setTextSize(12);
+            text.setTextColor(getResources().getColor(R.color.text_primary, requireContext().getTheme()));
+            TextView del = new TextView(requireContext());
+            del.setText("删除");
+            del.setTextSize(12);
+            del.setTextColor(getResources().getColor(R.color.btn_danger, requireContext().getTheme()));
+            del.setPadding(pad / 2, pad / 4, pad / 2, pad / 4);
+            del.setOnClickListener(v -> confirmDeleteTTrade(plan, trade));
+            row.addView(text);
+            row.addView(del);
+            box.addView(row);
+        }
+        return box;
     }
 
     private interface PasswordCallback {
@@ -1262,7 +1231,11 @@ public class MoreFragment extends Fragment {
                 }
                 handler.post(() -> {
                     loadTTradingNotes();
-                    showTHistory(plan);
+                    TTradingPlanDetail detail = result.getData();
+                    if (detail != null && tHistoryDialog != null && tHistoryDialog.isShowing() && tHistoryScroll != null) {
+                        tHistoryScroll.removeAllViews();
+                        tHistoryScroll.addView(buildTHistoryBox(plan, detail.trades));
+                    }
                 });
             } catch (Exception e) {
                 handler.post(() -> Toast.makeText(requireContext(), "删除失败：" + e.getMessage(), Toast.LENGTH_SHORT).show());

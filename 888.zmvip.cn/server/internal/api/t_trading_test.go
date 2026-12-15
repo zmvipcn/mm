@@ -49,3 +49,24 @@ func TestCalcTPlanDividend(t *testing.T) {
 		t.Fatalf("last trade = %s %v, want sell 12", p.LastTradeSide, p.LastTradePrice)
 	}
 }
+
+func TestCalcTSuggestGridUsesLastTradePrice(t *testing.T) {
+	p := tTradingPlan{
+		SuggestMode:    "grid",
+		BasePrice:      10,
+		Ratio:          10,
+		CurrentPrice:   20,
+		LastTradeSide:  "buy",
+		LastTradePrice: 10.0 / 1.1,
+	}
+	buy, sell, nextSide, nextPrice := calcTSuggest(p)
+	if nextSide != "sell" || nextPrice != 10 || sell != 10 || buy != 8.26 {
+		t.Fatalf("grid after buy = buy %v sell %v next %s %v, want buy 8.26 sell 10 next sell 10", buy, sell, nextSide, nextPrice)
+	}
+	p.LastTradeSide = "sell"
+	p.LastTradePrice = 10
+	buy, sell, nextSide, nextPrice = calcTSuggest(p)
+	if nextSide != "buy" || nextPrice != 9.09 || buy != 9.09 || sell != 11 {
+		t.Fatalf("grid after sell = buy %v sell %v next %s %v, want buy 9.09 sell 11 next buy 9.09", buy, sell, nextSide, nextPrice)
+	}
+}

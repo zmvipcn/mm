@@ -28,11 +28,35 @@
             android:textColor="@color/text_secondary" />
 
         <TextView style="@style/TFormLabel" android:text="方向" />
-        <Spinner
-            android:id="@+id/spTradeSide"
+        <RadioGroup
+            android:id="@+id/rgTradeSide"
             android:layout_width="match_parent"
-            android:layout_height="42dp"
-            android:layout_marginBottom="8dp" />
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:orientation="horizontal">
+
+            <RadioButton
+                android:id="@+id/rbTradeBuy"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:checked="true"
+                android:text="买入" />
+
+            <RadioButton
+                android:id="@+id/rbTradeSell"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="卖出" />
+
+            <RadioButton
+                android:id="@+id/rbTradeDividend"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="股息红利" />
+        </RadioGroup>
 
         <TextView style="@style/TFormLabel" android:text="成交日期" />
         <EditText

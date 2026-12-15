@@ -180,9 +180,6 @@ func calcTSuggest(p tTradingPlan) (buy, sell float64, nextSide string, nextPrice
 	step := 1 + ratio
 	if p.SuggestMode == "grid" && p.BasePrice > 0 {
 		k := int(math.Round(math.Log(lastPrice/p.BasePrice) / math.Log(step)))
-		if k < 0 {
-			k = 0
-		}
 		center := p.BasePrice * math.Pow(step, float64(k))
 		buy = center / step
 		sell = center * step
