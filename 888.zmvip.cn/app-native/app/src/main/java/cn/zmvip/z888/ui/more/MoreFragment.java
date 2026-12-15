@@ -14,10 +14,8 @@ import android.view.Window;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.widget.ArrayAdapter;
-import android.widget.AutoCompleteTextView;
 import android.widget.Button;
 import android.widget.EditText;
-import android.widget.Filter;
 import android.widget.LinearLayout;
 import android.widget.Spinner;
 import android.widget.TextView;
@@ -760,7 +758,8 @@ public class MoreFragment extends Fragment {
         }
 
         TextView tvTitle = view.findViewById(R.id.tvPlanDialogTitle);
-        AutoCompleteTextView etStockSearch = view.findViewById(R.id.etStockSearch);
+        EditText etStockSearch = view.findViewById(R.id.etStockSearch);
+        LinearLayout llStockSuggestions = view.findViewById(R.id.llStockSuggestions);
         TextView tvStockSelected = view.findViewById(R.id.tvStockSelected);
         EditText etStartDate = view.findViewById(R.id.etStartDate);
         Spinner spMode = view.findViewById(R.id.spPlanMode);
@@ -812,16 +811,11 @@ public class MoreFragment extends Fragment {
         });
 
         final StockSuggestion[] selected = {null};
-        ArrayAdapter<StockSuggestion> suggestAdapter = new ArrayAdapter<StockSuggestion>(requireContext(),
-                android.R.layout.simple_dropdown_item_1line, new ArrayList<StockSuggestion>()) {
-            @Override
-            public Filter getFilter() {
-                return null;
-            }
-        };
-        etStockSearch.setAdapter(suggestAdapter);
-        etStockSearch.setThreshold(1);
         final Runnable[] pendingSearch = new Runnable[1];
+        final Runnable clearSuggestions = () -> {
+            llStockSuggestions.removeAllViews();
+            llStockSuggestions.setVisibility(View.GONE);
+        };
         etStockSearch.addTextChangedListener(new TextWatcher() {
             @Override
             public void beforeTextChanged(CharSequence s, int start, int count, int after) {
@@ -844,23 +838,41 @@ public class MoreFragment extends Fragment {
                 if (pendingSearch[0] != null) {
                     handler.removeCallbacks(pendingSearch[0]);
                 }
+                clearSuggestions.run();
                 if (keyword.isEmpty()) {
-                    suggestAdapter.clear();
-                    suggestAdapter.notifyDataSetChanged();
                     return;
                 }
                 pendingSearch[0] = () -> executor.execute(() -> {
                     try {
                         ApiResponse<List<StockSuggestion>> result = ApiService.searchStocks(keyword);
                         handler.post(() -> {
-                            if (!isAdded() || !etStockSearch.getText().toString().trim().equals(keyword)) return;
-                            suggestAdapter.clear();
-                            if (result != null && result.isSuccess() && result.getData() != null) {
-                                suggestAdapter.addAll(result.getData());
+                            if (!isAdded() || !dialog.isShowing() || !etStockSearch.getText().toString().trim().equals(keyword)) {
+                                return;
                             }
-                            suggestAdapter.notifyDataSetChanged();
-                            if (suggestAdapter.getCount() > 0) {
-                                etStockSearch.showDropDown();
+                            clearSuggestions.run();
+                            if (result == null || !result.isSuccess() || result.getData() == null) {
+                                return;
+                            }
+                            int pad = (int) (getResources().getDisplayMetrics().density * 12);
+                            for (StockSuggestion item : result.getData()) {
+                                TextView row = new TextView(requireContext());
+                                row.setText(item.toString());
+                                row.setTextSize(14);
+                                row.setTextColor(getResources().getColor(R.color.text_primary, requireContext().getTheme()));
+                                row.setPadding(pad, pad, pad, pad);
+                                row.setBackgroundResource(android.R.drawable.list_selector_background);
+                                row.setOnClickListener(v -> {
+                                    selected[0] = item;
+                                    etStockSearch.setText(item.toString());
+                                    etStockSearch.setSelection(etStockSearch.getText().length());
+                                    clearSuggestions.run();
+                                    tvStockSelected.setText("已选择：" + item.name + "（" + item.code + "），正在获取现价…");
+                                    fetchPlanQuote(item.code, etCurrentPrice, tvStockSelected, () -> preview.onClick(view));
+                                });
+                                llStockSuggestions.addView(row);
+                            }
+                            if (llStockSuggestions.getChildCount() > 0) {
+                                llStockSuggestions.setVisibility(View.VISIBLE);
                             }
                         });
                     } catch (Exception ignored) {
@@ -869,25 +881,9 @@ public class MoreFragment extends Fragment {
                 handler.postDelayed(pendingSearch[0], 300);
             }
         });
-        etStockSearch.setOnItemClickListener((parent, v, position, id) -> {
-            StockSuggestion item = (StockSuggestion) parent.getItemAtPosition(position);
-            if (item == null) return;
-            selected[0] = item;
-            etStockSearch.setText(item.toString());
-            etStockSearch.setSelection(etStockSearch.getText().length());
-            etStockSearch.dismissDropDown();
-            fetchPlanQuote(item.code, etCurrentPrice, tvStockSelected, () -> preview.onClick(view));
-        });
         etStockSearch.setOnEditorActionListener((v, actionId, event) -> {
-            if (suggestAdapter.getCount() > 0) {
-                StockSuggestion item = suggestAdapter.getItem(0);
-                if (item != null) {
-                    selected[0] = item;
-                    etStockSearch.setText(item.toString());
-                    etStockSearch.setSelection(etStockSearch.getText().length());
-                    etStockSearch.dismissDropDown();
-                    fetchPlanQuote(item.code, etCurrentPrice, tvStockSelected, () -> preview.onClick(view));
-                }
+            if (llStockSuggestions.getChildCount() > 0) {
+                llStockSuggestions.getChildAt(0).performClick();
             }
             return true;
         });

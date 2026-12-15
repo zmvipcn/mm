@@ -21,13 +21,20 @@
             android:layout_marginBottom="10dp" />
 
         <TextView style="@style/TFormLabel" android:text="股票（代码或名称）" />
-        <AutoCompleteTextView
+        <EditText
             android:id="@+id/etStockSearch"
             style="@style/TFormInput"
             android:hint="输入代码或名称搜索，如 600519 / 茅台"
-            android:completionThreshold="1"
             android:inputType="text"
             android:imeOptions="actionSearch" />
+
+        <LinearLayout
+            android:id="@+id/llStockSuggestions"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:orientation="vertical"
+            android:visibility="gone" />
 
         <TextView
             android:id="@+id/tvStockSelected"
