@@ -65,9 +65,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var subscriptions by mutableStateOf<List<SubscriptionAccount>>(emptyList())
         private set
+    var subscriptionsExpanded by mutableStateOf(false)
+        private set
     var requests by mutableStateOf<List<FriendRequest>>(emptyList())
         private set
     var active by mutableStateOf<Conversation?>(null)
+        private set
+    var infoOpen by mutableStateOf(false)
+        private set
+    var infoFromContacts by mutableStateOf(false)
         private set
     var messages by mutableStateOf<List<Message>>(emptyList())
         private set
@@ -214,8 +220,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun onAppBackground() {
         appInForeground = false
+        subscriptionsExpanded = false
         conversationPollJob?.cancel()
         conversationPollJob = null
+    }
+
+    fun toggleSubscriptions() {
+        subscriptionsExpanded = !subscriptionsExpanded
     }
 
     private suspend fun verifySession() {
@@ -752,6 +763,67 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         active = null
         messages = emptyList()
         typingUsers = emptySet()
+        infoOpen = false
+        infoFromContacts = false
+    }
+
+    fun openChatInfo() {
+        if (active == null) return
+        infoFromContacts = false
+        infoOpen = true
+    }
+
+    fun closeInfo() {
+        if (infoFromContacts) {
+            closeConversation()
+        } else {
+            infoOpen = false
+        }
+    }
+
+    fun enterChatFromInfo() {
+        infoOpen = false
+        infoFromContacts = false
+    }
+
+    private fun openInfoConversation(conversation: Conversation) {
+        upsertConversation(conversation)
+        openConversation(conversation)
+        infoFromContacts = true
+        infoOpen = true
+    }
+
+    fun openFriendInfo(friend: ContactUser) {
+        viewModelScope.launch {
+            try {
+                val conversation = repo.createDirect(friend.uid)
+                openInfoConversation(conversation)
+            } catch (e: Exception) {
+                error = friendly(e)
+            }
+        }
+    }
+
+    fun openSubscriptionInfo(subscription: SubscriptionAccount) {
+        viewModelScope.launch {
+            try {
+                var id = subscription.conversationId
+                if (id <= 0) {
+                    val list = repo.subscriptions()
+                    subscriptions = list
+                    id = list.firstOrNull { it.id == subscription.id }?.conversationId ?: 0L
+                }
+                if (id <= 0) {
+                    error = "订阅号会话暂不可用"
+                    return@launch
+                }
+                val conversation = conversations.firstOrNull { it.id == id }
+                    ?: repo.conversation(id)
+                openInfoConversation(conversation)
+            } catch (e: Exception) {
+                error = friendly(e)
+            }
+        }
     }
 
     fun deleteConversation(conversation: Conversation) {

@@ -27,7 +27,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -104,11 +103,6 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun MMApp(vm: MainViewModel) {
     var browserUrl by rememberSaveable { mutableStateOf<String?>(null) }
-    var showInfo by rememberSaveable { mutableStateOf(false) }
-    val activeId = vm.active?.id
-    LaunchedEffect(activeId) {
-        if (activeId == null) showInfo = false
-    }
     val openUrl: (String) -> Unit = { raw ->
         val value = raw.trim()
         if (value.isNotEmpty()) {
@@ -133,15 +127,16 @@ private fun MMApp(vm: MainViewModel) {
             adding = vm.addingAccount,
             onCancel = { vm.cancelAddAccount() }
         )
-        vm.active != null && showInfo -> ConversationInfoScreen(
+        vm.active != null && vm.infoOpen -> ConversationInfoScreen(
             vm = vm,
-            onClose = { showInfo = false },
+            onClose = { vm.closeInfo() },
+            onOpenChat = { vm.enterChatFromInfo() },
             onOpenUrl = openUrl
         )
         vm.active != null -> ChatScreen(
             vm,
             onOpenUrl = openUrl,
-            onOpenInfo = { showInfo = true }
+            onOpenInfo = { vm.openChatInfo() }
         )
         else -> MainScreen(vm, onOpenUrl = openUrl)
     }

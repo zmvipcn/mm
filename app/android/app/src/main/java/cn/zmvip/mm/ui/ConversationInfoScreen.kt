@@ -39,6 +39,7 @@ import cn.zmvip.mm.MainViewModel
 fun ConversationInfoScreen(
     vm: MainViewModel,
     onClose: () -> Unit,
+    onOpenChat: () -> Unit,
     onOpenUrl: (String) -> Unit
 ) {
     val conversation = vm.active ?: return
@@ -193,21 +194,19 @@ fun ConversationInfoScreen(
                 }
             }
 
-            if (!conversation.isSubscription) {
-                Button(
-                    onClick = onClose,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 8.dp)
-                ) {
-                    Icon(
-                        Icons.Rounded.ChatBubbleOutline,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.width(7.dp))
-                    Text("发消息")
-                }
+            Button(
+                onClick = onOpenChat,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 8.dp)
+            ) {
+                Icon(
+                    Icons.Rounded.ChatBubbleOutline,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(7.dp))
+                Text(if (conversation.isSubscription) "进入订阅号" else "发消息")
             }
         }
     }
