@@ -29,6 +29,8 @@ import cn.zmvip.z888.model.FundRecord;
 import cn.zmvip.z888.model.Investor;
 import cn.zmvip.z888.model.LoginResponse;
 import cn.zmvip.z888.model.Notification;
+import cn.zmvip.z888.model.StockQuote;
+import cn.zmvip.z888.model.StockSuggestion;
 import cn.zmvip.z888.model.TodoItem;
 import cn.zmvip.z888.model.TTradingPlan;
 import cn.zmvip.z888.model.TTradingPlanDetail;
@@ -1407,6 +1409,18 @@ public class ApiService {
         Type type = new TypeToken<ApiResponse<TTradingPlanDetail>>() {
         }.getType();
         return gson.fromJson(delete("/api/t-trading/trades/" + id), type);
+    }
+
+    public static ApiResponse<List<StockSuggestion>> searchStocks(String keyword) throws IOException {
+        Type type = new TypeToken<ApiResponse<List<StockSuggestion>>>() {
+        }.getType();
+        return gson.fromJson(get("/api/stocks/search?keyword=" + URLEncoder.encode(keyword, "UTF-8")), type);
+    }
+
+    public static ApiResponse<StockQuote> getStockQuote(String code) throws IOException {
+        Type type = new TypeToken<ApiResponse<StockQuote>>() {
+        }.getType();
+        return gson.fromJson(get("/api/stocks/quote?code=" + URLEncoder.encode(code, "UTF-8")), type);
     }
 
     // ---------------------------------------------------------------------

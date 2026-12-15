@@ -20,26 +20,32 @@
             android:textStyle="bold"
             android:layout_marginBottom="10dp" />
 
-        <TextView style="@style/TFormLabel" android:text="股票代码" />
-        <EditText
-            android:id="@+id/etStockCode"
+        <TextView style="@style/TFormLabel" android:text="股票（代码或名称）" />
+        <AutoCompleteTextView
+            android:id="@+id/etStockSearch"
             style="@style/TFormInput"
-            android:hint="如 600519"
-            android:inputType="text" />
+            android:hint="输入代码或名称搜索，如 600519 / 茅台"
+            android:completionThreshold="1"
+            android:inputType="text"
+            android:imeOptions="actionSearch" />
 
-        <TextView style="@style/TFormLabel" android:text="股票名称" />
-        <EditText
-            android:id="@+id/etStockName"
-            style="@style/TFormInput"
-            android:hint="如 贵州茅台"
-            android:inputType="text" />
+        <TextView
+            android:id="@+id/tvStockSelected"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:textSize="12sp"
+            android:textColor="@color/text_secondary"
+            android:text="请从搜索结果中选择股票" />
 
         <TextView style="@style/TFormLabel" android:text="开始日期" />
         <EditText
             android:id="@+id/etStartDate"
             style="@style/TFormInput"
-            android:hint="YYYY-MM-DD"
-            android:inputType="date" />
+            android:hint="点击选择日期"
+            android:focusable="false"
+            android:clickable="true"
+            android:inputType="none" />
 
         <TextView style="@style/TFormLabel" android:text="建议模式" />
         <Spinner
@@ -62,26 +68,14 @@
             android:hint="如 10"
             android:inputType="numberDecimal" />
 
-        <TextView style="@style/TFormLabel" android:text="当前单价" />
+        <TextView style="@style/TFormLabel" android:text="当前单价（自动获取）" />
         <EditText
             android:id="@+id/etCurrentPrice"
             style="@style/TFormInput"
-            android:hint="如 15"
+            android:hint="选择股票后自动获取"
+            android:focusable="false"
+            android:clickable="false"
             android:inputType="numberDecimal" />
-
-        <TextView style="@style/TFormLabel" android:text="每次买入数量" />
-        <EditText
-            android:id="@+id/etBuyQty"
-            style="@style/TFormInput"
-            android:hint="如 100"
-            android:inputType="number" />
-
-        <TextView style="@style/TFormLabel" android:text="每次卖出数量" />
-        <EditText
-            android:id="@+id/etSellQty"
-            style="@style/TFormInput"
-            android:hint="如 100"
-            android:inputType="number" />
 
         <TextView style="@style/TFormLabel" android:text="手续费率（%）" />
         <EditText

@@ -38,6 +38,7 @@ import {
   type TransferStatRow,
   type TTradingPlan,
   type TTradingTrade,
+  type StockSuggestion,
 } from './api'
 
 type ViewId =
@@ -109,11 +110,13 @@ const tPlanForm = reactive({
   base_price: '',
   suggest_mode: 'direction',
   current_price: '',
-  buy_qty: '100',
-  sell_qty: '100',
   fee_rate: '0',
   note: '',
 })
+const tStockQuery = ref('')
+const tStockResults = ref<StockSuggestion[]>([])
+const tQuoteLoading = ref(false)
+let tStockTimer = 0
 const tDetail = reactive<Record<number, TTradingTrade[]>>({})
 const tTradeForm = reactive({
   open: false,
@@ -624,16 +627,88 @@ function openTPlan(plan?: TTradingPlan) {
   tPlanForm.base_price = plan && plan.base_price > 0 ? String(plan.base_price) : ''
   tPlanForm.suggest_mode = plan?.suggest_mode ?? 'direction'
   tPlanForm.current_price = plan && plan.current_price > 0 ? String(plan.current_price) : ''
-  tPlanForm.buy_qty = String(plan?.buy_qty ?? 100)
-  tPlanForm.sell_qty = String(plan?.sell_qty ?? 100)
   tPlanForm.fee_rate = String(plan?.fee_rate ?? 0)
   tPlanForm.note = plan?.note ?? ''
+  tStockQuery.value = plan ? `${plan.stock_name || ''} ${plan.stock_code}`.trim() : ''
+  tStockResults.value = []
   tPlanOpen.value = true
   tPlanMsg.value = ''
+  if (plan?.stock_code) fetchTQuote(plan.stock_code)
+}
+
+function onTStockInput() {
+  const keyword = tStockQuery.value.trim()
+  if (tStockTimer) window.clearTimeout(tStockTimer)
+  if (!keyword) {
+    tStockResults.value = []
+    return
+  }
+  tStockTimer = window.setTimeout(async () => {
+    try {
+      tStockResults.value = await api.searchStocks(keyword)
+    } catch {
+      tStockResults.value = []
+    }
+  }, 300)
+}
+
+async function fetchTQuote(code: string) {
+  if (!code) return
+  tQuoteLoading.value = true
+  try {
+    const quote = await api.stockQuote(code)
+    tPlanForm.stock_code = quote.code
+    tPlanForm.stock_name = quote.name
+    tPlanForm.current_price = String(quote.current_price)
+  } catch (err) {
+    tPlanForm.current_price = ''
+    tPlanMsg.value = messageOf(err)
+  } finally {
+    tQuoteLoading.value = false
+  }
+}
+
+function selectTStock(item: StockSuggestion) {
+  tStockResults.value = []
+  tStockQuery.value = `${item.name} ${item.code}`
+  tPlanForm.stock_code = item.code
+  tPlanForm.stock_name = item.name
+  tPlanForm.current_price = ''
+  fetchTQuote(item.code)
+}
+
+async function resolveTStock() {
+  const keyword = tStockQuery.value.trim()
+  if (!keyword) return
+  let list = tStockResults.value
+  if (!list.length) {
+    try {
+      list = await api.searchStocks(keyword)
+    } catch {
+      list = []
+    }
+  }
+  if (list.length) {
+    selectTStock(list[0])
+  } else {
+    tPlanMsg.value = '未找到匹配的股票，请换个代码或名称'
+  }
 }
 
 async function saveTPlan() {
   if (tPlanSaving.value) return
+  if (!tPlanForm.stock_code && !tPlanForm.stock_name) {
+    tPlanMsg.value = '请先搜索并选择股票'
+    return
+  }
+  if (tQuoteLoading.value) {
+    tPlanMsg.value = '正在获取实时价格，请稍候'
+    return
+  }
+  if (!(Number(tPlanForm.current_price) > 0)) {
+    tPlanMsg.value = '未能获取实时价格，请重新选择股票'
+    return
+  }
   tPlanSaving.value = true
   tPlanMsg.value = ''
   const payload = {
@@ -644,8 +719,8 @@ async function saveTPlan() {
     base_price: Number(tPlanForm.base_price) || 0,
     suggest_mode: tPlanForm.suggest_mode,
     current_price: Number(tPlanForm.current_price) || 0,
-    buy_qty: Number(tPlanForm.buy_qty) || 0,
-    sell_qty: Number(tPlanForm.sell_qty) || 0,
+    buy_qty: 0,
+    sell_qty: 0,
     fee_rate: Number(tPlanForm.fee_rate) || 0,
     note: tPlanForm.note.trim(),
   }
@@ -695,7 +770,7 @@ function openTTrade(plan: TTradingPlan, side: 'buy' | 'sell') {
   tTradeForm.trade_date = today()
   tTradeForm.side = side
   tTradeForm.price = String(suggested > 0 ? suggested : plan.current_price || '')
-  tTradeForm.qty = String(side === 'buy' ? plan.buy_qty || 100 : plan.sell_qty || 100)
+  tTradeForm.qty = ''
   tTradeForm.fee = ''
   tTradeForm.note = ''
   tPlanMsg.value = ''
@@ -703,6 +778,10 @@ function openTTrade(plan: TTradingPlan, side: 'buy' | 'sell') {
 
 async function saveTTrade() {
   if (tTradeSaving.value) return
+  if (!(Number(tTradeForm.qty) > 0)) {
+    tPlanMsg.value = '请填写实际成交数量'
+    return
+  }
   tTradeSaving.value = true
   tPlanMsg.value = ''
   try {
@@ -2270,8 +2349,17 @@ onMounted(loadMe)
               <button class="text-button" type="button" @click="tPlanOpen = false">取消</button>
             </div>
             <div class="form-grid">
-              <label><span>股票代码</span><input v-model="tPlanForm.stock_code" placeholder="如 600519" /></label>
-              <label><span>股票名称</span><input v-model="tPlanForm.stock_name" placeholder="如 贵州茅台" /></label>
+              <label class="full"><span>股票（代码或名称）</span>
+                <div class="stock-picker">
+                  <input v-model="tStockQuery" placeholder="输入代码或名称，如 600519 / 茅台" @input="onTStockInput" @keyup.enter="resolveTStock" />
+                  <div v-if="tStockResults.length" class="stock-picker-list">
+                    <button v-for="item in tStockResults" :key="item.code" type="button" @click="selectTStock(item)">
+                      <strong>{{ item.name }}</strong><span>{{ item.code }}</span>
+                    </button>
+                  </div>
+                </div>
+              </label>
+              <label><span>已选股票</span><input :value="tPlanForm.stock_name ? tPlanForm.stock_name + ' ' + tPlanForm.stock_code : ''" readonly placeholder="请从搜索结果选择" /></label>
               <label><span>开始日期</span><input v-model="tPlanForm.start_date" type="date" /></label>
               <label><span>建议模式</span>
                 <select v-model="tPlanForm.suggest_mode">
@@ -2281,9 +2369,7 @@ onMounted(loadMe)
               </label>
               <label><span>做T比例（%）</span><input v-model="tPlanForm.ratio" type="number" step="0.01" min="0" /></label>
               <label v-if="tPlanForm.suggest_mode === 'grid'"><span>固定基准价</span><input v-model="tPlanForm.base_price" type="number" step="0.01" min="0" /></label>
-              <label><span>当前单价</span><input v-model="tPlanForm.current_price" type="number" step="0.01" min="0" /></label>
-              <label><span>每次买入数量</span><input v-model="tPlanForm.buy_qty" type="number" min="0" /></label>
-              <label><span>每次卖出数量</span><input v-model="tPlanForm.sell_qty" type="number" min="0" /></label>
+              <label><span>当前单价（自动获取）</span><input :value="tPlanForm.current_price" readonly :placeholder="tQuoteLoading ? '行情获取中…' : '选择股票后自动填入'" /></label>
               <label><span>手续费率（%）</span><input v-model="tPlanForm.fee_rate" type="number" step="0.001" min="0" placeholder="如 0.025" /></label>
               <label class="full"><span>备注</span><input v-model="tPlanForm.note" placeholder="可选" /></label>
             </div>

@@ -114,6 +114,21 @@ export interface MyStockRow {
   change_percent: number | null
 }
 
+export interface StockSuggestion {
+  code: string
+  name: string
+  market: string
+  quote_id?: string
+}
+
+export interface StockQuote {
+  code: string
+  name: string
+  current_price: number
+  prev_close: number
+  change_percent: number
+}
+
 export interface IndexRow {
   id: number
   index_date: string
@@ -730,6 +745,12 @@ export const api = {
   },
   indices() {
     return request<IndexRow[]>('/api/stocks/indices')
+  },
+  searchStocks(keyword: string) {
+    return request<StockSuggestion[]>(`/api/stocks/search${query({ keyword })}`)
+  },
+  stockQuote(code: string) {
+    return request<StockQuote>(`/api/stocks/quote${query({ code })}`)
   },
   products() {
     return request<ProductRow[]>('/api/products')

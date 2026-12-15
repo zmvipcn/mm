@@ -54,6 +54,8 @@ func (a *App) Router() http.Handler {
 	mux.HandleFunc("POST /api/transfers", a.authed(a.createTransfer))
 	mux.HandleFunc("POST /api/transfers/{id}/confirm", a.authed(a.confirmTransfer))
 	mux.HandleFunc("GET /api/stocks", a.stocks)
+	mux.HandleFunc("GET /api/stocks/search", a.authed(a.stockSearch))
+	mux.HandleFunc("GET /api/stocks/quote", a.authed(a.stockQuote))
 	mux.HandleFunc("GET /api/my/stocks", a.authed(a.myStocks))
 	mux.HandleFunc("POST /api/my/watchlist", a.authed(a.addWatchlist))
 	mux.HandleFunc("DELETE /api/my/watchlist/{code}", a.authed(a.removeWatchlist))

@@ -1715,3 +1715,44 @@ input[type="date"] {
   .picker-button { width: 100%; }
   .modal-card { padding: 18px; }
 }
+
+.stock-picker {
+  position: relative;
+}
+.stock-picker-list {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  max-height: 220px;
+  overflow-y: auto;
+  background: #fff;
+  border: 1px solid #dbe3ef;
+  border-radius: 10px;
+  box-shadow: 0 10px 24px rgba(15, 35, 70, 0.12);
+}
+.stock-picker-list button {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 9px 12px;
+  border: 0;
+  border-bottom: 1px solid #eef2f8;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.stock-picker-list button:last-child {
+  border-bottom: 0;
+}
+.stock-picker-list button:hover {
+  background: #f3f7ff;
+}
+.stock-picker-list span {
+  color: #6b7a90;
+  font-size: 12px;
+}
