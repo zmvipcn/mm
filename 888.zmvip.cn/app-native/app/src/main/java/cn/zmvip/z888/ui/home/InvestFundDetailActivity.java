@@ -33,6 +33,7 @@ public class InvestFundDetailActivity extends BaseActivity {
     private int investorId;
     private String investorName;
     private String productId;
+    private boolean fundSide;
     private ExecutorService executor;
     
     private ImageView ivBack;
@@ -80,6 +81,7 @@ public class InvestFundDetailActivity extends BaseActivity {
         investorId = getIntent().getIntExtra("manager_id", 0);
         investorName = getIntent().getStringExtra("manager_name");
         productId = getIntent().getStringExtra("product_id");
+        fundSide = getIntent().getBooleanExtra("fund_side", false);
         
         executor = Executors.newSingleThreadExecutor();
         
@@ -208,8 +210,9 @@ public class InvestFundDetailActivity extends BaseActivity {
         
         executor.execute(() -> {
             try {
-                ApiResponse<Map<String, Object>> response = ApiService.getInvestFundDetail(
-                    investorId, productId);
+                ApiResponse<Map<String, Object>> response = fundSide
+                    ? ApiService.getFundInvestorDetail(investorId, productId)
+                    : ApiService.getInvestFundDetail(investorId, productId);
                 
                 runOnUiThread(() -> {
                     progressBar.setVisibility(View.GONE);

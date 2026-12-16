@@ -1107,6 +1107,19 @@ public class ApiService {
         return getInvestDetail(managerId, productId);
     }
 
+    public static ApiResponse<Map<String, Object>> getFundInvestorDetail(int investorId, String productId) throws IOException {
+        String url = ApiConfig.API_FUND_INVESTOR_DETAIL + "?investor_id=" + investorId;
+        if (!TextUtils.isEmpty(productId)) {
+            url += "&product_id=" + productId;
+        }
+        String response = get(url);
+        JsonObject data = dataOf(response);
+        JsonObject out = detailToOld(data, false);
+        Type type = new TypeToken<ApiResponse<Map<String, Object>>>() {
+        }.getType();
+        return gson.fromJson(wrapData(out, response), type);
+    }
+
     private static ApiResponse<Map<String, Object>> getInvestDetail(long managerId, String productId) throws IOException {
         String url = ApiConfig.API_INVEST_DETAIL + "?manager_id=" + managerId;
         if (!TextUtils.isEmpty(productId)) {
@@ -1232,10 +1245,10 @@ public class ApiService {
     }
 
     public static ApiResponse<List<Map<String, Object>>> getInvestRecords() throws IOException {
-        String response = get(ApiConfig.API_INVEST_SUMMARY);
+        String response = get(ApiConfig.API_FUND_SUMMARY);
         JsonObject data = dataOf(response);
-        JsonArray rows = data.has("invest_records") && data.get("invest_records").isJsonArray()
-                ? data.getAsJsonArray("invest_records") : new JsonArray();
+        JsonArray rows = data.has("investor_records") && data.get("investor_records").isJsonArray()
+                ? data.getAsJsonArray("investor_records") : new JsonArray();
         JsonArray list = new JsonArray();
         for (JsonElement el : rows) {
             if (!el.isJsonObject()) {
@@ -1243,10 +1256,10 @@ public class ApiService {
             }
             JsonObject row = el.getAsJsonObject();
             JsonObject o = new JsonObject();
-            o.addProperty("investor_id", lng(row, "manager_id"));
-            o.addProperty("manager_id", lng(row, "manager_id"));
-            o.addProperty("real_name", str(row, "manager_name"));
-            o.addProperty("username", str(row, "manager_name"));
+            o.addProperty("investor_id", lng(row, "investor_id"));
+            o.addProperty("manager_id", lng(row, "investor_id"));
+            o.addProperty("real_name", str(row, "investor_name"));
+            o.addProperty("username", str(row, "investor_name"));
             o.addProperty("product_id", str(row, "product_id"));
             o.addProperty("principal", num(row, "principal"));
             o.addProperty("shares", num(row, "shares"));

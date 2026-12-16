@@ -311,6 +311,8 @@ public class MoreFragment extends Fragment {
             Intent intent = new Intent(requireContext(), InvestFundDetailActivity.class);
             intent.putExtra("manager_id", item.getManagerId());
             intent.putExtra("manager_name", item.getDisplayName());
+            intent.putExtra("product_id", item.getProductId());
+            intent.putExtra("fund_side", true);
             startActivity(intent);
         });
 

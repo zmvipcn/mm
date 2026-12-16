@@ -73,6 +73,8 @@ public class InvestRecordsActivity extends BaseActivity {
         Intent intent = new Intent(this, InvestFundDetailActivity.class);
         intent.putExtra("manager_id", record.getManagerId());
         intent.putExtra("manager_name", record.getDisplayName());
+        intent.putExtra("product_id", record.getProductId());
+        intent.putExtra("fund_side", true);
         startActivity(intent);
     }
     
