@@ -99,6 +99,7 @@ func (a *App) Router() *gin.Engine {
 			open.POST("/system-push/:slug", a.APIScope("notice"), a.OpenSystemPush)
 			open.GET("/app/latest", a.APIScope("app"), a.OpenAppLatest)
 			open.GET("/users/:uid", a.APIScope("user:read"), a.OpenUserInfo)
+			open.GET("/users/:uid/friends", a.APIScope("user:read"), a.OpenUserFriends)
 			open.POST("/users/:uid/trade-password/verify", a.APIScope("wallet"), a.OpenVerifyTradePassword)
 			openUser := open.Group("")
 			openUser.Use(a.AuthRequired())

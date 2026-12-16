@@ -457,6 +457,25 @@ func (a *App) OpenLogin(c *gin.Context) {
 	a.issueToken(c, user)
 }
 
+func (a *App) OpenUserFriends(c *gin.Context) {
+	uid, err := strconv.Atoi(c.Param("uid"))
+	if err != nil || uid <= 0 {
+		util.BadRequest(c, "用户ID不正确")
+		return
+	}
+	u, err := a.userByUID(uid)
+	if err != nil || u == nil || u.Status != 1 {
+		util.NotFound(c, "用户不存在")
+		return
+	}
+	friends, err := a.listFriends(uid)
+	if err != nil {
+		util.ServerError(c, "读取好友失败")
+		return
+	}
+	util.OK(c, friends)
+}
+
 func (a *App) OpenUserInfo(c *gin.Context) {
 	uid, err := strconv.Atoi(c.Param("uid"))
 	if err != nil {
@@ -518,6 +537,7 @@ func (a *App) OpenAPIInfo(c *gin.Context) {
 		"endpoints": []string{
 			"POST /api/open/login",
 			"GET /api/open/users/:uid",
+			"GET /api/open/users/:uid/friends",
 			"GET /api/open/me",
 			"GET /api/open/me/contacts",
 			"PUT /api/open/me/contacts",

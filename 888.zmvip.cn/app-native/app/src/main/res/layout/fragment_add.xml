@@ -66,24 +66,35 @@
                 android:orientation="vertical"
                 android:visibility="gone">
                 
-                <com.google.android.material.textfield.TextInputLayout
-                    android:id="@+id/tilTransferType"
+                <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    style="@style/InputStyle"
-                    android:hint="-- 请选择 --"
-                    android:layout_marginTop="0dp">
-                    
-                    <com.google.android.material.textfield.TextInputEditText
-                        android:id="@+id/etTransferType"
-                        android:layout_width="match_parent"
+                    android:text="类型"
+                    android:textSize="14sp"
+                    android:textColor="@color/text_secondary" />
+
+                <RadioGroup
+                    android:id="@+id/rgTransferType"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:orientation="horizontal">
+
+                    <RadioButton
+                        android:id="@+id/rbTransferIn"
+                        android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:inputType="none"
-                        android:focusable="false"
-                        android:clickable="true" />
-                
-                </com.google.android.material.textfield.TextInputLayout>
-                
+                        android:layout_weight="1"
+                        android:text="买入" />
+
+                    <RadioButton
+                        android:id="@+id/rbTransferOut"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="赎回" />
+                </RadioGroup>
+
                 <com.google.android.material.textfield.TextInputLayout
                     android:id="@+id/tilFriend"
                     android:layout_width="match_parent"

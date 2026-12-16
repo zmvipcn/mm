@@ -34,6 +34,16 @@ type User struct {
 	CreatedAt string `json:"created_at"`
 }
 
+type Friend struct {
+	UID       int64  `json:"uid"`
+	Username  string `json:"username"`
+	Nickname  string `json:"nickname"`
+	Avatar    string `json:"avatar"`
+	Remark    string `json:"remark"`
+	Role      string `json:"role"`
+	UserGroup string `json:"user_group"`
+}
+
 type LoginResult struct {
 	Token     string `json:"token"`
 	ExpiresAt string `json:"expires_at"`
@@ -67,6 +77,12 @@ func (c *Client) VerifyTradePassword(ctx context.Context, uid int64, password st
 func (c *Client) User(ctx context.Context, uid int64) (User, error) {
 	var out User
 	err := c.do(ctx, http.MethodGet, fmt.Sprintf("/api/open/users/%d", uid), nil, &out)
+	return out, err
+}
+
+func (c *Client) Friends(ctx context.Context, uid int64) ([]Friend, error) {
+	var out []Friend
+	err := c.do(ctx, http.MethodGet, fmt.Sprintf("/api/open/users/%d/friends", uid), nil, &out)
 	return out, err
 }
 

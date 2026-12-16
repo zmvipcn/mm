@@ -4,33 +4,72 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"sort"
 	"strings"
 )
 
 func (a *App) friendList(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	me := uid(r)
-	keyword := strings.TrimSpace(r.URL.Query().Get("keyword"))
+	keyword := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("keyword")))
 	includeSelf := strings.TrimSpace(r.URL.Query().Get("include_self")) == "1"
-	sql := `SELECT uid AS id, uid, real_name FROM member_profiles WHERE 1 = 1`
-	args := []any{}
-	if !includeSelf {
-		args = append(args, me)
-		sql += fmt.Sprintf(" AND uid <> $%d", len(args))
+	friends, err := a.mm.Friends(ctx, me)
+	if err != nil {
+		fail(w, http.StatusBadGateway, 502, err.Error())
+		return
 	}
-	if keyword != "" {
-		args = append(args, "%"+keyword+"%")
-		sql += fmt.Sprintf(" AND (real_name ILIKE $%d OR CAST(uid AS TEXT) LIKE $%d)", len(args), len(args))
+	uids := make([]int64, 0, len(friends))
+	for _, f := range friends {
+		uids = append(uids, f.UID)
 	}
-	sql += " ORDER BY uid LIMIT 200"
-	rows, _ := a.queryMaps(ctx, sql, args...)
-	for _, row := range rows {
-		id, _ := toInt64(row["id"])
-		name, _ := row["real_name"].(string)
-		if strings.TrimSpace(name) == "" {
-			name = "ID:" + fmt.Sprintf("%d", id)
+	names := map[int64]string{}
+	if len(uids) > 0 {
+		rows, _ := a.queryMaps(ctx, `SELECT uid, real_name FROM member_profiles WHERE uid = ANY($1)`, uids)
+		for _, row := range rows {
+			if id, ok := toInt64(row["uid"]); ok {
+				if name, _ := row["real_name"].(string); strings.TrimSpace(name) != "" {
+					names[id] = strings.TrimSpace(name)
+				}
+			}
 		}
-		row["real_name"] = name
+	}
+	rows := make([]map[string]any, 0, len(friends)+1)
+	for _, f := range friends {
+		name := names[f.UID]
+		if name == "" {
+			name = strings.TrimSpace(f.Remark)
+		}
+		if name == "" {
+			name = strings.TrimSpace(f.Nickname)
+		}
+		if name == "" {
+			name = strings.TrimSpace(f.Username)
+		}
+		if name == "" {
+			name = fmt.Sprintf("ID:%d", f.UID)
+		}
+		rows = append(rows, map[string]any{"id": f.UID, "uid": f.UID, "real_name": name})
+	}
+	if includeSelf {
+		selfName := a.realName(ctx, me)
+		rows = append(rows, map[string]any{"id": me, "uid": me, "real_name": selfName})
+	}
+	sort.Slice(rows, func(i, j int) bool {
+		idI, _ := toInt64(rows[i]["uid"])
+		idJ, _ := toInt64(rows[j]["uid"])
+		return idI < idJ
+	})
+	if keyword != "" {
+		filtered := make([]map[string]any, 0, len(rows))
+		for _, row := range rows {
+			name, _ := row["real_name"].(string)
+			id, _ := toInt64(row["uid"])
+			idText := fmt.Sprintf("%d", id)
+			if strings.Contains(strings.ToLower(name), keyword) || strings.Contains(idText, keyword) {
+				filtered = append(filtered, row)
+			}
+		}
+		rows = filtered
 	}
 	ok(w, rows)
 }

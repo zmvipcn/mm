@@ -11,13 +11,12 @@ import (
 	"github.com/zmvipcn/mm/server/internal/ws"
 )
 
-func (a *App) ListFriends(c *gin.Context) {
+func (a *App) listFriends(uid int) ([]model.ContactUser, error) {
 	rows, err := a.DB.Query(`SELECT u.uid, u.username, u.nickname, u.avatar, u.bio, u.role, u.user_group, f.remark
 		FROM friendships f JOIN users u ON u.uid = f.friend_uid
-		WHERE f.user_uid = ? AND u.status = 1 ORDER BY u.nickname ASC`, currentUID(c))
+		WHERE f.user_uid = ? AND u.status = 1 ORDER BY u.nickname ASC`, uid)
 	if err != nil {
-		util.ServerError(c, "读取好友失败")
-		return
+		return nil, err
 	}
 	defer rows.Close()
 	friends := make([]model.ContactUser, 0)
@@ -28,6 +27,15 @@ func (a *App) ListFriends(c *gin.Context) {
 		}
 		u.Online = a.Hub.IsOnline(u.UID)
 		friends = append(friends, u)
+	}
+	return friends, rows.Err()
+}
+
+func (a *App) ListFriends(c *gin.Context) {
+	friends, err := a.listFriends(currentUID(c))
+	if err != nil {
+		util.ServerError(c, "读取好友失败")
+		return
 	}
 	util.OK(c, friends)
 }

@@ -5,6 +5,8 @@ import android.os.Bundle;
 import android.text.TextUtils;
 import android.view.View;
 import android.widget.ImageView;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -39,7 +41,9 @@ public class AddTransferActivity extends BaseActivity {
     
     private ImageView ivBack;
     private TextView tvTitle;
-    private TextInputEditText etTransferType;
+    private RadioGroup rgTransferType;
+    private RadioButton rbTransferIn;
+    private RadioButton rbTransferOut;
     private TextInputLayout tilFriend;
     private TextInputEditText etFriend;
     private TextInputEditText etAmount;
@@ -62,8 +66,6 @@ public class AddTransferActivity extends BaseActivity {
     private String selectedProductName = "";
     private double investorTotalAsset = 0;
     private double maxAmount = 0;
-    private static final String[] TRANSFER_TYPE_OPTIONS = {"-- 请选择 --", "买入", "赎回"};
-    private static final String[] TRANSFER_TYPE_VALUES = {"", "in", "out"};
     
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -82,7 +84,9 @@ public class AddTransferActivity extends BaseActivity {
     private void initViews() {
         ivBack = findViewById(R.id.ivBack);
         tvTitle = findViewById(R.id.tvTitle);
-        etTransferType = findViewById(R.id.etTransferType);
+        rgTransferType = findViewById(R.id.rgTransferType);
+        rbTransferIn = findViewById(R.id.rbTransferIn);
+        rbTransferOut = findViewById(R.id.rbTransferOut);
         tilFriend = findViewById(R.id.tilFriend);
         etFriend = findViewById(R.id.etFriend);
         etAmount = findViewById(R.id.etAmount);
@@ -95,7 +99,7 @@ public class AddTransferActivity extends BaseActivity {
         progressBar = findViewById(R.id.progressBar);
         tvAmountHint = findViewById(R.id.tvAmountHint);
         
-        etTransferType.setText(TRANSFER_TYPE_OPTIONS[0]);
+        rgTransferType.clearCheck();
         
         if (tvAmountHint != null) {
             tvAmountHint.setText("请先选择类型");
@@ -111,7 +115,15 @@ public class AddTransferActivity extends BaseActivity {
         
         etFriend.setOnClickListener(v -> showFriendPicker());
         
-        etTransferType.setOnClickListener(v -> showTransferTypeDialog());
+        rgTransferType.setOnCheckedChangeListener((group, checkedId) -> {
+            if (checkedId == R.id.rbTransferIn) {
+                selectedTransferType = "in";
+                onTransferTypeChange();
+            } else if (checkedId == R.id.rbTransferOut) {
+                selectedTransferType = "out";
+                onTransferTypeChange();
+            }
+        });
         
         etProduct.setOnClickListener(v -> showProductPicker());
         
@@ -120,17 +132,6 @@ public class AddTransferActivity extends BaseActivity {
         }
         
         btnSave.setOnClickListener(v -> saveTransfer());
-    }
-    
-    private void showTransferTypeDialog() {
-        AlertDialog.Builder builder = new AlertDialog.Builder(this);
-        builder.setTitle("选择类型");
-        builder.setItems(TRANSFER_TYPE_OPTIONS, (dialog, which) -> {
-            etTransferType.setText(TRANSFER_TYPE_OPTIONS[which]);
-            selectedTransferType = TRANSFER_TYPE_VALUES[which];
-            onTransferTypeChange();
-        });
-        builder.show();
     }
     
     private void onTransferTypeChange() {
@@ -299,26 +300,12 @@ public class AddTransferActivity extends BaseActivity {
                                 selfFriend.setRealName(PreferenceManager.getRealName());
                                 allFriends.add(0, selfFriend);
                             }
-                            String[] names = new String[allFriends.size()];
-                            for (int i = 0; i < allFriends.size(); i++) {
-                                Friend f = allFriends.get(i);
-                                String name = f.getDisplayName();
-                                if (f.getId() == PreferenceManager.getUserId()) {
-                                    name += "（本人）";
-                                }
-                                names[i] = name;
-                            }
-
-                            new android.app.AlertDialog.Builder(this)
-                                    .setTitle("选择好友（买入）")
-                                    .setItems(names, (dialog, which) -> {
-                                        Friend friend = allFriends.get(which);
-                                        selectedFriendId = friend.getId();
-                                        etFriend.setText(friend.getDisplayName());
-                                        onTransferTypeChange();
-                                        loadProducts(selectedFriendId, selectedTransferType);
-                                    })
-                                    .show();
+                            FriendPickerDialog.show(this, allFriends, PreferenceManager.getUserId(), "选择好友（买入）", friend -> {
+                                selectedFriendId = friend.getId();
+                                etFriend.setText(friend.getDisplayName());
+                                onTransferTypeChange();
+                                loadProducts(selectedFriendId, selectedTransferType);
+                            });
                         });
                     } else {
                         runOnUiThread(() -> Toast.makeText(this, "暂无好友", Toast.LENGTH_SHORT).show());

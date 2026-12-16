@@ -1099,6 +1099,12 @@ function selectProduct(row: ManagerProduct) {
   if (investForm.transfer_type === 'out') void loadInvestAsset()
 }
 
+function setInvestTransferType(type: 'in' | 'out') {
+  if (investForm.transfer_type === type) return
+  investForm.transfer_type = type
+  void onInvestTypeChange()
+}
+
 async function onInvestTypeChange() {
   investForm.product_id = ''
   investForm.product_name = ''
@@ -2837,11 +2843,10 @@ onMounted(loadMe)
         <div class="invest-form-card">
           <div class="form-row">
             <label class="white"><span>类型</span>
-              <select v-model="investForm.transfer_type" @change="onInvestTypeChange">
-                <option value="">-- 请选择 --</option>
-                <option value="in">买入</option>
-                <option value="out">赎回</option>
-              </select>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <button class="period-btn" :class="{ active: investForm.transfer_type === 'in' }" type="button" @click="setInvestTransferType('in')">买入</button>
+                <button class="period-btn" :class="{ active: investForm.transfer_type === 'out' }" type="button" @click="setInvestTransferType('out')">赎回</button>
+              </div>
             </label>
             <label class="white"><span>基金经理</span>
               <button class="picker-button" type="button" @click="openManagerPicker">{{ investForm.manager_name || '点击选择基金经理' }}</button>
