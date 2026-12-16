@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"log"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -84,7 +85,10 @@ func (a *App) ServeWS(c *gin.Context) {
 		if len(payload) == 0 || !json.Valid(payload) {
 			payload = json.RawMessage("{}")
 		}
-		if !a.Hub.IsOnline(signal.TargetUID) {
+		online := a.Hub.IsOnline(signal.TargetUID)
+		log.Printf("call signal from=%d target=%d conv=%d action=%s media=%s online=%v",
+			uid, signal.TargetUID, signal.ConversationID, signal.Action, signal.Media, online)
+		if !online {
 			if signal.Action == "invite" {
 				a.Hub.SendToUser(uid, ws.Event{Type: "call", Data: gin.H{
 					"call_id":         signal.CallID,
@@ -96,6 +100,16 @@ func (a *App) ServeWS(c *gin.Context) {
 				}})
 			}
 			return
+		}
+		if signal.Action == "invite" {
+			a.Hub.SendToUser(uid, ws.Event{Type: "call", Data: gin.H{
+				"call_id":         signal.CallID,
+				"conversation_id": signal.ConversationID,
+				"from_uid":        signal.TargetUID,
+				"action":          "ringing",
+				"media":           signal.Media,
+				"payload":         json.RawMessage("{}"),
+			}})
 		}
 		a.Hub.SendToUser(signal.TargetUID, ws.Event{Type: "call", Data: gin.H{
 			"call_id":         signal.CallID,

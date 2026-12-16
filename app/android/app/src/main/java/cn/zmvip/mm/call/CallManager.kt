@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.AudioManager
 import android.media.Ringtone
 import android.media.RingtoneManager
+import android.widget.Toast
 import androidx.compose.runtime.mutableStateOf
 import com.google.gson.JsonObject
 import kotlinx.coroutines.CoroutineScope
@@ -74,6 +75,17 @@ data class IncomingCall(
     val media: String get() = if (video) "video" else "audio"
 }
 
+private data class PendingOutgoing(
+    val callId: String,
+    val peerUid: Int,
+    val conversationId: Long,
+    val peerName: String,
+    val peerAvatar: String?,
+    val video: Boolean
+) {
+    val media: String get() = if (video) "video" else "audio"
+}
+
 class CallManager(
     private val context: Context,
     private val sendSignal: (CallSignal) -> Boolean
@@ -103,6 +115,7 @@ class CallManager(
     private var remoteDescSet = false
     private val pendingIce = mutableListOf<IceCandidate>()
     private var timeoutJob: Job? = null
+    private var pendingOutgoing: PendingOutgoing? = null
     private var ringtone: Ringtone? = null
     private var audioConfigured = false
     private var previousAudioMode = AudioManager.MODE_NORMAL
@@ -119,28 +132,24 @@ class CallManager(
         selfAvatar: String?,
         video: Boolean
     ) {
-        if (session.value != null || incoming.value != null) return
+        if (session.value != null || incoming.value != null || pendingOutgoing != null) return
         val callId = UUID.randomUUID().toString()
+        val pending = PendingOutgoing(callId, peerUid, conversationId, peerName, peerAvatar, video)
+        pendingOutgoing = pending
         val payload = JsonObject().apply {
             addProperty("from_name", selfName)
             if (!selfAvatar.isNullOrBlank()) addProperty("from_avatar", selfAvatar)
         }
-        session.value = CallSession(
-            callId = callId,
-            peerUid = peerUid,
-            conversationId = conversationId,
-            peerName = peerName,
-            peerAvatar = peerAvatar,
-            video = video,
-            outgoing = true,
-            status = if (video) "正在呼叫视频通话…" else "正在呼叫语音通话…"
-        )
-        if (!sendSignal(CallSignal("invite", callId, conversationId, peerUid, if (video) "video" else "audio", payload))) {
-            session.value = null
+        if (!sendSignal(CallSignal("invite", callId, conversationId, peerUid, pending.media, payload))) {
+            pendingOutgoing = null
+            showToastMessage("网络未连接，无法发起通话")
             return
         }
-        startTimeout(45_000) {
-            if (session.value?.callId == callId) finish("无人接听")
+        startTimeout(8_000) {
+            if (pendingOutgoing?.callId == callId) {
+                pendingOutgoing = null
+                showToastMessage("呼叫失败，请确认对方在线")
+            }
         }
     }
 
@@ -161,7 +170,7 @@ class CallManager(
         )
         sendSignal(CallSignal("accept", call.callId, call.conversationId, call.fromUid, call.media))
         startTimeout(30_000) {
-            if (session.value?.callId == call.callId && session.value?.connected != true) finish("接通超时")
+            if (session.value?.callId == call.callId && session.value?.connected != true) finish("接通超时", showToast = true)
         }
     }
 
@@ -232,7 +241,7 @@ class CallManager(
         val payload = data.getAsJsonObject("payload") ?: JsonObject()
         when (action) {
             "invite" -> {
-                if (session.value != null || incoming.value != null) {
+                if (session.value != null || incoming.value != null || pendingOutgoing != null) {
                     sendSignal(CallSignal("busy", callId, conversationId, fromUid, media))
                     return
                 }
@@ -253,6 +262,28 @@ class CallManager(
                         sendSignal(CallSignal("reject", callId, conversationId, fromUid, media))
                         incoming.value = null
                         stopRingtone()
+                    }
+                }
+            }
+
+            "ringing" -> {
+                val pending = pendingOutgoing ?: return
+                if (pending.callId != callId) return
+                pendingOutgoing = null
+                timeoutJob?.cancel()
+                session.value = CallSession(
+                    callId = pending.callId,
+                    peerUid = pending.peerUid,
+                    conversationId = pending.conversationId,
+                    peerName = pending.peerName,
+                    peerAvatar = pending.peerAvatar,
+                    video = pending.video,
+                    outgoing = true,
+                    status = if (pending.video) "正在呼叫视频通话…" else "正在呼叫语音通话…"
+                )
+                startTimeout(45_000) {
+                    if (session.value?.callId == callId && session.value?.connected != true) {
+                        finish("无人接听", showToast = true)
                     }
                 }
             }
@@ -284,16 +315,29 @@ class CallManager(
                 addRemoteIce(payload)
             }
 
-            "reject" -> endFromRemote(callId, "对方已拒绝")
-            "busy" -> endFromRemote(callId, "对方忙线中")
-            "unavailable" -> endFromRemote(callId, "对方不在线")
-            "hangup", "end", "cancel" -> endFromRemote(callId, "通话已结束")
+            "reject" -> endFromRemote(callId, "对方已拒绝", showToast = true)
+            "busy" -> endFromRemote(callId, "对方忙线中", showToast = true)
+            "unavailable" -> {
+                if (pendingOutgoing?.callId == callId) {
+                    pendingOutgoing = null
+                    timeoutJob?.cancel()
+                    showToastMessage("对方不在线，无法发起通话")
+                } else {
+                    endFromRemote(callId, "对方不在线", showToast = true)
+                }
+            }
+            "hangup", "end", "cancel" -> {
+                val ringing = incoming.value?.callId == callId
+                val connected = session.value?.connected == true
+                endFromRemote(callId, if (ringing) "对方已取消" else "通话已结束", showToast = ringing || !connected)
+            }
         }
     }
 
     fun reset() {
         timeoutJob?.cancel()
         stopRingtone()
+        pendingOutgoing = null
         session.value = null
         incoming.value = null
         cleanupPeer()
@@ -317,31 +361,48 @@ class CallManager(
         }
     }
 
-    private fun endFromRemote(callId: String, reason: String) {
-        val current = session.value
-        if (current?.callId == callId) {
-            finish(reason, notifyPeer = false)
+    private fun endFromRemote(callId: String, reason: String, showToast: Boolean = false) {
+        val pending = pendingOutgoing
+        if (pending?.callId == callId) {
+            pendingOutgoing = null
+            timeoutJob?.cancel()
+            if (showToast) showToastMessage(reason)
             return
         }
-        val pending = incoming.value
-        if (pending?.callId == callId) {
+        val current = session.value
+        if (current?.callId == callId) {
+            finish(reason, notifyPeer = false, showToast = showToast)
+            return
+        }
+        val incomingCall = incoming.value
+        if (incomingCall?.callId == callId) {
             incoming.value = null
             stopRingtone()
             timeoutJob?.cancel()
+            if (showToast) showToastMessage(reason)
         }
     }
 
-    private fun finish(reason: String, notifyPeer: Boolean = true) {
+    private fun finish(reason: String, notifyPeer: Boolean = true, showToast: Boolean = false) {
         timeoutJob?.cancel()
         stopRingtone()
+        if (showToast) showToastMessage(reason)
         val current = session.value
         if (notifyPeer && current != null) {
             sendSignal(CallSignal("hangup", current.callId, current.conversationId, current.peerUid, current.media))
         }
+        pendingOutgoing = null
         session.value = null
         incoming.value = null
         cleanupPeer()
         restoreAudio()
+    }
+
+    private fun showToastMessage(message: String) {
+        if (message.isBlank()) return
+        scope.launch {
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun startTimeout(ms: Long, block: suspend () -> Unit) {
@@ -396,7 +457,7 @@ class CallManager(
         }
         peer = factory?.createPeerConnection(config, peerObserver)
         if (peer == null) {
-            finish("无法建立通话")
+            finish("无法建立通话", showToast = true)
             return
         }
         startLocalMedia(video)
@@ -414,7 +475,7 @@ class CallManager(
         if (video) {
             val capturer = createCameraCapturer()
             if (capturer == null) {
-                finish("无法打开摄像头")
+                finish("无法打开摄像头", showToast = true)
                 return
             }
             videoCapturer = capturer
@@ -463,7 +524,7 @@ class CallManager(
                 PeerConnection.IceConnectionState.COMPLETED -> markConnected()
 
                 PeerConnection.IceConnectionState.FAILED -> {
-                    if (session.value?.connected != true) finish("连接失败")
+                    if (session.value?.connected != true) finish("连接失败", showToast = true)
                 }
 
                 else -> {}
@@ -521,18 +582,18 @@ class CallManager(
                     }
 
                     override fun onCreateFailure(error: String?) {
-                        finish("呼叫失败")
+                        finish("呼叫失败", showToast = true)
                     }
 
                     override fun onSetFailure(error: String?) {
-                        finish("呼叫失败")
+                        finish("呼叫失败", showToast = true)
                     }
                 }, sdp)
             }
 
             override fun onSetSuccess() {}
             override fun onCreateFailure(error: String?) {
-                finish("呼叫失败")
+                finish("呼叫失败", showToast = true)
             }
 
             override fun onSetFailure(error: String?) {}
@@ -550,18 +611,18 @@ class CallManager(
                     }
 
                     override fun onCreateFailure(error: String?) {
-                        finish("接听失败")
+                        finish("接听失败", showToast = true)
                     }
 
                     override fun onSetFailure(error: String?) {
-                        finish("接听失败")
+                        finish("接听失败", showToast = true)
                     }
                 }, sdp)
             }
 
             override fun onSetSuccess() {}
             override fun onCreateFailure(error: String?) {
-                finish("接听失败")
+                finish("接听失败", showToast = true)
             }
 
             override fun onSetFailure(error: String?) {}
@@ -593,11 +654,11 @@ class CallManager(
             }
 
             override fun onCreateFailure(error: String?) {
-                finish("通话协商失败")
+                finish("通话协商失败", showToast = true)
             }
 
             override fun onSetFailure(error: String?) {
-                finish("通话协商失败")
+                finish("通话协商失败", showToast = true)
             }
         }, description)
     }

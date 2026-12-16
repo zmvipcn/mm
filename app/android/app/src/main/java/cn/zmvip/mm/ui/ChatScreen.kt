@@ -247,13 +247,20 @@ fun ChatScreen(vm: MainViewModel, onOpenUrl: (String) -> Unit, onOpenInfo: () ->
                             modifier = Modifier.size(20.dp)
                         )
                     }
-                    UserAvatar(
-                        name = conversation.title,
-                        avatar = conversation.avatarUrl,
-                        uid = conversation.peer?.uid ?: conversation.id.toInt(),
-                        size = 24.dp,
-                        online = conversation.online
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(24.dp)
+                            .clip(CircleShape)
+                            .clickable { onOpenInfo() }
+                    ) {
+                        UserAvatar(
+                            name = conversation.title,
+                            avatar = conversation.avatarUrl,
+                            uid = conversation.peer?.uid ?: conversation.id.toInt(),
+                            size = 24.dp,
+                            online = conversation.online
+                        )
+                    }
                     Spacer(Modifier.width(8.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
@@ -497,7 +504,12 @@ fun ChatScreen(vm: MainViewModel, onOpenUrl: (String) -> Unit, onOpenInfo: () ->
                                 showSender = conversation.isGroup && msg.senderUid != me?.uid,
                                 onImageClick = { previewImage = it },
                                 onVideoClick = { previewVideo = it },
-                                onOpenUrl = onOpenUrl
+                                onOpenUrl = onOpenUrl,
+                                onAvatarClick = if (!conversation.isGroup && !conversation.isSubscription) {
+                                    onOpenInfo
+                                } else {
+                                    null
+                                }
                             )
                         }
                         if (vm.typingUsers.isNotEmpty()) {
@@ -834,7 +846,8 @@ private fun MessageRow(
     showSender: Boolean,
     onImageClick: (String) -> Unit,
     onVideoClick: (String) -> Unit,
-    onOpenUrl: (String) -> Unit
+    onOpenUrl: (String) -> Unit,
+    onAvatarClick: (() -> Unit)?
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -842,12 +855,28 @@ private fun MessageRow(
         verticalAlignment = Alignment.Top
     ) {
         if (!mine) {
-            UserAvatar(
-                name = message.senderName ?: "用户${message.senderUid}",
-                avatar = message.senderAvatar,
-                uid = message.senderUid,
-                size = 34.dp
-            )
+            if (onAvatarClick != null) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onAvatarClick)
+                ) {
+                    UserAvatar(
+                        name = message.senderName ?: "用户${message.senderUid}",
+                        avatar = message.senderAvatar,
+                        uid = message.senderUid,
+                        size = 34.dp
+                    )
+                }
+            } else {
+                UserAvatar(
+                    name = message.senderName ?: "用户${message.senderUid}",
+                    avatar = message.senderAvatar,
+                    uid = message.senderUid,
+                    size = 34.dp
+                )
+            }
             Spacer(Modifier.width(8.dp))
         }
         Column(
