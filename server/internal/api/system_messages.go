@@ -130,9 +130,9 @@ type systemQueryDB interface {
 
 func systemAccount(db systemQueryDB) (*model.SubscriptionAccount, error) {
 	var sub model.SubscriptionAccount
-	err := db.QueryRow(`SELECT id, name, avatar, description, type, status, sort, created_at, updated_at
+	err := db.QueryRow(`SELECT id, name, avatar, avatar_text, description, type, status, sort, created_at, updated_at
 		FROM subscription_accounts WHERE type = 'system' ORDER BY id ASC LIMIT 1`).
-		Scan(&sub.ID, &sub.Name, &sub.Avatar, &sub.Description, &sub.Type, &sub.Status, &sub.Sort,
+		Scan(&sub.ID, &sub.Name, &sub.Avatar, &sub.AvatarText, &sub.Description, &sub.Type, &sub.Status, &sub.Sort,
 			&sub.CreatedAt, &sub.UpdatedAt)
 	if err != nil {
 		return nil, err
@@ -150,9 +150,9 @@ func systemAccountID(db systemQueryDB) (int64, error) {
 
 func systemAccountByID(db systemQueryDB, id int64) (*model.SubscriptionAccount, error) {
 	var sub model.SubscriptionAccount
-	err := db.QueryRow(`SELECT id, name, avatar, description, type, status, sort, created_at, updated_at
+	err := db.QueryRow(`SELECT id, name, avatar, avatar_text, description, type, status, sort, created_at, updated_at
 		FROM subscription_accounts WHERE id = ? AND type = 'system'`, id).
-		Scan(&sub.ID, &sub.Name, &sub.Avatar, &sub.Description, &sub.Type, &sub.Status, &sub.Sort,
+		Scan(&sub.ID, &sub.Name, &sub.Avatar, &sub.AvatarText, &sub.Description, &sub.Type, &sub.Status, &sub.Sort,
 			&sub.CreatedAt, &sub.UpdatedAt)
 	if err != nil {
 		return nil, err

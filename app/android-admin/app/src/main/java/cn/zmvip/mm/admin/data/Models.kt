@@ -336,6 +336,7 @@ data class SubscriptionAccount(
     val id: Long = 0,
     val name: String = "",
     val avatar: String = "",
+    @SerializedName("avatar_text") val avatarText: String = "",
     val description: String = "",
     val type: String = "custom",
     val status: Int = 1,

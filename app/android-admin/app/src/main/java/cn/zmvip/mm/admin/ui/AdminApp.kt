@@ -4997,7 +4997,14 @@ internal fun ConfirmDialog(
 /* --------------------------------- helpers --------------------------------- */
 
 @Composable
-internal fun AdminAvatar(name: String, avatar: String?, uid: Int, size: Dp, fontSize: Int = 16) {
+internal fun AdminAvatar(
+    name: String,
+    avatar: String?,
+    uid: Int,
+    size: Dp,
+    fontSize: Int = 16,
+    text: String? = null
+) {
     Box(modifier = Modifier.size(size)) {
         Box(
             modifier = Modifier
@@ -5006,12 +5013,17 @@ internal fun AdminAvatar(name: String, avatar: String?, uid: Int, size: Dp, font
                 .background(avatarColor(uid)),
             contentAlignment = Alignment.Center
         ) {
-            Text(
-                name.trim().take(1).ifBlank { "?" }.uppercase(),
-                color = Color.White,
-                fontSize = fontSize.sp,
-                fontWeight = FontWeight.Bold
-            )
+            val label = text?.trim()?.take(9)?.takeIf { it.isNotBlank() }
+            if (label == null) {
+                Text(
+                    name.trim().take(1).ifBlank { "?" }.uppercase(),
+                    color = Color.White,
+                    fontSize = fontSize.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            } else {
+                AdminTextAvatar(label, size)
+            }
         }
         val url = AdminApi.absolute(avatar)
         if (!url.isNullOrBlank()) {
@@ -5022,6 +5034,42 @@ internal fun AdminAvatar(name: String, avatar: String?, uid: Int, size: Dp, font
                 modifier = Modifier
                     .fillMaxSize()
                     .clip(CircleShape)
+            )
+        }
+    }
+}
+
+@Composable
+private fun AdminTextAvatar(text: String, size: Dp) {
+    val chars = text.toList()
+    val rowCount = when {
+        chars.size <= 3 -> 1
+        chars.size <= 6 -> 2
+        else -> 3
+    }
+    val perRow = (chars.size + rowCount - 1) / rowCount
+    val rows = text.chunked(perRow)
+    val unit = size.value
+    val labelSize = minOf(
+        unit * 0.78f / perRow.coerceAtLeast(1),
+        unit * 0.74f / rows.size.coerceAtLeast(1),
+        unit * 0.46f
+    ).sp
+    Column(
+        modifier = Modifier.fillMaxSize().padding(size * 0.06f),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        rows.forEach { row ->
+            Text(
+                text = row,
+                color = Color.White,
+                fontWeight = FontWeight.Bold,
+                fontSize = labelSize,
+                lineHeight = (labelSize.value * 1.05f).sp,
+                maxLines = 1,
+                softWrap = false,
+                textAlign = TextAlign.Center
             )
         }
     }

@@ -129,6 +129,7 @@ export interface SubscriptionAccount {
   id: number
   name: string
   avatar: string
+  avatar_text: string
   description: string
   type: 'system' | 'custom'
   status: number

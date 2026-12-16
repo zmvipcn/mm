@@ -68,3 +68,14 @@ export function roleLabel(role?: string) {
   if (role === 'admin') return '管理员'
   return '普通用户'
 }
+export function avatarTextRows(value?: string, max = 9) {
+  const chars = Array.from((value || '').trim()).slice(0, max)
+  if (!chars.length) return [] as string[]
+  const rowCount = chars.length <= 3 ? 1 : chars.length <= 6 ? 2 : 3
+  const perRow = Math.ceil(chars.length / rowCount)
+  const rows: string[] = []
+  for (let i = 0; i < chars.length; i += perRow) {
+    rows.push(chars.slice(i, i + perRow).join(''))
+  }
+  return rows
+}

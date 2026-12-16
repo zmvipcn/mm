@@ -24,7 +24,7 @@
         <el-table-column label="订阅号" min-width="220">
           <template #default="{ row }">
             <div class="sub-cell">
-              <AppAvatar :src="row.avatar" :name="row.name" :uid="row.id" :size="42" :radius="14" />
+              <AppAvatar :src="row.avatar" :text="row.avatar_text" :name="row.name" :uid="row.id" :size="42" :radius="14" />
               <div>
                 <b>{{ row.name }}</b>
                 <span>{{ row.description || '暂无简介' }}</span>
@@ -111,12 +111,20 @@
       />
       <label class="label">头像</label>
       <div class="avatar-row">
-        <AppAvatar :src="createForm.avatar" :name="createForm.name" :uid="0" :size="44" :radius="14" />
+        <AppAvatar :src="createForm.avatar" :text="createForm.avatar_text" :name="createForm.name" :uid="0" :size="44" :radius="14" />
         <el-input v-model="createForm.avatar" placeholder="图片地址，可上传" />
         <el-upload action="#" :show-file-list="false" :http-request="uploadCreateAvatar">
           <el-button :icon="Upload">上传</el-button>
         </el-upload>
       </div>
+      <label class="label">文字头像（可选，无图片时显示）</label>
+      <el-input
+        v-model="createForm.avatar_text"
+        maxlength="9"
+        show-word-limit
+        placeholder="最多 9 个字符，如：产品更新"
+      />
+      <p class="hint">3 字以内一排，4-6 字两排，7-9 字三排；每排自动均分并缩放。</p>
       <div class="status-row">
         <div>
           <b>启用订阅号</b>
@@ -135,6 +143,7 @@
         <div class="manage-head">
           <AppAvatar
             :src="editForm.avatar"
+            :text="editForm.avatar_text"
             :name="editForm.name"
             :uid="current.id"
             :size="58"
@@ -164,6 +173,14 @@
               <el-button :icon="Upload">上传</el-button>
             </el-upload>
           </div>
+          <label class="label">文字头像（可选，无图片时显示）</label>
+          <el-input
+            v-model="editForm.avatar_text"
+            maxlength="9"
+            show-word-limit
+            placeholder="最多 9 个字符，如：产品更新"
+          />
+          <p class="hint">3 字以内一排，4-6 字两排，7-9 字三排；每排自动均分并缩放。</p>
           <div class="status-row">
             <div>
               <b>启用订阅号</b>
@@ -438,6 +455,7 @@ const createForm = reactive({
   name: '',
   description: '',
   avatar: '',
+  avatar_text: '',
   enabled: true
 })
 
@@ -445,6 +463,7 @@ const editForm = reactive({
   name: '',
   description: '',
   avatar: '',
+  avatar_text: '',
   enabled: true
 })
 
@@ -494,6 +513,7 @@ function openCreate() {
   createForm.name = ''
   createForm.description = ''
   createForm.avatar = ''
+  createForm.avatar_text = ''
   createForm.enabled = true
   createVisible.value = true
 }
@@ -502,6 +522,7 @@ function resetCreate() {
   createForm.name = ''
   createForm.description = ''
   createForm.avatar = ''
+  createForm.avatar_text = ''
 }
 
 async function uploadCreateAvatar(options: any) {
@@ -527,6 +548,7 @@ async function create() {
       name: createForm.name.trim(),
       description: createForm.description.trim(),
       avatar: createForm.avatar,
+      avatar_text: createForm.avatar_text.trim(),
       status: createForm.enabled ? 1 : 0
     })
     ElMessage.success('订阅号已创建')
@@ -541,6 +563,7 @@ function applyForm(row: SubscriptionAccount) {
   editForm.name = row.name
   editForm.description = row.description
   editForm.avatar = row.avatar
+  editForm.avatar_text = row.avatar_text || ''
   editForm.enabled = row.status === 1
 }
 
@@ -636,6 +659,7 @@ function metaPayload() {
     name: editForm.name.trim(),
     description: editForm.description.trim(),
     avatar: editForm.avatar,
+    avatar_text: editForm.avatar_text.trim(),
     status: editForm.enabled ? 1 : 0,
     menus: menuPayload()
   }

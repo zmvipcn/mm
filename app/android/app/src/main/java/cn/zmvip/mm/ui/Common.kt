@@ -79,9 +79,11 @@ fun UserAvatar(
     avatar: String?,
     uid: Int = 0,
     size: Dp = 48.dp,
-    online: Boolean = false
+    online: Boolean = false,
+    text: String? = null
 ) {
     val letter = name.trim().take(1).ifBlank { "?" }
+    val label = text?.trim()?.take(9)?.takeIf { it.isNotBlank() }
     Box(modifier = Modifier.size(size)) {
         Box(
             modifier = Modifier
@@ -90,12 +92,16 @@ fun UserAvatar(
                 .background(avatarColor(uid)),
             contentAlignment = Alignment.Center
         ) {
-            Text(
-                text = letter.uppercase(),
-                color = Color.White,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = (size.value * 0.4f).sp
-            )
+            if (label == null) {
+                Text(
+                    text = letter.uppercase(),
+                    color = Color.White,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = (size.value * 0.4f).sp
+                )
+            } else {
+                AvatarTextContent(label, size)
+            }
         }
         val url = ApiClient.absolute(avatar)
         if (!url.isNullOrBlank()) {
@@ -121,8 +127,44 @@ fun UserAvatar(
 }
 
 @Composable
-fun ProfileAvatar(name: String, avatar: String?, uid: Int, size: Dp = 72.dp) {
-    UserAvatar(name = name, avatar = avatar, uid = uid, size = size)
+private fun AvatarTextContent(text: String, size: Dp) {
+    val chars = text.toList()
+    val rowCount = when {
+        chars.size <= 3 -> 1
+        chars.size <= 6 -> 2
+        else -> 3
+    }
+    val perRow = (chars.size + rowCount - 1) / rowCount
+    val rows = text.chunked(perRow)
+    val unit = size.value
+    val fontSize = minOf(
+        unit * 0.78f / perRow.coerceAtLeast(1),
+        unit * 0.74f / rows.size.coerceAtLeast(1),
+        unit * 0.46f
+    ).sp
+    Column(
+        modifier = Modifier.fillMaxSize().padding(size * 0.06f),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        rows.forEach { row ->
+            Text(
+                text = row,
+                color = Color.White,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = fontSize,
+                lineHeight = (fontSize.value * 1.05f).sp,
+                maxLines = 1,
+                softWrap = false,
+                textAlign = TextAlign.Center
+            )
+        }
+    }
+}
+
+@Composable
+fun ProfileAvatar(name: String, avatar: String?, uid: Int, size: Dp = 72.dp, text: String? = null) {
+    UserAvatar(name = name, avatar = avatar, uid = uid, size = size, text = text)
 }
 
 @Composable

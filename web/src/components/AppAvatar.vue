@@ -10,6 +10,9 @@
     }"
   >
     <img v-if="src" :src="src" :alt="name" />
+    <span v-else-if="rows.length" class="text-avatar" :style="textStyle">
+      <span v-for="(row, index) in rows" :key="index">{{ row }}</span>
+    </span>
     <template v-else>{{ initials(name) }}</template>
     <i v-if="online !== undefined" class="online-dot" :class="{ on: online }" />
   </span>
@@ -17,11 +20,12 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { avatarColor, initials } from '../utils/format'
+import { avatarColor, avatarTextRows, initials } from '../utils/format'
 
 const props = withDefaults(
   defineProps<{
     src?: string
+    text?: string
     name?: string
     uid?: number
     size?: number
@@ -32,12 +36,35 @@ const props = withDefaults(
 )
 
 const seed = computed(() => props.uid ?? props.name ?? 'mm')
+const rows = computed(() => avatarTextRows(props.text))
+const textStyle = computed(() => {
+  const count = rows.value.length
+  const perRow = Math.max(...rows.value.map((row) => Array.from(row).length), 1)
+  const size = props.size
+  const font = Math.min((size * 0.76) / perRow, (size * 0.72) / count, size * 0.46)
+  return {
+    fontSize: Math.max(8, Math.round(font * 10) / 10) + 'px',
+    lineHeight: Math.max(9, Math.round(font * 1.08 * 10) / 10) + 'px'
+  }
+})
 </script>
 
 <style scoped>
 .avatar {
   position: relative;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2);
+}
+
+.text-avatar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  white-space: nowrap;
+  letter-spacing: 0;
+  text-align: center;
 }
 
 .online-dot {

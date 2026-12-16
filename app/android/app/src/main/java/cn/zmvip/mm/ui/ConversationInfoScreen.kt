@@ -103,7 +103,8 @@ fun ConversationInfoScreen(
                     avatar = conversation.avatarUrl,
                     uid = subscription?.id?.toInt() ?: conversation.peer?.uid ?: conversation.id.toInt(),
                     size = 76.dp,
-                    online = conversation.online
+                    online = conversation.online,
+                    text = conversation.avatarText
                 )
                 Spacer(Modifier.height(10.dp))
                 Text(

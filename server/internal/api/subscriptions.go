@@ -135,7 +135,7 @@ func ensureSubscriptionConversation(db subscriptionDB, uid int, sub model.Subscr
 }
 
 func (a *App) ensureSubscriptionConversations(uid int) {
-	rows, err := a.DB.Query(`SELECT id, name, avatar, description, type, status, sort, created_by, created_at, updated_at, menus
+	rows, err := a.DB.Query(`SELECT id, name, avatar, avatar_text, description, type, status, sort, created_by, created_at, updated_at, menus
 		FROM subscription_accounts WHERE status = 1 ORDER BY sort ASC, id ASC`)
 	if err != nil {
 		return
@@ -144,7 +144,7 @@ func (a *App) ensureSubscriptionConversations(uid int) {
 	for rows.Next() {
 		var sub model.SubscriptionAccount
 		var menus []byte
-		if err := rows.Scan(&sub.ID, &sub.Name, &sub.Avatar, &sub.Description, &sub.Type, &sub.Status,
+		if err := rows.Scan(&sub.ID, &sub.Name, &sub.Avatar, &sub.AvatarText, &sub.Description, &sub.Type, &sub.Status,
 			&sub.Sort, &sub.CreatedBy, &sub.CreatedAt, &sub.UpdatedAt, &menus); err != nil {
 			continue
 		}
@@ -158,8 +158,8 @@ func (a *App) ensureSubscriptionConversations(uid int) {
 func (a *App) loadSubscription(id int64, withModules bool) (*model.SubscriptionAccount, error) {
 	var sub model.SubscriptionAccount
 	var menus []byte
-	err := a.DB.QueryRow(`SELECT id, name, avatar, description, type, status, sort, created_by, created_at, updated_at, menus
-		FROM subscription_accounts WHERE id = ?`, id).Scan(&sub.ID, &sub.Name, &sub.Avatar, &sub.Description,
+	err := a.DB.QueryRow(`SELECT id, name, avatar, avatar_text, description, type, status, sort, created_by, created_at, updated_at, menus
+		FROM subscription_accounts WHERE id = ?`, id).Scan(&sub.ID, &sub.Name, &sub.Avatar, &sub.AvatarText, &sub.Description,
 		&sub.Type, &sub.Status, &sub.Sort, &sub.CreatedBy, &sub.CreatedAt, &sub.UpdatedAt, &menus)
 	if err != nil {
 		return nil, err
@@ -207,7 +207,7 @@ func (a *App) loadSubscriptionModules(accountID int64, enabledOnly bool) ([]mode
 func (a *App) ListSubscriptions(c *gin.Context) {
 	uid := currentUID(c)
 	a.ensureSubscriptionConversations(uid)
-	rows, err := a.DB.Query(`SELECT id, name, avatar, description, type, status, sort, created_by, created_at, updated_at, menus
+	rows, err := a.DB.Query(`SELECT id, name, avatar, avatar_text, description, type, status, sort, created_by, created_at, updated_at, menus
 		FROM subscription_accounts WHERE status = 1 ORDER BY sort ASC, id ASC`)
 	if err != nil {
 		util.ServerError(c, "读取订阅号失败")
@@ -217,7 +217,7 @@ func (a *App) ListSubscriptions(c *gin.Context) {
 	for rows.Next() {
 		var sub model.SubscriptionAccount
 		var menus []byte
-		if err := rows.Scan(&sub.ID, &sub.Name, &sub.Avatar, &sub.Description, &sub.Type, &sub.Status,
+		if err := rows.Scan(&sub.ID, &sub.Name, &sub.Avatar, &sub.AvatarText, &sub.Description, &sub.Type, &sub.Status,
 			&sub.Sort, &sub.CreatedBy, &sub.CreatedAt, &sub.UpdatedAt, &menus); err != nil {
 			continue
 		}
@@ -234,7 +234,7 @@ func (a *App) ListSubscriptions(c *gin.Context) {
 }
 
 func (a *App) AdminListSubscriptions(c *gin.Context) {
-	rows, err := a.DB.Query(`SELECT a.id, a.name, a.avatar, a.description, a.type, a.status, a.sort,
+	rows, err := a.DB.Query(`SELECT a.id, a.name, a.avatar, a.avatar_text, a.description, a.type, a.status, a.sort,
 		a.created_by, a.created_at, a.updated_at,
 		COALESCE((SELECT COUNT(*) FROM subscription_modules m WHERE m.account_id = a.id), 0),
 		COALESCE((SELECT COUNT(DISTINCT cm.user_uid) FROM conversations c
@@ -249,7 +249,7 @@ func (a *App) AdminListSubscriptions(c *gin.Context) {
 	list := make([]model.SubscriptionAccount, 0)
 	for rows.Next() {
 		var s model.SubscriptionAccount
-		if err := rows.Scan(&s.ID, &s.Name, &s.Avatar, &s.Description, &s.Type, &s.Status, &s.Sort,
+		if err := rows.Scan(&s.ID, &s.Name, &s.Avatar, &s.AvatarText, &s.Description, &s.Type, &s.Status, &s.Sort,
 			&s.CreatedBy, &s.CreatedAt, &s.UpdatedAt, &s.ModuleCount, &s.UserCount); err != nil {
 			continue
 		}
@@ -271,9 +271,21 @@ func (a *App) AdminGetSubscription(c *gin.Context) {
 	util.OK(c, sub)
 }
 
+func normalizeSubscriptionAvatarText(raw string) (string, error) {
+	value := strings.TrimSpace(raw)
+	if value == "" {
+		return "", nil
+	}
+	if len([]rune(value)) > 9 {
+		return "", errors.New("文字头像最多 9 个字符")
+	}
+	return value, nil
+}
+
 type subscriptionReq struct {
 	Name        string          `json:"name"`
 	Avatar      string          `json:"avatar"`
+	AvatarText  *string         `json:"avatar_text"`
 	Description string          `json:"description"`
 	Status      *int            `json:"status"`
 	Sort        *int            `json:"sort"`
@@ -296,6 +308,15 @@ func (a *App) AdminCreateSubscription(c *gin.Context) {
 		util.BadRequest(c, "简介不能超过 512 个字符")
 		return
 	}
+	avatarText := ""
+	if req.AvatarText != nil {
+		value, verr := normalizeSubscriptionAvatarText(*req.AvatarText)
+		if verr != nil {
+			util.BadRequest(c, verr.Error())
+			return
+		}
+		avatarText = value
+	}
 	status := 1
 	if req.Status != nil {
 		status = *req.Status
@@ -307,8 +328,8 @@ func (a *App) AdminCreateSubscription(c *gin.Context) {
 	if req.Sort != nil {
 		sort = *req.Sort
 	}
-	id, err := a.DB.InsertReturningID(`INSERT INTO subscription_accounts (name, avatar, description, type, status, sort, created_by)
-		VALUES (?, ?, ?, 'custom', ?, ?, ?)`, req.Name, strings.TrimSpace(req.Avatar), req.Description, status, sort, currentUID(c))
+	id, err := a.DB.InsertReturningID(`INSERT INTO subscription_accounts (name, avatar, avatar_text, description, type, status, sort, created_by)
+		VALUES (?, ?, ?, ?, 'custom', ?, ?, ?)`, req.Name, strings.TrimSpace(req.Avatar), avatarText, req.Description, status, sort, currentUID(c))
 	if err != nil {
 		util.ServerError(c, "创建订阅号失败")
 		return
@@ -343,6 +364,15 @@ func (a *App) AdminUpdateSubscription(c *gin.Context) {
 		util.BadRequest(c, "简介不能超过 512 个字符")
 		return
 	}
+	avatarText := current.AvatarText
+	if req.AvatarText != nil {
+		value, verr := normalizeSubscriptionAvatarText(*req.AvatarText)
+		if verr != nil {
+			util.BadRequest(c, verr.Error())
+			return
+		}
+		avatarText = value
+	}
 	status := current.Status
 	if req.Status != nil && (*req.Status == 0 || *req.Status == 1) {
 		status = *req.Status
@@ -363,8 +393,8 @@ func (a *App) AdminUpdateSubscription(c *gin.Context) {
 	if len(menus) == 0 {
 		menus = []byte("[]")
 	}
-	if _, err := a.DB.Exec(`UPDATE subscription_accounts SET name = ?, avatar = ?, description = ?, status = ?, sort = ?, menus = ?::jsonb
-		WHERE id = ?`, req.Name, strings.TrimSpace(req.Avatar), req.Description, status, sort, string(menus), id); err != nil {
+	if _, err := a.DB.Exec(`UPDATE subscription_accounts SET name = ?, avatar = ?, avatar_text = ?, description = ?, status = ?, sort = ?, menus = ?::jsonb
+		WHERE id = ?`, req.Name, strings.TrimSpace(req.Avatar), avatarText, req.Description, status, sort, string(menus), id); err != nil {
 		util.ServerError(c, "保存订阅号失败")
 		return
 	}

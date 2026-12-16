@@ -48,6 +48,7 @@
             >
               <AppAvatar
                 :src="conv.avatar"
+                :text="conv.subscription?.avatar_text"
                 :name="conv.name"
                 :uid="conv.type === 'direct' ? conv.peer?.uid : conv.id"
                 :size="50"

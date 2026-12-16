@@ -7,6 +7,7 @@
         </button>
         <AppAvatar
           :src="conversation.avatar"
+          :text="conversation.subscription?.avatar_text"
           :name="conversation.name"
           :uid="conversation.type === 'direct' ? conversation.peer?.uid : conversation.id"
           :size="44"

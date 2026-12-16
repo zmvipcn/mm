@@ -993,6 +993,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun createSubscription(
         name: String,
         avatar: String,
+        avatarText: String,
         description: String,
         enabled: Boolean,
         onDone: (String?) -> Unit
@@ -1001,7 +1002,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             subscriptionSaving = true
             try {
-                repo.createSubscription(name.trim(), avatar.trim(), description.trim(), enabled)
+                repo.createSubscription(name.trim(), avatar.trim(), avatarText.trim(), description.trim(), enabled)
                 notice = "订阅号已创建"
                 onDone(null)
                 loadSubscriptions()
@@ -1019,6 +1020,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         item: SubscriptionAccount,
         name: String,
         avatar: String,
+        avatarText: String,
         description: String,
         enabled: Boolean,
         menus: List<SubscriptionMenu>? = null,
@@ -1029,7 +1031,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             subscriptionSaving = true
             try {
                 val updated = repo.updateSubscription(
-                    item.id, name.trim(), avatar.trim(), description.trim(), enabled, item.sort, menus
+                    item.id, name.trim(), avatar.trim(), avatarText.trim(), description.trim(), enabled, item.sort, menus
                 )
                 subscriptions = subscriptions.map { if (it.id == item.id) updated else it }
                 notice = "订阅号已保存"
@@ -1048,7 +1050,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 val updated = repo.updateSubscription(
-                    item.id, item.name, item.avatar, item.description, !item.enabled, item.sort
+                    item.id, item.name, item.avatar, item.avatarText, item.description, !item.enabled, item.sort
                 )
                 subscriptions = subscriptions.map { if (it.id == item.id) updated else it }
             } catch (e: Exception) {

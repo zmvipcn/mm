@@ -1,0 +1,1 @@
+ALTER TABLE subscription_accounts ADD COLUMN IF NOT EXISTS avatar_text VARCHAR(32) NOT NULL DEFAULT '';

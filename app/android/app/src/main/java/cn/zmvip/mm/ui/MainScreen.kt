@@ -416,7 +416,8 @@ private fun ConversationRow(
                 avatar = conversation.avatarUrl,
                 uid = conversation.peer?.uid ?: conversation.id.toInt(),
                 size = 52.dp,
-                online = conversation.online
+                online = conversation.online,
+                text = conversation.avatarText
             )
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -573,7 +574,8 @@ private fun SubscriptionRow(subscription: SubscriptionAccount, onClick: () -> Un
             name = subscription.name,
             avatar = subscription.avatar.takeIf { it.isNotBlank() },
             uid = (200000 + subscription.id).toInt(),
-            size = 46.dp
+            size = 46.dp,
+            text = subscription.avatarText
         )
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {

@@ -308,6 +308,7 @@ class AdminRepository(private val session: AdminSession) {
     suspend fun createSubscription(
         name: String,
         avatar: String,
+        avatarText: String,
         description: String,
         enabled: Boolean,
         sort: Int = 0
@@ -317,6 +318,7 @@ class AdminRepository(private val session: AdminSession) {
             mapOf(
                 "name" to name,
                 "avatar" to avatar,
+                "avatar_text" to avatarText,
                 "description" to description,
                 "status" to if (enabled) 1 else 0,
                 "sort" to sort
@@ -328,6 +330,7 @@ class AdminRepository(private val session: AdminSession) {
         id: Long,
         name: String,
         avatar: String,
+        avatarText: String,
         description: String,
         enabled: Boolean,
         sort: Int,
@@ -336,6 +339,7 @@ class AdminRepository(private val session: AdminSession) {
         val body = mutableMapOf<String, Any>(
             "name" to name,
             "avatar" to avatar,
+            "avatar_text" to avatarText,
             "description" to description,
             "status" to if (enabled) 1 else 0,
             "sort" to sort

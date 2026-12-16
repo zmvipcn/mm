@@ -86,6 +86,7 @@ data class SubscriptionAccount(
     val id: Long = 0,
     val name: String = "",
     val avatar: String = "",
+    @SerializedName("avatar_text") val avatarText: String = "",
     val description: String = "",
     val type: String = "custom",
     val status: Int = 1,
@@ -132,6 +133,7 @@ data class Conversation(
     val avatarUrl: String? get() = subscription?.avatar?.takeIf { it.isNotBlank() }
         ?: avatar?.takeIf { it.isNotBlank() }
         ?: peer?.avatar
+    val avatarText: String? get() = subscription?.avatarText?.takeIf { it.isNotBlank() }
     val online: Boolean get() = peer?.online == true
 }
 

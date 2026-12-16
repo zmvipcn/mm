@@ -279,7 +279,8 @@ fun ChatScreen(vm: MainViewModel, onOpenUrl: (String) -> Unit, onOpenInfo: () ->
                             avatar = conversation.avatarUrl,
                             uid = conversation.peer?.uid ?: conversation.id.toInt(),
                             size = 24.dp,
-                            online = conversation.online
+                            online = conversation.online,
+                            text = conversation.avatarText
                         )
                     }
                     Spacer(Modifier.width(8.dp))

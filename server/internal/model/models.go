@@ -74,6 +74,7 @@ type SubscriptionAccount struct {
 	ID             int64                `json:"id"`
 	Name           string               `json:"name"`
 	Avatar         string               `json:"avatar"`
+	AvatarText     string               `json:"avatar_text"`
 	Description    string               `json:"description"`
 	Type           string               `json:"type"`
 	Status         int                  `json:"status"`

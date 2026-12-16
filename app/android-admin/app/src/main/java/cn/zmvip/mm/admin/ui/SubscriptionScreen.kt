@@ -248,7 +248,7 @@ private fun SubscriptionCard(
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                AdminAvatar(item.name, item.avatar, item.id.toInt(), 44.dp)
+                AdminAvatar(item.name, item.avatar, item.id.toInt(), 44.dp, text = item.avatarText)
                 Spacer(Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -322,6 +322,7 @@ private fun CreateSubscriptionDialog(vm: MainViewModel, onDismiss: () -> Unit) {
     var name by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
     var avatar by remember { mutableStateOf("") }
+    var avatarText by remember { mutableStateOf("") }
     var enabled by remember { mutableStateOf(true) }
     var errorText by remember { mutableStateOf<String?>(null) }
     var submitting by remember { mutableStateOf(false) }
@@ -356,6 +357,20 @@ private fun CreateSubscriptionDialog(vm: MainViewModel, onDismiss: () -> Unit) {
                     placeholder = { Text("https://…", fontSize = 12.sp) },
                     modifier = Modifier.fillMaxWidth()
                 )
+                DialogLabel("文字头像（无图片时显示，最多 9 字）")
+                OutlinedTextField(
+                    value = avatarText,
+                    onValueChange = { avatarText = it.take(9) },
+                    singleLine = true,
+                    placeholder = { Text("如：产品更新", fontSize = 12.sp) },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text(
+                    "3 字以内一排，4-6 字两排，7-9 字三排，自动均分缩放",
+                    fontSize = 10.sp,
+                    color = faint,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
                 SwitchRow("启用订阅号", "启用后用户会话列表可见", enabled, { enabled = it })
                 errorText?.let {
                     Text(it, fontSize = 11.sp, color = danger, modifier = Modifier.padding(top = 8.dp))
@@ -371,7 +386,7 @@ private fun CreateSubscriptionDialog(vm: MainViewModel, onDismiss: () -> Unit) {
                         return@TextButton
                     }
                     submitting = true
-                    vm.createSubscription(name, avatar, description, enabled) { err ->
+                    vm.createSubscription(name, avatar, avatarText, description, enabled) { err ->
                         submitting = false
                         if (err == null) onDismiss() else errorText = err
                     }
@@ -390,6 +405,7 @@ private fun ManageSubscriptionDialog(vm: MainViewModel, item: SubscriptionAccoun
     var name by remember { mutableStateOf(item.name) }
     var description by remember { mutableStateOf(item.description) }
     var avatar by remember { mutableStateOf(item.avatar) }
+    var avatarText by remember { mutableStateOf(item.avatarText) }
     var enabled by remember { mutableStateOf(item.enabled) }
     var modules by remember { mutableStateOf<List<ModuleDraft>>(emptyList()) }
     var menus by remember { mutableStateOf<List<MenuDraft>>(emptyList()) }
@@ -412,6 +428,7 @@ private fun ManageSubscriptionDialog(vm: MainViewModel, item: SubscriptionAccoun
                 name = data.name
                 description = data.description
                 avatar = data.avatar
+                avatarText = data.avatarText
                 enabled = data.enabled
                 modules = data.modules.orEmpty().map { it.toDraft() }
                 menus = data.menus.orEmpty().map { it.toDraft() }
@@ -491,6 +508,21 @@ private fun ManageSubscriptionDialog(vm: MainViewModel, item: SubscriptionAccoun
                                 placeholder = { Text("https://…", fontSize = 12.sp) },
                                 modifier = Modifier.fillMaxWidth()
                             )
+                            DialogLabel("文字头像（无图片时显示，最多 9 字）")
+                            OutlinedTextField(
+                                value = avatarText,
+                                onValueChange = { avatarText = it.take(9) },
+                                singleLine = true,
+                                enabled = canEdit,
+                                placeholder = { Text("如：产品更新", fontSize = 12.sp) },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Text(
+                                "3 字以内一排，4-6 字两排，7-9 字三排，自动均分缩放",
+                                fontSize = 10.sp,
+                                color = faint,
+                                modifier = Modifier.padding(top = 4.dp)
+                            )
                             if (canEdit) {
                                 SwitchRow("启用订阅号", "停用后从用户会话列表隐藏", enabled, { enabled = it })
                             } else {
@@ -515,7 +547,7 @@ private fun ManageSubscriptionDialog(vm: MainViewModel, item: SubscriptionAccoun
                                                 }
                                                 savingMeta = true
                                                 vm.saveSubscription(
-                                                    item, name, avatar, description, enabled,
+                                                    item, name, avatar, avatarText, description, enabled,
                                                     menus.map { it.toModel() }
                                                 ) { err ->
                                                     savingMeta = false
@@ -737,7 +769,7 @@ private fun ManageSubscriptionDialog(vm: MainViewModel, item: SubscriptionAccoun
                                         }
                                         savingMeta = true
                                         vm.saveSubscription(
-                                            item, name, avatar, description, enabled,
+                                            item, name, avatar, avatarText, description, enabled,
                                             menus.map { it.toModel() }
                                         ) { err ->
                                             savingMeta = false
