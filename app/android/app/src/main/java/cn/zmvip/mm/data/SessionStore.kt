@@ -1,6 +1,7 @@
 package cn.zmvip.mm.data
 
 import android.content.Context
+import android.util.Base64
 import com.google.gson.reflect.TypeToken
 
 data class SavedAccount(
@@ -75,8 +76,37 @@ class SessionStore(context: Context) {
         clearActive()
     }
 
+    fun saveLocalCallKey(peerUid: Int, key: String) {
+        if (peerUid <= 0 || key.isBlank()) return
+        prefs.edit().putString("local_call_key_$peerUid", key).apply()
+    }
+
+    fun saveLocalCallKeys(keys: Map<String, String>) {
+        if (keys.isEmpty()) return
+        val editor = prefs.edit()
+        keys.forEach { (uid, key) ->
+            val peerUid = uid.toIntOrNull() ?: return@forEach
+            if (peerUid > 0 && key.isNotBlank()) {
+                editor.putString("local_call_key_$peerUid", key)
+            }
+        }
+        editor.apply()
+    }
+
+    fun localCallKey(peerUid: Int): ByteArray? {
+        val raw = prefs.getString("local_call_key_$peerUid", null) ?: return null
+        return runCatching { Base64.decode(raw, Base64.NO_WRAP) }.getOrNull()
+    }
+
+    fun clearLocalCallKeys() {
+        val editor = prefs.edit()
+        prefs.all.keys.filter { it.startsWith("local_call_key_") }.forEach { editor.remove(it) }
+        editor.apply()
+    }
+
     fun clearActive() {
         ApiClient.token = null
+        clearLocalCallKeys()
         prefs.edit().remove("token").remove("user").apply()
     }
 

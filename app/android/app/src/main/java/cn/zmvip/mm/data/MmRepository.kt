@@ -107,6 +107,15 @@ class MmRepository(private val store: SessionStore) {
 
     suspend fun friends(): List<ContactUser> = io { ApiClient.get("/friends") }
 
+    suspend fun localCallKey(peerUid: Int): String = io {
+        ApiClient.get<Map<String, String>>("/calls/local-key", mapOf("peer_uid" to peerUid.toString()))["key"]
+            ?: throw ApiException(-1, "本地通话密钥不可用")
+    }
+
+    suspend fun localCallKeys(): Map<String, String> = io {
+        ApiClient.get("/friends/local-keys")
+    }
+
     suspend fun friendRequests(): FriendRequestsResult = io {
         ApiClient.get("/friends/requests")
     }

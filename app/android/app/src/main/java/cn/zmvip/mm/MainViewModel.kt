@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import cn.zmvip.mm.call.CallManager
+import cn.zmvip.mm.call.CallMode
 import cn.zmvip.mm.call.CallSignal
 import cn.zmvip.mm.data.ApiClient
 import cn.zmvip.mm.data.AppRelease
@@ -51,7 +52,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = MmRepository(store)
     private val updater = UpdateDownloader(app)
     private val cache = LocalCache(app)
-    val callManager = CallManager(app.applicationContext, ::emitCallSignal)
+    val callManager = CallManager(
+        app.applicationContext,
+        store,
+        ::emitCallSignal,
+        { user?.uid ?: 0 },
+        { user?.displayName ?: "MM 用户" },
+        { user?.avatar },
+        { wsConnected },
+        { uid -> store.saveLocalCallKey(uid, repo.localCallKey(uid)) }
+    )
 
     var booting by mutableStateOf(true)
         private set
@@ -194,6 +204,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun startOnline() {
         connectWs()
+        callManager.startLocal()
         startConversationPolling()
         refreshConversations()
         refreshFriends()
@@ -205,6 +216,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun onAppForeground() {
         appInForeground = true
         if (user == null) return
+        callManager.startLocal()
         val socket = ws
         if (socket == null) {
             reconnectJob?.cancel()
@@ -226,6 +238,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun onAppBackground() {
         appInForeground = false
+        callManager.stopLocal()
         subscriptionsExpanded = false
         conversationPollJob?.cancel()
         conversationPollJob = null
@@ -653,6 +666,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             runCatching { repo.friends() }.onSuccess {
                 friends = it
                 cacheFriends()
+                runCatching { repo.localCallKeys() }.onSuccess { keys ->
+                    store.saveLocalCallKeys(keys)
+                }
             }
         }
     }
@@ -783,7 +799,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         infoOpen = true
     }
 
-    fun startCall(video: Boolean) {
+    fun startCall(video: Boolean, mode: CallMode = callManager.mode.value) {
         val conversation = active ?: return
         if (conversation.isGroup || conversation.isSubscription) {
             error = "仅支持与好友一对一通话"
@@ -809,7 +825,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             peerAvatar = peer.avatar,
             selfName = me.displayName,
             selfAvatar = me.avatar,
-            video = video
+            video = video,
+            selectedMode = mode
         )
     }
 
@@ -835,6 +852,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun switchCallCamera() {
         callManager.switchCamera()
+    }
+
+    fun switchCallMode(mode: CallMode) {
+        callManager.switchMode(mode)
     }
 
     private fun emitCallSignal(signal: CallSignal): Boolean {
@@ -1428,6 +1449,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun disconnectWs() {
         callManager.reset()
+        callManager.stopLocal()
         manualClose = true
         heartbeatJob?.cancel()
         reconnectJob?.cancel()

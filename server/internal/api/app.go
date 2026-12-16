@@ -132,6 +132,8 @@ func (a *App) Router() *gin.Engine {
 			auth.GET("/presence", a.Presence)
 
 			auth.GET("/friends", a.ListFriends)
+			auth.GET("/friends/local-keys", a.LocalCallKeys)
+			auth.GET("/calls/local-key", a.LocalCallKey)
 			auth.GET("/friends/requests", a.ListFriendRequests)
 			auth.POST("/friends/requests", a.SendFriendRequest)
 			auth.POST("/friends/requests/:id/accept", a.AcceptFriendRequest)

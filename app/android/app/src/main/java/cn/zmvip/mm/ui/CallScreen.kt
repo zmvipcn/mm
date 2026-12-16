@@ -3,6 +3,7 @@ package cn.zmvip.mm.ui
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -33,12 +34,15 @@ import androidx.compose.material.icons.rounded.MicOff
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -62,15 +66,29 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.core.content.ContextCompat
 import cn.zmvip.mm.MainViewModel
+import cn.zmvip.mm.call.CallChannelState
+import cn.zmvip.mm.call.CallMode
 import cn.zmvip.mm.call.CallSession
 import cn.zmvip.mm.call.IncomingCall
+import cn.zmvip.mm.call.MediaPath
 import kotlinx.coroutines.delay
 import org.webrtc.RendererCommon
 import org.webrtc.SurfaceViewRenderer
 
-fun requiredCallPermissions(context: Context, video: Boolean): Array<String> {
+fun requiredCallPermissions(
+    context: Context,
+    video: Boolean,
+    mode: CallMode = CallMode.AUTO
+): Array<String> {
     val required = mutableListOf(Manifest.permission.RECORD_AUDIO)
     if (video) required.add(Manifest.permission.CAMERA)
+    if (mode == CallMode.P2P) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            required.add(Manifest.permission.NEARBY_WIFI_DEVICES)
+        } else {
+            required.add(Manifest.permission.ACCESS_FINE_LOCATION)
+        }
+    }
     return required.filter {
         ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
     }.toTypedArray()
@@ -133,6 +151,12 @@ private fun IncomingCallDialog(vm: MainViewModel, call: IncomingCall) {
                     fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "连接方式：${call.mode.label}",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
+                )
                 Spacer(Modifier.height(28.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -193,6 +217,8 @@ private fun ActiveCallScreen(vm: MainViewModel, call: CallSession) {
     val remoteVideo = vm.callManager.hasRemoteVideo.value
     val micMuted = vm.callManager.micMuted.value
     val speaker = vm.callManager.speakerOn.value
+    val channel = vm.callManager.channel.value
+    var showModePicker by remember { mutableStateOf(false) }
 
     Box(modifier = Modifier.fillMaxSize().background(Color(0xFF10131A))) {
         if (call.video) {
@@ -252,6 +278,8 @@ private fun ActiveCallScreen(vm: MainViewModel, call: CallSession) {
                     color = Color.White.copy(alpha = 0.8f),
                     fontSize = 14.sp
                 )
+                Spacer(Modifier.height(10.dp))
+                CallChannelChip(channel, enabled = call.connected) { showModePicker = true }
                 Spacer(Modifier.weight(1f))
             }
         }
@@ -269,6 +297,8 @@ private fun ActiveCallScreen(vm: MainViewModel, call: CallSession) {
                     color = Color.White.copy(alpha = 0.72f),
                     fontSize = 12.sp
                 )
+                Spacer(Modifier.height(6.dp))
+                CallChannelChip(channel, enabled = call.connected) { showModePicker = true }
             }
         }
 
@@ -308,6 +338,111 @@ private fun ActiveCallScreen(vm: MainViewModel, call: CallSession) {
                 background = Color(0xFFEF4444),
                 onClick = { vm.endCall() }
             )
+        }
+    }
+
+    if (showModePicker) {
+        CallModePickerDialog(
+            title = "切换连接方式",
+            selected = vm.callManager.mode.value,
+            hint = "切换会短暂中断通话，自动模式会优先选择局域网",
+            onDismiss = { showModePicker = false },
+            onConfirm = { mode ->
+                showModePicker = false
+                vm.switchCallMode(mode)
+            }
+        )
+    }
+}
+
+@Composable
+fun CallModePickerDialog(
+    title: String,
+    selected: CallMode,
+    hint: String,
+    onDismiss: () -> Unit,
+    onConfirm: (CallMode) -> Unit
+) {
+    var choice by remember(selected) { mutableStateOf(selected) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title, fontWeight = FontWeight.SemiBold) },
+        text = {
+            Column {
+                CallMode.entries.forEach { mode ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { choice = mode }
+                            .padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(selected = choice == mode, onClick = { choice = mode })
+                        Column(modifier = Modifier.padding(start = 4.dp)) {
+                            Text(mode.label, fontSize = 14.sp)
+                            Text(
+                                mode.description,
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+                if (hint.isNotBlank()) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        hint,
+                        fontSize = 11.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(choice) }) { Text("确定") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("取消") }
+        }
+    )
+}
+
+@Composable
+private fun CallChannelChip(
+    channel: CallChannelState,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    val color = when (channel.media) {
+        MediaPath.LAN -> Color(0xFF10B981)
+        MediaPath.CLOUD_P2P -> Color(0xFF3B82F6)
+        MediaPath.CLOUD_RELAY -> Color(0xFFF59E0B)
+        MediaPath.P2P -> Color(0xFF8B5CF6)
+        MediaPath.UNKNOWN -> Color(0xFF6B7280)
+    }
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(20.dp))
+            .background(Color.Black.copy(alpha = 0.28f))
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(7.dp)
+                .clip(CircleShape)
+                .background(color)
+        )
+        Spacer(Modifier.width(7.dp))
+        Text(
+            channel.summary,
+            color = Color.White.copy(alpha = 0.92f),
+            fontSize = 11.5.sp
+        )
+        if (enabled) {
+            Spacer(Modifier.width(6.dp))
+            Text("切换", color = Color.White.copy(alpha = 0.6f), fontSize = 10.5.sp)
         }
     }
 }
