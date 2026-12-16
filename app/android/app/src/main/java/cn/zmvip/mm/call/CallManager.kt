@@ -259,8 +259,19 @@ class CallManager(
             signaling = if (call.route == SignalRoute.LOCAL) SignalingPath.LOCAL else SignalingPath.CLOUD
         )
         sendSignal(CallSignal("accept", call.callId, call.conversationId, call.fromUid, call.media), call.route)
-        startTimeout(30_000) {
+        startTimeout(45_000) {
             if (session.value?.callId == call.callId && session.value?.connected != true) finish("接通超时", showToast = true)
+        }
+        scheduleLocalFallback(call.callId)
+    }
+
+    private fun scheduleLocalFallback(callId: String) {
+        scope.launch {
+            delay(4_000)
+            val current = session.value ?: return@launch
+            if (current.callId != callId || current.connected || current.route != SignalRoute.LOCAL) return@launch
+            if (!cloudConnected() || selfUid() >= current.peerUid) return@launch
+            initiateAutoSwitch(current, SignalRoute.CLOUD)
         }
     }
 
@@ -414,6 +425,10 @@ class CallManager(
                 updateSession { it.copy(status = "正在接通…") }
                 ensurePeer(current.video, current.route)
                 createOffer()
+                startTimeout(45_000) {
+                    if (session.value?.callId == callId && session.value?.connected != true) finish("接通超时", showToast = true)
+                }
+                scheduleLocalFallback(callId)
             }
 
             "offer" -> {
@@ -491,6 +506,12 @@ class CallManager(
             switching = true
         )
         ensurePeer(current.video, route)
+        startTimeout(45_000) {
+            val latest = session.value
+            if (latest?.callId == current.callId && latest.connected != true) {
+                finish("接通超时", showToast = true)
+            }
+        }
     }
 
     private suspend fun resolveRoute(peerUid: Int): SignalRoute? =
@@ -615,7 +636,11 @@ class CallManager(
 
     private fun sendSignal(signal: CallSignal, route: SignalRoute): Boolean = when (route) {
         SignalRoute.CLOUD -> sendCloudSignal(signal)
-        SignalRoute.LOCAL -> local.send(signal.targetUid, signal)
+        SignalRoute.LOCAL -> if (local.send(signal.targetUid, signal)) {
+            true
+        } else {
+            cloudConnected() && sendCloudSignal(signal)
+        }
     }
 
     private fun finish(reason: String, notifyPeer: Boolean = true, showToast: Boolean = false) {
@@ -682,21 +707,17 @@ class CallManager(
         if (peer != null) return
         ensureFactory()
         peerRoute = route
-        val iceServers = if (route == SignalRoute.CLOUD) {
-            listOf(
-                "stun:stun.l.google.com:19302",
-                "stun:stun.cloudflare.com:3478",
-                "stun:stun.miwifi.com:3478",
-                "stun:stun.qq.com:3478"
-            ).map { PeerConnection.IceServer.builder(it).createIceServer() } + listOf(
-                PeerConnection.IceServer.builder("turn:47.108.160.75:888?transport=tcp")
-                    .setUsername("mm")
-                    .setPassword("md0v2_FEsZpxWe1NzkALItGx")
-                    .createIceServer()
-            )
-        } else {
-            emptyList()
-        }
+        val iceServers = listOf(
+            "stun:stun.l.google.com:19302",
+            "stun:stun.cloudflare.com:3478",
+            "stun:stun.miwifi.com:3478",
+            "stun:stun.qq.com:3478"
+        ).map { PeerConnection.IceServer.builder(it).createIceServer() } + listOf(
+            PeerConnection.IceServer.builder("turn:47.108.160.75:888?transport=tcp")
+                .setUsername("mm")
+                .setPassword("md0v2_FEsZpxWe1NzkALItGx")
+                .createIceServer()
+        )
         val config = PeerConnection.RTCConfiguration(iceServers).apply {
             sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
             bundlePolicy = PeerConnection.BundlePolicy.MAXBUNDLE
