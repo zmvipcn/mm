@@ -514,36 +514,21 @@ class CallManager(
         }
     }
 
-    private suspend fun resolveRoute(peerUid: Int): SignalRoute? =
-        withContext(Dispatchers.IO) {
+    private suspend fun resolveRoute(peerUid: Int): SignalRoute? {
+        if (cloudConnected()) return SignalRoute.CLOUD
+        return withContext(Dispatchers.IO) {
             if (store.localCallKey(peerUid) == null) {
                 withTimeoutOrNull(2_000) { runCatching { refreshLocalKey(peerUid) } }
             }
-            if (local.ensureLink(peerUid, 800)) SignalRoute.LOCAL else if (cloudConnected()) SignalRoute.CLOUD else null
+            if (local.ensureLink(peerUid, 1_500)) SignalRoute.LOCAL else null
         }
+    }
 
     private fun routeFailureMessage(): String = "暂时无法建立通话，请检查网络或处于同一局域网/热点"
 
     private fun startRouteMonitor() {
         routeMonitorJob?.cancel()
-        routeMonitorJob = scope.launch {
-            while (isActive) {
-                delay(4_000)
-                val current = session.value ?: break
-                if (!current.connected || channel.value.switching) continue
-                if (selfUid() >= current.peerUid) continue
-                val localOk = withContext(Dispatchers.IO) {
-                    local.ensureLink(current.peerUid, 800)
-                }
-                val target = when {
-                    localOk -> SignalRoute.LOCAL
-                    cloudConnected() -> SignalRoute.CLOUD
-                    else -> current.route
-                }
-                if (target == current.route) continue
-                initiateAutoSwitch(current, target)
-            }
-        }
+        routeMonitorJob = null
     }
 
     private fun initiateAutoSwitch(current: CallSession, target: SignalRoute) {

@@ -1392,10 +1392,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             .build()
         val socket = ApiClient.wsHttp.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
+                if (ws != null && ws !== webSocket) {
+                    webSocket.close(1000, "stale")
+                    return
+                }
+                if (ws == null) ws = webSocket
+                if (ws !== webSocket) return
                 wsConnected = true
+                reconnectJob?.cancel()
+                reconnectJob = null
                 heartbeatJob?.cancel()
                 heartbeatJob = viewModelScope.launch {
-                    while (isActive) {
+                    while (isActive && ws === webSocket) {
                         delay(30_000)
                         webSocket.send("""{"type":"ping"}""")
                     }
@@ -1418,9 +1426,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun socketDown(socket: WebSocket) {
-        if (ws === socket) ws = null
+        if (ws !== socket) return
+        ws = null
         wsConnected = false
         heartbeatJob?.cancel()
+        heartbeatJob = null
         if (!manualClose && user != null) scheduleReconnect()
     }
 
