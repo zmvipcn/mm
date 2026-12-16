@@ -18,8 +18,8 @@ android {
         applicationId = "cn.zmvip.mm"
         minSdk = 24
         targetSdk = 34
-        versionCode = 27
-        versionName = "1.0.26"
+        versionCode = 28
+        versionName = "1.0.27"
         vectorDrawables.useSupportLibrary = true
     }
 
@@ -81,6 +81,7 @@ dependencies {
     implementation("io.coil-kt:coil-compose:2.6.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.google.code.gson:gson:2.11.0")
+    implementation("io.github.webrtc-sdk:android:125.6422.07")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

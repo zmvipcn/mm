@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cn.zmvip.mm.ui.BrandGradient
 import cn.zmvip.mm.ui.BrowserScreen
+import cn.zmvip.mm.ui.CallOverlay
 import cn.zmvip.mm.ui.ChatScreen
 import cn.zmvip.mm.ui.ConversationInfoScreen
 import cn.zmvip.mm.ui.LoginScreen
@@ -114,31 +115,33 @@ private fun MMApp(vm: MainViewModel) {
         }
     }
 
-    val currentUrl = browserUrl
-    if (currentUrl != null) {
-        BrowserScreen(initialUrl = currentUrl, onClose = { browserUrl = null })
-        return
-    }
-
-    when {
-        vm.booting -> SplashScreen()
-        vm.showLoginScreen || vm.user == null -> LoginScreen(
-            vm = vm,
-            adding = vm.addingAccount,
-            onCancel = { vm.cancelAddAccount() }
-        )
-        vm.active != null && vm.infoOpen -> ConversationInfoScreen(
-            vm = vm,
-            onClose = { vm.closeInfo() },
-            onOpenChat = { vm.enterChatFromInfo() },
-            onOpenUrl = openUrl
-        )
-        vm.active != null -> ChatScreen(
-            vm,
-            onOpenUrl = openUrl,
-            onOpenInfo = { vm.openChatInfo() }
-        )
-        else -> MainScreen(vm, onOpenUrl = openUrl)
+    Box(modifier = Modifier.fillMaxSize()) {
+        val currentUrl = browserUrl
+        if (currentUrl != null) {
+            BrowserScreen(initialUrl = currentUrl, onClose = { browserUrl = null })
+        } else {
+            when {
+                vm.booting -> SplashScreen()
+                vm.showLoginScreen || vm.user == null -> LoginScreen(
+                    vm = vm,
+                    adding = vm.addingAccount,
+                    onCancel = { vm.cancelAddAccount() }
+                )
+                vm.active != null && vm.infoOpen -> ConversationInfoScreen(
+                    vm = vm,
+                    onClose = { vm.closeInfo() },
+                    onOpenChat = { vm.enterChatFromInfo() },
+                    onOpenUrl = openUrl
+                )
+                vm.active != null -> ChatScreen(
+                    vm,
+                    onOpenUrl = openUrl,
+                    onOpenInfo = { vm.openChatInfo() }
+                )
+                else -> MainScreen(vm, onOpenUrl = openUrl)
+            }
+        }
+        CallOverlay(vm)
     }
 }
 

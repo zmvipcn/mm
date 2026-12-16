@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.widget.MediaController
+import android.widget.Toast
 import android.widget.VideoView
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -43,6 +44,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Close
@@ -55,6 +57,7 @@ import androidx.compose.material.icons.rounded.InsertDriveFile
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Send
+import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -147,6 +150,30 @@ fun ChatScreen(vm: MainViewModel, onOpenUrl: (String) -> Unit, onOpenInfo: () ->
         ActivityResultContracts.RequestMultiplePermissions()
     ) {
         showAlbum = true
+    }
+    var pendingVideoCall by remember { mutableStateOf<Boolean?>(null) }
+    val callPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { result ->
+        val video = pendingVideoCall
+        pendingVideoCall = null
+        if (video != null) {
+            if (result.values.all { it }) {
+                vm.startCall(video)
+            } else {
+                Toast.makeText(context, "需要麦克风或摄像头权限才能通话", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    fun startCall(video: Boolean) {
+        val missing = requiredCallPermissions(context, video)
+        if (missing.isEmpty()) {
+            vm.startCall(video)
+        } else {
+            pendingVideoCall = video
+            callPermissionLauncher.launch(missing)
+        }
     }
 
     fun openAlbum() {
@@ -249,6 +276,24 @@ fun ChatScreen(vm: MainViewModel, onOpenUrl: (String) -> Unit, onOpenInfo: () ->
                             fontSize = 9.5.sp,
                             maxLines = 1
                         )
+                    }
+                    if (!conversation.isGroup && !conversation.isSubscription) {
+                        CompactIconButton(onClick = { startCall(false) }, size = 30.dp) {
+                            Icon(
+                                Icons.Rounded.Call,
+                                contentDescription = "语音通话",
+                                tint = Color.White,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        CompactIconButton(onClick = { startCall(true) }, size = 30.dp) {
+                            Icon(
+                                Icons.Rounded.Videocam,
+                                contentDescription = "视频通话",
+                                tint = Color.White,
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
                     }
                     CompactIconButton(onClick = onOpenInfo, size = 30.dp) {
                         Icon(

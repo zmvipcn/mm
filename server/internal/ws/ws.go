@@ -16,11 +16,21 @@ type Event struct {
 	Data interface{} `json:"data,omitempty"`
 }
 
+type CallSignal struct {
+	CallID         string
+	ConversationID int64
+	TargetUID      int
+	Action         string
+	Media          string
+	Payload        json.RawMessage
+}
+
 type Hub struct {
 	mu       sync.RWMutex
 	clients  map[int]map[*Client]bool
 	Cache    *cache.Cache
 	OnTyping func(uid int, conversationID int64)
+	OnCall   func(uid int, signal CallSignal)
 }
 
 func NewHub(c *cache.Cache) *Hub {
@@ -66,8 +76,8 @@ func (h *Hub) SendToUser(uid int, event Event) {
 	if err != nil {
 		return
 	}
-	h.mu.RLock()
-	defer h.mu.RUnlock()
+	h.mu.Lock()
+	defer h.mu.Unlock()
 	for c := range h.clients[uid] {
 		select {
 		case c.Send <- raw:
@@ -111,7 +121,7 @@ func (c *Client) readPump() {
 		c.Hub.Remove(c)
 		c.Conn.Close()
 	}()
-	c.Conn.SetReadLimit(8192)
+	c.Conn.SetReadLimit(64 << 10)
 	_ = c.Conn.SetReadDeadline(time.Now().Add(90 * time.Second))
 	c.Conn.SetPongHandler(func(string) error {
 		_ = c.Conn.SetReadDeadline(time.Now().Add(90 * time.Second))
@@ -123,8 +133,13 @@ func (c *Client) readPump() {
 			return
 		}
 		var msg struct {
-			Type           string `json:"type"`
-			ConversationID int64  `json:"conversation_id"`
+			Type           string          `json:"type"`
+			ConversationID int64           `json:"conversation_id"`
+			CallID         string          `json:"call_id"`
+			TargetUID      int             `json:"target_uid"`
+			Action         string          `json:"action"`
+			Media          string          `json:"media"`
+			Payload        json.RawMessage `json:"payload"`
 		}
 		if err := json.Unmarshal(raw, &msg); err != nil {
 			continue
@@ -136,6 +151,17 @@ func (c *Client) readPump() {
 		case "typing":
 			if c.Hub.OnTyping != nil && msg.ConversationID > 0 {
 				c.Hub.OnTyping(c.UID, msg.ConversationID)
+			}
+		case "call":
+			if c.Hub.OnCall != nil && msg.TargetUID > 0 && msg.ConversationID > 0 && msg.CallID != "" {
+				c.Hub.OnCall(c.UID, CallSignal{
+					CallID:         msg.CallID,
+					ConversationID: msg.ConversationID,
+					TargetUID:      msg.TargetUID,
+					Action:         msg.Action,
+					Media:          msg.Media,
+					Payload:        msg.Payload,
+				})
 			}
 		}
 	}

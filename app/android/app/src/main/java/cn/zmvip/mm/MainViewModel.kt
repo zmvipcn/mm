@@ -8,6 +8,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import cn.zmvip.mm.call.CallManager
+import cn.zmvip.mm.call.CallSignal
 import cn.zmvip.mm.data.ApiClient
 import cn.zmvip.mm.data.AppRelease
 import cn.zmvip.mm.data.ApiException
@@ -27,6 +29,7 @@ import cn.zmvip.mm.data.User
 import cn.zmvip.mm.data.UserContacts
 import cn.zmvip.mm.data.Wallet
 import cn.zmvip.mm.data.WalletTransaction
+import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -48,6 +51,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = MmRepository(store)
     private val updater = UpdateDownloader(app)
     private val cache = LocalCache(app)
+    val callManager = CallManager(app.applicationContext, ::emitCallSignal)
 
     var booting by mutableStateOf(true)
         private set
@@ -779,6 +783,74 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         infoOpen = true
     }
 
+    fun startCall(video: Boolean) {
+        val conversation = active ?: return
+        if (conversation.isGroup || conversation.isSubscription) {
+            error = "仅支持与好友一对一通话"
+            return
+        }
+        val me = user ?: return
+        if (callManager.session.value != null || callManager.incoming.value != null) {
+            error = "当前正在通话中"
+            return
+        }
+        if (!wsConnected) {
+            error = "即时通讯未连接，请稍后重试"
+            return
+        }
+        val peer = conversation.peer
+            ?: conversation.members?.firstOrNull { it.uid != me.uid }
+            ?: return
+        error = null
+        callManager.startOutgoing(
+            peerUid = peer.uid,
+            conversationId = conversation.id,
+            peerName = peer.displayName,
+            peerAvatar = peer.avatar,
+            selfName = me.displayName,
+            selfAvatar = me.avatar,
+            video = video
+        )
+    }
+
+    fun acceptIncomingCall() {
+        val call = callManager.incoming.value ?: return
+        if (active?.id != call.conversationId) {
+            openConversationById(call.conversationId)
+        }
+        callManager.acceptIncoming()
+    }
+
+    fun rejectIncomingCall() {
+        callManager.rejectIncoming()
+    }
+
+    fun endCall() {
+        callManager.hangup()
+    }
+
+    fun toggleCallMute(): Boolean = callManager.toggleMute()
+
+    fun toggleCallSpeaker(): Boolean = callManager.toggleSpeaker()
+
+    fun switchCallCamera() {
+        callManager.switchCamera()
+    }
+
+    private fun emitCallSignal(signal: CallSignal): Boolean {
+        val socket = ws ?: return false
+        val root = JsonObject().apply {
+            addProperty("type", "call")
+            addProperty("call_id", signal.callId)
+            addProperty("conversation_id", signal.conversationId)
+            addProperty("target_uid", signal.targetUid)
+            addProperty("action", signal.action)
+            addProperty("media", signal.media)
+            add("payload", signal.payload)
+        }
+        return socket.send(root.toString())
+    }
+
     fun closeInfo() {
         if (infoFromContacts) {
             closeConversation()
@@ -1355,6 +1427,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun disconnectWs() {
+        callManager.reset()
         manualClose = true
         heartbeatJob?.cancel()
         reconnectJob?.cancel()
@@ -1398,6 +1471,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 cacheConversations()
             }
 
+            "call" -> {
+                if (data == null || data.isJsonNull || !data.isJsonObject) return
+                callManager.onSignal(data.asJsonObject)
+            }
+
             "typing" -> {
                 if (data == null || data.isJsonNull) return
                 val obj = data.asJsonObject
@@ -1438,6 +1516,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     override fun onCleared() {
         disconnectWs()
+        callManager.dispose()
         super.onCleared()
     }
 }

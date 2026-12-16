@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/json"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -57,6 +58,52 @@ func (a *App) ServeWS(c *gin.Context) {
 		a.Hub.SendToUsers(targets, ws.Event{Type: "typing", Data: gin.H{
 			"conversation_id": conversationID,
 			"user_uid":        uid,
+		}})
+	}
+	a.Hub.OnCall = func(uid int, signal ws.CallSignal) {
+		if signal.TargetUID == uid {
+			return
+		}
+		switch signal.Action {
+		case "invite", "accept", "offer", "answer", "ice", "reject", "busy", "hangup", "cancel", "end":
+		default:
+			return
+		}
+		if signal.Media != "" && signal.Media != "audio" && signal.Media != "video" {
+			return
+		}
+		member, _, err := a.isConversationMember(signal.ConversationID, uid)
+		if err != nil || !member {
+			return
+		}
+		targetMember, _, err := a.isConversationMember(signal.ConversationID, signal.TargetUID)
+		if err != nil || !targetMember {
+			return
+		}
+		payload := json.RawMessage(signal.Payload)
+		if len(payload) == 0 || !json.Valid(payload) {
+			payload = json.RawMessage("{}")
+		}
+		if !a.Hub.IsOnline(signal.TargetUID) {
+			if signal.Action == "invite" {
+				a.Hub.SendToUser(uid, ws.Event{Type: "call", Data: gin.H{
+					"call_id":         signal.CallID,
+					"conversation_id": signal.ConversationID,
+					"from_uid":        signal.TargetUID,
+					"action":          "unavailable",
+					"media":           signal.Media,
+					"payload":         json.RawMessage("{}"),
+				}})
+			}
+			return
+		}
+		a.Hub.SendToUser(signal.TargetUID, ws.Event{Type: "call", Data: gin.H{
+			"call_id":         signal.CallID,
+			"conversation_id": signal.ConversationID,
+			"from_uid":        uid,
+			"action":          signal.Action,
+			"media":           signal.Media,
+			"payload":         payload,
 		}})
 	}
 	client := ws.NewClient(a.Hub, claims.UID, conn)
