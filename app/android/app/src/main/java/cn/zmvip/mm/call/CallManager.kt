@@ -182,21 +182,45 @@ class CallManager(
                 showToastMessage(routeFailureMessage(selectedMode))
                 return@launch
             }
-            pendingOutgoing = current.copy(route = route)
             val payload = JsonObject().apply {
                 addProperty("from_name", selfName)
                 addProperty("mode", selectedMode.key)
                 if (!selfAvatar.isNullOrBlank()) addProperty("from_avatar", selfAvatar)
             }
-            if (!sendSignal(CallSignal("invite", callId, conversationId, peerUid, pending.media, payload), route)) {
-                pendingOutgoing = null
-                showToastMessage("网络未连接，无法发起通话")
-                return@launch
-            }
-            startTimeout(8_000) {
-                if (pendingOutgoing?.callId == callId) {
+            var activeRoute = route
+            if (!sendSignal(CallSignal("invite", callId, conversationId, peerUid, pending.media, payload), activeRoute)) {
+                if (activeRoute == SignalRoute.LOCAL && cloudConnected()) {
+                    activeRoute = SignalRoute.CLOUD
+                    if (!sendSignal(CallSignal("invite", callId, conversationId, peerUid, pending.media, payload), activeRoute)) {
+                        pendingOutgoing = null
+                        showToastMessage("网络未连接，无法发起通话")
+                        return@launch
+                    }
+                } else {
                     pendingOutgoing = null
-                    showToastMessage("呼叫失败，请确认对方在线")
+                    showToastMessage("网络未连接，无法发起通话")
+                    return@launch
+                }
+            }
+            pendingOutgoing = null
+            session.value = CallSession(
+                callId = callId,
+                peerUid = peerUid,
+                conversationId = conversationId,
+                peerName = peerName,
+                peerAvatar = peerAvatar,
+                video = video,
+                outgoing = true,
+                mode = selectedMode,
+                route = activeRoute,
+                status = if (video) "正在呼叫视频通话…" else "正在呼叫语音通话…"
+            )
+            channel.value = CallChannelState(
+                signaling = if (activeRoute == SignalRoute.LOCAL) SignalingPath.LOCAL else SignalingPath.CLOUD
+            )
+            startTimeout(45_000) {
+                if (session.value?.callId == callId && session.value?.connected != true) {
+                    finish("无人接听", showToast = true)
                 }
             }
         }
@@ -324,6 +348,13 @@ class CallManager(
             }
 
             "ringing" -> {
+                val current = session.value
+                if (current != null && current.callId == callId && current.outgoing) {
+                    updateSession {
+                        it.copy(status = if (it.video) "正在呼叫视频通话…" else "正在呼叫语音通话…")
+                    }
+                    return
+                }
                 val pending = pendingOutgoing ?: return
                 if (pending.callId != callId) return
                 pendingOutgoing = null
@@ -652,7 +683,12 @@ class CallManager(
                 "stun:stun.cloudflare.com:3478",
                 "stun:stun.miwifi.com:3478",
                 "stun:stun.qq.com:3478"
-            ).map { PeerConnection.IceServer.builder(it).createIceServer() }
+            ).map { PeerConnection.IceServer.builder(it).createIceServer() } + listOf(
+                PeerConnection.IceServer.builder("turn:47.108.160.75:888?transport=tcp")
+                    .setUsername("mm")
+                    .setPassword("md0v2_FEsZpxWe1NzkALItGx")
+                    .createIceServer()
+            )
         } else {
             emptyList()
         }

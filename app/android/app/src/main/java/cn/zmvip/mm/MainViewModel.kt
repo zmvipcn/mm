@@ -810,8 +810,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             error = "当前正在通话中"
             return
         }
-        if (!wsConnected) {
-            error = "即时通讯未连接，请稍后重试"
+        if (mode == CallMode.CLOUD && !wsConnected) {
+            error = "云端未连接，请检查网络"
             return
         }
         val peer = conversation.peer
