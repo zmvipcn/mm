@@ -102,24 +102,15 @@ public class SettingsNewActivity extends BaseActivity {
     
     private void setupListeners() {
         if (llProfile != null) {
-            llProfile.setOnClickListener(v -> {
-                Intent intent = new Intent(this, ProfileActivity.class);
-                startActivity(intent);
-            });
+            llProfile.setOnClickListener(v -> MmCenter.open(this, "个人资料"));
         }
         
         if (llChangePassword != null) {
-            llChangePassword.setOnClickListener(v -> {
-                Intent intent = new Intent(this, ChangePasswordActivity.class);
-                startActivity(intent);
-            });
+            llChangePassword.setOnClickListener(v -> MmCenter.open(this, "账号安全"));
         }
         
         if (llSecondPassword != null) {
-            llSecondPassword.setOnClickListener(v -> {
-                Intent intent = new Intent(this, SecondPasswordActivity.class);
-                startActivity(intent);
-            });
+            llSecondPassword.setOnClickListener(v -> MmCenter.open(this, "账号安全"));
         }
         
         if (llScreenSettings != null) {

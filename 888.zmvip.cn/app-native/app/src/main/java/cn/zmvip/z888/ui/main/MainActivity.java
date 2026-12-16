@@ -204,10 +204,7 @@ public class MainActivity extends BaseActivity {
     }
     
     private void openMmCenter() {
-        Intent intent = new Intent(this, WebViewActivity.class);
-        intent.putExtra("url", "https://mm.zmvip.cn");
-        intent.putExtra("title", "MM 用户中心");
-        startActivity(intent);
+        cn.zmvip.z888.ui.profile.MmCenter.open(this, "MM 用户中心");
     }
     
     private void showAddMenu() {

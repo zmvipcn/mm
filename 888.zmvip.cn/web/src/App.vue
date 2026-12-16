@@ -3085,10 +3085,11 @@ onMounted(loadMe)
           <div class="panel soft">
             <p class="eyebrow">ACCOUNT RULES</p>
             <h2>账号由 MM 管理</h2>
-            <p class="muted">888 新站不提供独立注册、手机号或邮箱修改。昵称、头像、密码与好友关系请在 MM 客户端维护，888 登录时实时读取。</p>
+            <p class="muted">888 新站不提供独立注册、手机号或邮箱修改。昵称、头像、密码与好友关系请在 MM 用户中心维护，888 登录时实时读取。</p>
             <p class="muted">Android 客户端 v3.0.0 · arm64 · 支持基金管理、对外投资、详情与反馈。M888 系统版为独立安装包，可与 Android 版并存。</p>
             <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
-              <a class="button primary" href="/downloads/mm888-android-latest.apk">下载 Android APP</a>
+              <a class="button primary" href="https://mm.zmvip.cn/settings" target="_blank" rel="noopener">前往 MM 用户中心修改资料</a>
+              <a class="button ghost" href="/downloads/mm888-android-latest.apk">下载 Android APP</a>
               <a class="button ghost" href="/downloads/m888-android-latest.apk">下载 M888 系统版</a>
               <button class="button ghost" type="button" @click="logout">退出当前账号</button>
             </div>

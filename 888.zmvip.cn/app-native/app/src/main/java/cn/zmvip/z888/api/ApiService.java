@@ -385,6 +385,13 @@ public class ApiService {
         if (!TextUtils.isEmpty(token)) {
             PreferenceManager.setToken(token);
         }
+        String mmToken = str(data, "mm_token");
+        if (!TextUtils.isEmpty(mmToken)) {
+            PreferenceManager.setMmToken(mmToken);
+        }
+        if (data.has("mm_user") && data.get("mm_user").isJsonObject()) {
+            PreferenceManager.setMmUser(data.get("mm_user").toString());
+        }
         JsonObject out = new JsonObject();
         out.add("user", userToOld(data.has("user") && data.get("user").isJsonObject()
                 ? data.getAsJsonObject("user") : new JsonObject()));

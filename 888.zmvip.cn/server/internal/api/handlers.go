@@ -47,7 +47,7 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.ensureProfile(r.Context(), result.User)
-	ok(w, map[string]any{"token": token, "user": result.User})
+	ok(w, map[string]any{"token": token, "user": result.User, "mm_token": result.Token, "mm_user": result.User})
 }
 
 func (a *App) me(w http.ResponseWriter, r *http.Request) {

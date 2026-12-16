@@ -135,7 +135,7 @@
                     android:id="@+id/tvWebsite"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="https://888x.zmvip.cn"
+                    android:text="https://888.zmvip.cn"
                     android:textColor="@color/primary"
                     android:textSize="14sp"
                     android:layout_marginTop="8dp"

@@ -123,7 +123,7 @@ public class AboutActivity extends BaseActivity {
         if (tvWebsite != null) {
             tvWebsite.setOnClickListener(v -> {
                 Intent intent = new Intent(AboutActivity.this, cn.zmvip.z888.ui.main.WebViewActivity.class);
-                intent.putExtra("url", "https://888x.zmvip.cn");
+                intent.putExtra("url", "https://888.zmvip.cn");
                 intent.putExtra("title", "官方网站");
                 startActivity(intent);
             });

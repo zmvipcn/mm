@@ -73,6 +73,14 @@
                 android:orientation="vertical"
                 android:padding="16dp">
                 
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="个人资料由 MM 统一管理，如需修改请前往 MM 用户中心。"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="13sp"
+                    android:layout_marginBottom="8dp" />
+
                 <com.google.android.material.textfield.TextInputLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -98,7 +106,9 @@
                     <com.google.android.material.textfield.TextInputEditText
                         android:id="@+id/etRealName"
                         android:layout_width="match_parent"
-                        android:layout_height="wrap_content" />
+                        android:layout_height="wrap_content"
+                        android:enabled="false"
+                        android:focusable="false" />
                 
                 </com.google.android.material.textfield.TextInputLayout>
                 
@@ -115,6 +125,8 @@
                         android:id="@+id/etSignature"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:enabled="false"
+                        android:focusable="false"
                         android:gravity="top"
                         android:minLines="3"
                         android:maxLines="5"
@@ -122,19 +134,11 @@
                 
                 </com.google.android.material.textfield.TextInputLayout>
                 
-                <ProgressBar
-                    android:id="@+id/progressBar"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_gravity="center"
-                    android:layout_marginTop="16dp"
-                    android:visibility="gone" />
-                
                 <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnSaveProfile"
+                    android:id="@+id/btnOpenMmCenter"
                     android:layout_width="match_parent"
                     android:layout_height="@dimen/button_height"
-                    android:text="保存"
+                    android:text="前往 MM 用户中心修改资料"
                     style="@style/ButtonPrimary"
                     android:layout_marginTop="16dp" />
             

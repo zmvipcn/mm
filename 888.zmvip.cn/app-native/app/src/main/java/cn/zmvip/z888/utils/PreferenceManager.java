@@ -490,6 +490,52 @@ public class PreferenceManager {
         return "";
     }
     
+    public static void setMmToken(String token) {
+        try {
+            SharedPreferences prefs = getPreferences();
+            if (prefs != null) {
+                prefs.edit().putString("mm_token", token == null ? "" : token).apply();
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "setMmToken失败", e);
+        }
+    }
+
+    public static String getMmToken() {
+        try {
+            SharedPreferences prefs = getPreferences();
+            if (prefs != null) {
+                return prefs.getString("mm_token", "");
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "getMmToken失败", e);
+        }
+        return "";
+    }
+
+    public static void setMmUser(String userJson) {
+        try {
+            SharedPreferences prefs = getPreferences();
+            if (prefs != null) {
+                prefs.edit().putString("mm_user", userJson == null ? "" : userJson).apply();
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "setMmUser失败", e);
+        }
+    }
+
+    public static String getMmUser() {
+        try {
+            SharedPreferences prefs = getPreferences();
+            if (prefs != null) {
+                return prefs.getString("mm_user", "");
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "getMmUser失败", e);
+        }
+        return "";
+    }
+
     public static void setLoggedIn(boolean loggedIn) {
         try {
             SharedPreferences prefs = getPreferences();

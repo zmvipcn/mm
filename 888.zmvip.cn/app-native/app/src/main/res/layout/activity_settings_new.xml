@@ -183,6 +183,16 @@
             
             </LinearLayout>
             
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="个人资料、登录密码与交易密码均由 MM 用户中心统一管理，点击上方条目将跳转修改。"
+                android:textSize="12sp"
+                android:textColor="@color/text_hint"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
+                android:paddingTop="8dp" />
+
             <View
                 android:layout_width="match_parent"
                 android:layout_height="12dp" />
