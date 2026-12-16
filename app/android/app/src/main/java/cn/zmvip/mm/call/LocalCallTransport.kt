@@ -270,6 +270,7 @@ class LocalCallTransport(
                     val inet = address.address as? Inet4Address ?: continue
                     address.broadcast?.let { targets.add(it) }
                     broadcastAddress(inet, address.networkPrefixLength)?.let { targets.add(it) }
+                    gatewayAddress(inet, address.networkPrefixLength)?.let { targets.add(it) }
                 }
             }
         }
@@ -278,6 +279,26 @@ class LocalCallTransport(
                 udp?.send(DatagramPacket(bytes, bytes.size, target, UDP_PORT))
             }
         }
+    }
+
+    private fun gatewayAddress(address: Inet4Address, prefix: Short): InetAddress? {
+        val raw = address.address
+        if (raw.size != 4) return null
+        val bits = prefix.toInt().coerceIn(0, 32)
+        val mask = if (bits == 0) 0 else (-1 shl (32 - bits))
+        val network = (((raw[0].toInt() and 0xff) shl 24) or
+            ((raw[1].toInt() and 0xff) shl 16) or
+            ((raw[2].toInt() and 0xff) shl 8) or
+            (raw[3].toInt() and 0xff)) and mask
+        if (bits >= 31) return null
+        val gateway = network + 1
+        val bytes = byteArrayOf(
+            ((gateway ushr 24) and 0xff).toByte(),
+            ((gateway ushr 16) and 0xff).toByte(),
+            ((gateway ushr 8) and 0xff).toByte(),
+            (gateway and 0xff).toByte()
+        )
+        return runCatching { InetAddress.getByAddress(bytes) }.getOrNull()
     }
 
     private fun broadcastAddress(address: Inet4Address, prefix: Short): InetAddress? {

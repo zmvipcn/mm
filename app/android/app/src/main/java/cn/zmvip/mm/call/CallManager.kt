@@ -148,6 +148,7 @@ class CallManager(
     private var routeMonitorJob: Job? = null
     private var peerRoute = SignalRoute.CLOUD
     private var pendingOutgoing: PendingOutgoing? = null
+    private var inviteFallbackJob: Job? = null
     private var ringtone: Ringtone? = null
     private var audioConfigured = false
     private var previousAudioMode = AudioManager.MODE_NORMAL
@@ -219,6 +220,28 @@ class CallManager(
                     finish("无人接听", showToast = true)
                 }
             }
+            if (activeRoute == SignalRoute.LOCAL) {
+                scheduleInviteFallback(callId, peerUid, conversationId, pending.media, payload)
+            }
+        }
+    }
+
+    private fun scheduleInviteFallback(
+        callId: String,
+        peerUid: Int,
+        conversationId: Long,
+        media: String,
+        payload: JsonObject
+    ) {
+        inviteFallbackJob?.cancel()
+        inviteFallbackJob = scope.launch {
+            delay(1_600)
+            val current = session.value ?: return@launch
+            if (current.callId != callId || current.connected || current.route != SignalRoute.LOCAL) return@launch
+            if (!cloudConnected()) return@launch
+            if (!sendCloudSignal(CallSignal("invite", callId, conversationId, peerUid, media, payload))) return@launch
+            session.value = current.copy(route = SignalRoute.CLOUD, status = "正在接通…")
+            channel.value = CallChannelState(signaling = SignalingPath.CLOUD)
         }
     }
 
@@ -348,7 +371,16 @@ class CallManager(
                 val activeIncoming = incoming.value?.takeIf { now - it.createdAt < 65_000 }
                 val activePending = pendingOutgoing?.takeIf { now - it.createdAt < 20_000 }
                 if (activeSession != null || activeIncoming != null || activePending != null) {
-                    if (activeSession?.callId == callId || activeIncoming?.callId == callId) return
+                    if (activeIncoming?.callId == callId) {
+                        if (activeIncoming.route != route) {
+                            incoming.value = activeIncoming.copy(route = route)
+                            channel.value = CallChannelState(
+                                signaling = if (route == SignalRoute.LOCAL) SignalingPath.LOCAL else SignalingPath.CLOUD
+                            )
+                        }
+                        return
+                    }
+                    if (activeSession?.callId == callId) return
                     sendSignal(CallSignal("busy", callId, conversationId, fromUid, media), route)
                     return
                 }
@@ -376,6 +408,9 @@ class CallManager(
                     route = route
                 )
                 startRingtone()
+                if (route == SignalRoute.LOCAL) {
+                    sendSignal(CallSignal("ringing", callId, conversationId, fromUid, media), SignalRoute.LOCAL)
+                }
                 startTimeout(60_000) {
                     if (incoming.value?.callId == callId) {
                         sendSignal(CallSignal("reject", callId, conversationId, fromUid, media), route)
@@ -388,8 +423,9 @@ class CallManager(
             "ringing" -> {
                 val current = session.value
                 if (current != null && current.callId == callId && current.outgoing) {
+                    inviteFallbackJob?.cancel()
                     updateSession {
-                        it.copy(status = if (it.video) "正在呼叫视频通话…" else "正在呼叫语音通话…")
+                        it.copy(status = if (it.video) "对方已响铃…" else "对方已响铃…")
                     }
                     return
                 }
@@ -422,6 +458,7 @@ class CallManager(
             "accept" -> {
                 val current = session.value ?: return
                 if (current.callId != callId || !current.outgoing || current.peerUid != fromUid) return
+                inviteFallbackJob?.cancel()
                 updateSession { it.copy(status = "正在接通…") }
                 ensurePeer(current.video, current.route)
                 createOffer()
@@ -514,15 +551,17 @@ class CallManager(
         }
     }
 
-    private suspend fun resolveRoute(peerUid: Int): SignalRoute? {
-        if (cloudConnected()) return SignalRoute.CLOUD
-        return withContext(Dispatchers.IO) {
+    private suspend fun resolveRoute(peerUid: Int): SignalRoute? =
+        withContext(Dispatchers.IO) {
             if (store.localCallKey(peerUid) == null) {
-                withTimeoutOrNull(2_000) { runCatching { refreshLocalKey(peerUid) } }
+                withTimeoutOrNull(1_500) { runCatching { refreshLocalKey(peerUid) } }
             }
-            if (local.ensureLink(peerUid, 1_500)) SignalRoute.LOCAL else null
+            when {
+                local.ensureLink(peerUid, 900) -> SignalRoute.LOCAL
+                cloudConnected() -> SignalRoute.CLOUD
+                else -> null
+            }
         }
-    }
 
     private fun routeFailureMessage(): String = "暂时无法建立通话，请检查网络或处于同一局域网/热点"
 
@@ -565,6 +604,8 @@ class CallManager(
 
     fun reset() {
         timeoutJob?.cancel()
+        inviteFallbackJob?.cancel()
+        inviteFallbackJob = null
         switchTimeoutJob?.cancel()
         statsJob?.cancel()
         statsJob = null
@@ -681,7 +722,11 @@ class CallManager(
         )
         val egl = ensureEglBase()
         audioModule = JavaAudioDeviceModule.builder(context).createAudioDeviceModule()
+        val factoryOptions = PeerConnectionFactory.Options().apply {
+            disableNetworkMonitor = true
+        }
         factory = PeerConnectionFactory.builder()
+            .setOptions(factoryOptions)
             .setAudioDeviceModule(audioModule)
             .setVideoEncoderFactory(DefaultVideoEncoderFactory(egl.eglBaseContext, true, true))
             .setVideoDecoderFactory(DefaultVideoDecoderFactory(egl.eglBaseContext))
@@ -698,16 +743,20 @@ class CallManager(
             "stun:stun.miwifi.com:3478",
             "stun:stun.qq.com:3478"
         ).map { PeerConnection.IceServer.builder(it).createIceServer() } + listOf(
-            PeerConnection.IceServer.builder("turn:47.108.160.75:888?transport=tcp")
+            "turn:47.108.160.75:888?transport=udp",
+            "turn:47.108.160.75:888?transport=tcp"
+        ).map {
+            PeerConnection.IceServer.builder(it)
                 .setUsername("mm")
                 .setPassword("md0v2_FEsZpxWe1NzkALItGx")
                 .createIceServer()
-        )
+        }
         val config = PeerConnection.RTCConfiguration(iceServers).apply {
             sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
             bundlePolicy = PeerConnection.BundlePolicy.MAXBUNDLE
             rtcpMuxPolicy = PeerConnection.RtcpMuxPolicy.REQUIRE
             iceTransportsType = PeerConnection.IceTransportsType.ALL
+            tcpCandidatePolicy = PeerConnection.TcpCandidatePolicy.ENABLED
             continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_CONTINUALLY
         }
         peer = factory?.createPeerConnection(config, peerObserver)
