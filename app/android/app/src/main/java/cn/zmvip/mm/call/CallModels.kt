@@ -1,13 +1,10 @@
 package cn.zmvip.mm.call
 
 enum class CallMode(val key: String, val label: String, val description: String) {
-    AUTO("auto", "自动", "优先局域网，失败自动切换云端"),
-    LAN("lan", "仅局域网/热点", "不经过云端，同一网络内直连"),
-    CLOUD("cloud", "仅云端", "通过服务器建立连接，适合异地通话"),
-    P2P("p2p", "仅 Wi-Fi 直连", "不连路由器，双方靠近后直连");
+    AUTO("auto", "自动", "优先局域网/热点，否则自动切换云端");
 
     companion object {
-        fun fromKey(key: String?): CallMode = entries.firstOrNull { it.key == key } ?: AUTO
+        fun fromKey(key: String?): CallMode = AUTO
     }
 }
 
@@ -20,8 +17,7 @@ enum class MediaPath {
     UNKNOWN,
     LAN,
     CLOUD_P2P,
-    CLOUD_RELAY,
-    P2P
+    CLOUD_RELAY
 }
 
 enum class SignalingPath {
@@ -38,10 +34,9 @@ data class CallChannelState(
 ) {
     val mediaLabel: String
         get() = when (media) {
-            MediaPath.LAN -> "局域网直连"
-            MediaPath.CLOUD_P2P -> "云端 P2P"
+            MediaPath.LAN -> "局域网/热点"
+            MediaPath.CLOUD_P2P -> "云端直连"
             MediaPath.CLOUD_RELAY -> "云端中继"
-            MediaPath.P2P -> "Wi-Fi 直连"
             MediaPath.UNKNOWN -> "正在连接"
         }
 

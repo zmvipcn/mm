@@ -100,7 +100,6 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.FileProvider
 import cn.zmvip.mm.MainViewModel
-import cn.zmvip.mm.call.CallMode
 import cn.zmvip.mm.data.ApiClient
 import cn.zmvip.mm.data.Message
 import coil.compose.AsyncImage
@@ -153,8 +152,6 @@ fun ChatScreen(vm: MainViewModel, onOpenUrl: (String) -> Unit, onOpenInfo: () ->
         showAlbum = true
     }
     var pendingVideoCall by remember { mutableStateOf<Boolean?>(null) }
-    var pendingCallMode by remember { mutableStateOf(CallMode.AUTO) }
-    var callModeDialogVideo by remember { mutableStateOf<Boolean?>(null) }
     val callPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { result ->
@@ -162,23 +159,18 @@ fun ChatScreen(vm: MainViewModel, onOpenUrl: (String) -> Unit, onOpenInfo: () ->
         pendingVideoCall = null
         if (video != null) {
             if (result.values.all { it }) {
-                vm.startCall(video, pendingCallMode)
+                vm.startCall(video)
             } else {
-                Toast.makeText(context, "需要麦克风、摄像头或附近设备权限才能通话", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, "需要麦克风或摄像头权限才能通话", Toast.LENGTH_SHORT).show()
             }
         }
     }
 
     fun startCall(video: Boolean) {
-        callModeDialogVideo = video
-    }
-
-    fun launchCall(video: Boolean, mode: CallMode) {
-        val missing = requiredCallPermissions(context, video, mode)
+        val missing = requiredCallPermissions(context, video)
         if (missing.isEmpty()) {
-            vm.startCall(video, mode)
+            vm.startCall(video)
         } else {
-            pendingCallMode = mode
             pendingVideoCall = video
             callPermissionLauncher.launch(missing)
         }
@@ -230,19 +222,6 @@ fun ChatScreen(vm: MainViewModel, onOpenUrl: (String) -> Unit, onOpenInfo: () ->
         text = ""
         focusManager.clearFocus()
         vm.sendText(value)
-    }
-
-    callModeDialogVideo?.let { video ->
-        CallModePickerDialog(
-            title = if (video) "视频通话方式" else "语音通话方式",
-            selected = vm.callManager.mode.value,
-            hint = "自动模式会优先尝试局域网，失败后再走云端；Wi-Fi 直连需要双方靠近并授权附近的设备。",
-            onDismiss = { callModeDialogVideo = null },
-            onConfirm = { mode ->
-                callModeDialogVideo = null
-                launchCall(video, mode)
-            }
-        )
     }
 
     Scaffold(

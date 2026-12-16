@@ -69,7 +69,8 @@ data class CallSession(
     val route: SignalRoute = SignalRoute.CLOUD,
     val connected: Boolean = false,
     val connectedAt: Long = 0,
-    val status: String = ""
+    val status: String = "",
+    val createdAt: Long = System.currentTimeMillis()
 ) {
     val media: String get() = if (video) "video" else "audio"
 }
@@ -82,7 +83,8 @@ data class IncomingCall(
     val peerAvatar: String?,
     val video: Boolean,
     val mode: CallMode = CallMode.AUTO,
-    val route: SignalRoute = SignalRoute.CLOUD
+    val route: SignalRoute = SignalRoute.CLOUD,
+    val createdAt: Long = System.currentTimeMillis()
 ) {
     val media: String get() = if (video) "video" else "audio"
 }
@@ -95,7 +97,8 @@ private data class PendingOutgoing(
     val peerAvatar: String?,
     val video: Boolean,
     val mode: CallMode = CallMode.AUTO,
-    val route: SignalRoute = SignalRoute.CLOUD
+    val route: SignalRoute = SignalRoute.CLOUD,
+    val createdAt: Long = System.currentTimeMillis()
 ) {
     val media: String get() = if (video) "video" else "audio"
 }
@@ -115,21 +118,14 @@ class CallManager(
     val micMuted = mutableStateOf(false)
     val speakerOn = mutableStateOf(false)
     val hasRemoteVideo = mutableStateOf(false)
-    val mode = mutableStateOf(
-        CallMode.fromKey(
-            context.getSharedPreferences("mm_call", Context.MODE_PRIVATE)
-                .getString("mode", CallMode.AUTO.key)
-        )
-    )
+    val mode = mutableStateOf(CallMode.AUTO)
     val channel = mutableStateOf(CallChannelState())
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-    private val prefs = context.getSharedPreferences("mm_call", Context.MODE_PRIVATE)
     private val local = LocalCallTransport(context, store, selfUid) { data ->
         scope.launch { onSignal(data, SignalRoute.LOCAL) }
     }
-    private val wifi = WifiDirectTransport(context, selfUid)
 
     private var eglBase: EglBase? = null
     private var factory: PeerConnectionFactory? = null
@@ -149,6 +145,7 @@ class CallManager(
     private var timeoutJob: Job? = null
     private var switchTimeoutJob: Job? = null
     private var statsJob: Job? = null
+    private var routeMonitorJob: Job? = null
     private var peerRoute = SignalRoute.CLOUD
     private var pendingOutgoing: PendingOutgoing? = null
     private var ringtone: Ringtone? = null
@@ -165,26 +162,25 @@ class CallManager(
         peerAvatar: String?,
         selfName: String,
         selfAvatar: String?,
-        video: Boolean,
-        selectedMode: CallMode = mode.value
+        video: Boolean
     ) {
+        clearStaleState()
         if (session.value != null || incoming.value != null || pendingOutgoing != null) return
-        setMode(selectedMode)
         val callId = UUID.randomUUID().toString()
-        val pending = PendingOutgoing(callId, peerUid, conversationId, peerName, peerAvatar, video, selectedMode)
+        val pending = PendingOutgoing(callId, peerUid, conversationId, peerName, peerAvatar, video, CallMode.AUTO, SignalRoute.CLOUD)
         pendingOutgoing = pending
         scope.launch {
-            val route = resolveRoute(selectedMode, peerUid)
+            val route = resolveRoute(peerUid)
             val current = pendingOutgoing ?: return@launch
             if (current.callId != callId) return@launch
             if (route == null) {
                 pendingOutgoing = null
-                showToastMessage(routeFailureMessage(selectedMode))
+                showToastMessage(routeFailureMessage())
                 return@launch
             }
             val payload = JsonObject().apply {
                 addProperty("from_name", selfName)
-                addProperty("mode", selectedMode.key)
+                addProperty("mode", CallMode.AUTO.key)
                 if (!selfAvatar.isNullOrBlank()) addProperty("from_avatar", selfAvatar)
             }
             var activeRoute = route
@@ -211,7 +207,7 @@ class CallManager(
                 peerAvatar = peerAvatar,
                 video = video,
                 outgoing = true,
-                mode = selectedMode,
+                mode = CallMode.AUTO,
                 route = activeRoute,
                 status = if (video) "正在呼叫视频通话…" else "正在呼叫语音通话…"
             )
@@ -224,6 +220,22 @@ class CallManager(
                 }
             }
         }
+    }
+
+    private fun clearStaleState(now: Long = System.currentTimeMillis()) {
+        val s = session.value
+        if (s != null && !s.connected && now - s.createdAt >= 60_000) {
+            session.value = null
+            cleanupPeer()
+            restoreAudio()
+        }
+        val inc = incoming.value
+        if (inc != null && now - inc.createdAt >= 65_000) {
+            incoming.value = null
+            stopRingtone()
+        }
+        val p = pendingOutgoing
+        if (p != null && now - p.createdAt >= 20_000) pendingOutgoing = null
     }
 
     fun acceptIncoming() {
@@ -320,10 +332,25 @@ class CallManager(
         val requestedMode = CallMode.fromKey(payload.get("mode")?.takeIf { !it.isJsonNull }?.asString)
         when (action) {
             "invite" -> {
-                if (session.value != null || incoming.value != null || pendingOutgoing != null) {
+                val now = System.currentTimeMillis()
+                val activeSession = session.value?.takeIf { it.connected || now - it.createdAt < 60_000 }
+                val activeIncoming = incoming.value?.takeIf { now - it.createdAt < 65_000 }
+                val activePending = pendingOutgoing?.takeIf { now - it.createdAt < 20_000 }
+                if (activeSession != null || activeIncoming != null || activePending != null) {
+                    if (activeSession?.callId == callId || activeIncoming?.callId == callId) return
                     sendSignal(CallSignal("busy", callId, conversationId, fromUid, media), route)
                     return
                 }
+                if (session.value != null) {
+                    session.value = null
+                    cleanupPeer()
+                    restoreAudio()
+                }
+                if (incoming.value != null) {
+                    incoming.value = null
+                    stopRingtone()
+                }
+                pendingOutgoing = null
                 val name = payload.get("from_name")?.takeIf { !it.isJsonNull }?.asString
                     ?.takeIf { it.isNotBlank() } ?: "MM 用户"
                 val avatar = payload.get("from_avatar")?.takeIf { !it.isJsonNull }?.asString
@@ -416,7 +443,7 @@ class CallManager(
                 } else {
                     SignalRoute.CLOUD
                 }
-                applyRenegotiation(current, requestedMode, targetRoute)
+                applyRenegotiation(current, targetRoute)
                 if (selfUid() < current.peerUid) createOffer()
             }
 
@@ -439,45 +466,72 @@ class CallManager(
         }
     }
 
-    fun setMode(value: CallMode) {
-        mode.value = value
-        prefs.edit().putString("mode", value.key).apply()
-    }
-
     fun startLocal() {
         local.start()
-        wifi.start()
     }
 
     fun stopLocal() {
         if (session.value == null && incoming.value == null) {
             local.stop()
-            wifi.stop()
         }
     }
 
-    fun switchMode(newMode: CallMode) {
-        setMode(newMode)
-        val current = session.value
-        if (current == null || !current.connected) {
-            showToastMessage("已选择${newMode.label}，将在下次通话生效")
+    private fun applyRenegotiation(current: CallSession, route: SignalRoute) {
+        if (current.route == route) {
+            channel.value = channel.value.copy(switching = false)
             return
         }
-        if (newMode == current.mode) {
-            showToastMessage("当前已是${newMode.label}")
-            return
+        cleanupPeer(keepChannel = true)
+        peerRoute = route
+        updateSession {
+            it.copy(mode = CallMode.AUTO, route = route, status = "正在切换连接方式…")
         }
+        channel.value = CallChannelState(
+            signaling = if (route == SignalRoute.LOCAL) SignalingPath.LOCAL else SignalingPath.CLOUD,
+            switching = true
+        )
+        ensurePeer(current.video, route)
+    }
+
+    private suspend fun resolveRoute(peerUid: Int): SignalRoute? =
+        withContext(Dispatchers.IO) {
+            if (store.localCallKey(peerUid) == null) {
+                withTimeoutOrNull(2_000) { runCatching { refreshLocalKey(peerUid) } }
+            }
+            if (local.ensureLink(peerUid, 800)) SignalRoute.LOCAL else if (cloudConnected()) SignalRoute.CLOUD else null
+        }
+
+    private fun routeFailureMessage(): String = "暂时无法建立通话，请检查网络或处于同一局域网/热点"
+
+    private fun startRouteMonitor() {
+        routeMonitorJob?.cancel()
+        routeMonitorJob = scope.launch {
+            while (isActive) {
+                delay(4_000)
+                val current = session.value ?: break
+                if (!current.connected || channel.value.switching) continue
+                if (selfUid() >= current.peerUid) continue
+                val localOk = withContext(Dispatchers.IO) {
+                    local.ensureLink(current.peerUid, 800)
+                }
+                val target = when {
+                    localOk -> SignalRoute.LOCAL
+                    cloudConnected() -> SignalRoute.CLOUD
+                    else -> current.route
+                }
+                if (target == current.route) continue
+                initiateAutoSwitch(current, target)
+            }
+        }
+    }
+
+    private fun initiateAutoSwitch(current: CallSession, target: SignalRoute) {
+        if (channel.value.switching || current.route == target) return
         channel.value = channel.value.copy(switching = true)
         scope.launch {
-            val route = resolveRoute(newMode, current.peerUid)
-            if (route == null) {
-                channel.value = channel.value.copy(switching = false)
-                showToastMessage(routeFailureMessage(newMode))
-                return@launch
-            }
             val payload = JsonObject().apply {
-                addProperty("mode", newMode.key)
-                addProperty("route", if (route == SignalRoute.LOCAL) "local" else "cloud")
+                addProperty("mode", CallMode.AUTO.key)
+                addProperty("route", if (target == SignalRoute.LOCAL) "local" else "cloud")
             }
             val signal = CallSignal(
                 "renegotiate",
@@ -487,70 +541,20 @@ class CallManager(
                 current.media,
                 payload
             )
-            if (!sendSignal(signal, route)) {
+            if (!sendSignal(signal, target)) {
                 channel.value = channel.value.copy(switching = false)
-                showToastMessage("切换失败，请保持当前网络后重试")
                 return@launch
             }
-            applyRenegotiation(current, newMode, route)
+            applyRenegotiation(current, target)
             if (selfUid() < current.peerUid) createOffer()
             switchTimeoutJob?.cancel()
             switchTimeoutJob = scope.launch {
                 delay(12_000)
                 if (channel.value.switching) {
                     channel.value = channel.value.copy(switching = false)
-                    showToastMessage("切换超时，请重新呼叫")
                 }
             }
         }
-    }
-
-    private fun applyRenegotiation(current: CallSession, newMode: CallMode, route: SignalRoute) {
-        if (current.mode == newMode && current.route == route) {
-            channel.value = channel.value.copy(switching = false)
-            return
-        }
-        cleanupPeer(keepChannel = true)
-        peerRoute = route
-        updateSession {
-            it.copy(mode = newMode, route = route, status = "正在切换连接方式…")
-        }
-        channel.value = CallChannelState(
-            signaling = if (route == SignalRoute.LOCAL) SignalingPath.LOCAL else SignalingPath.CLOUD,
-            switching = true
-        )
-        ensurePeer(current.video, route)
-    }
-
-    private suspend fun resolveRoute(selectedMode: CallMode, peerUid: Int): SignalRoute? =
-        withContext(Dispatchers.IO) {
-            if (selectedMode != CallMode.CLOUD && store.localCallKey(peerUid) == null) {
-                runCatching { refreshLocalKey(peerUid) }
-            }
-            when (selectedMode) {
-                CallMode.CLOUD -> if (cloudConnected()) SignalRoute.CLOUD else null
-                CallMode.LAN -> if (local.ensureLink(peerUid, 1_500)) SignalRoute.LOCAL else null
-                CallMode.P2P -> {
-                    if (wifi.ensureGroup(peerUid) && local.ensureLink(peerUid, 3_000)) {
-                        SignalRoute.LOCAL
-                    } else {
-                        null
-                    }
-                }
-                CallMode.AUTO -> when {
-                    local.ensureLink(peerUid, 700) -> SignalRoute.LOCAL
-                    cloudConnected() -> SignalRoute.CLOUD
-                    wifi.ensureGroup(peerUid) && local.ensureLink(peerUid, 3_000) -> SignalRoute.LOCAL
-                    else -> null
-                }
-            }
-        }
-
-    private fun routeFailureMessage(selectedMode: CallMode): String = when (selectedMode) {
-        CallMode.LAN -> "未找到同一局域网内的对方，请检查网络或改用自动/云端"
-        CallMode.P2P -> "未找到对方，请双方靠近并允许使用附近的设备"
-        CallMode.CLOUD -> "云端未连接，请检查网络"
-        CallMode.AUTO -> "暂时无法建立通话，请检查网络"
     }
 
     fun reset() {
@@ -558,6 +562,8 @@ class CallManager(
         switchTimeoutJob?.cancel()
         statsJob?.cancel()
         statsJob = null
+        routeMonitorJob?.cancel()
+        routeMonitorJob = null
         stopRingtone()
         pendingOutgoing = null
         session.value = null
@@ -570,7 +576,6 @@ class CallManager(
     fun dispose() {
         reset()
         local.dispose()
-        wifi.dispose()
         try {
             peer?.close()
             peer?.dispose()
@@ -945,6 +950,7 @@ class CallManager(
             channel.value = channel.value.copy(switching = false)
         }
         startStats()
+        startRouteMonitor()
     }
 
     private fun startStats() {
@@ -984,7 +990,6 @@ class CallManager(
             ?.toDouble()
             ?.let { (it * 1000).toInt() }
         val media = when {
-            current.mode == CallMode.P2P -> MediaPath.P2P
             type == "relay" -> MediaPath.CLOUD_RELAY
             type == "host" -> MediaPath.LAN
             type == "srflx" || type == "prflx" -> MediaPath.CLOUD_P2P
@@ -1002,6 +1007,8 @@ class CallManager(
         timeoutJob?.cancel()
         statsJob?.cancel()
         statsJob = null
+        routeMonitorJob?.cancel()
+        routeMonitorJob = null
         if (!keepChannel) channel.value = CallChannelState()
         try {
             videoTrack?.let { track -> localSink?.let { track.removeSink(it) } }

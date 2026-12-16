@@ -9,7 +9,6 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import cn.zmvip.mm.call.CallManager
-import cn.zmvip.mm.call.CallMode
 import cn.zmvip.mm.call.CallSignal
 import cn.zmvip.mm.data.ApiClient
 import cn.zmvip.mm.data.AppRelease
@@ -799,7 +798,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         infoOpen = true
     }
 
-    fun startCall(video: Boolean, mode: CallMode = callManager.mode.value) {
+    fun startCall(video: Boolean) {
         val conversation = active ?: return
         if (conversation.isGroup || conversation.isSubscription) {
             error = "仅支持与好友一对一通话"
@@ -808,10 +807,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val me = user ?: return
         if (callManager.session.value != null || callManager.incoming.value != null) {
             error = "当前正在通话中"
-            return
-        }
-        if (mode == CallMode.CLOUD && !wsConnected) {
-            error = "云端未连接，请检查网络"
             return
         }
         val peer = conversation.peer
@@ -825,8 +820,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             peerAvatar = peer.avatar,
             selfName = me.displayName,
             selfAvatar = me.avatar,
-            video = video,
-            selectedMode = mode
+            video = video
         )
     }
 
@@ -852,10 +846,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun switchCallCamera() {
         callManager.switchCamera()
-    }
-
-    fun switchCallMode(mode: CallMode) {
-        callManager.switchMode(mode)
     }
 
     private fun emitCallSignal(signal: CallSignal): Boolean {
