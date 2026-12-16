@@ -49,6 +49,7 @@ class LocalCallTransport(
     private var multicastLock: WifiManager.MulticastLock? = null
     @Volatile private var serverPort = 0
     @Volatile private var running = false
+    @Volatile private var lastNote = ""
     private val links = ConcurrentHashMap<Int, LocalLink>()
     private val probes = ConcurrentHashMap<Int, CompletableDeferred<LocalPeer>>()
     private val seenSignals = ConcurrentHashMap<String, Long>()
@@ -62,7 +63,8 @@ class LocalCallTransport(
                 socket.reuseAddress = true
                 server = socket
                 serverPort = socket.localPort
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                lastNote = "tcp-bind:${e.message}"
                 newScope.cancel()
                 return
             }
@@ -72,7 +74,8 @@ class LocalCallTransport(
                 socket.broadcast = true
                 socket.bind(InetSocketAddress(UDP_PORT))
                 udp = socket
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                lastNote = "udp-bind:${e.message}"
                 server?.close()
                 server = null
                 newScope.cancel()
@@ -117,6 +120,9 @@ class LocalCallTransport(
 
     fun dispose() = stop()
 
+    fun diagnostics(): String =
+        "running=$running port=$serverPort links=${links.keys.sorted()} note=$lastNote"
+
     fun ensureStarted(): Boolean {
         start()
         return running && serverPort > 0
@@ -125,9 +131,20 @@ class LocalCallTransport(
     suspend fun ensureLink(peerUid: Int, timeoutMs: Long = 1_500): Boolean {
         if (peerUid <= 0 || peerUid == selfUid()) return false
         links[peerUid]?.takeIf { it.isAlive }?.let { return true }
-        if (!ensureStarted()) return false
-        val endpoint = probe(peerUid, timeoutMs) ?: return false
-        return connect(peerUid, endpoint)
+        if (!ensureStarted()) {
+            lastNote = "not-started"
+            return false
+        }
+        val endpoint = probe(peerUid, timeoutMs) ?: run {
+            lastNote = "probe-timeout"
+            return false
+        }
+        if (!connect(peerUid, endpoint)) {
+            lastNote = "connect-failed"
+            return false
+        }
+        lastNote = "linked"
+        return true
     }
 
     fun send(peerUid: Int, signal: CallSignal): Boolean {
@@ -259,8 +276,6 @@ class LocalCallTransport(
 
     private fun broadcast(obj: JsonObject) {
         val bytes = obj.toString().toByteArray(Charsets.UTF_8)
-        val targets = LinkedHashSet<InetAddress>()
-        runCatching { targets.add(InetAddress.getByName("255.255.255.255")) }
         runCatching {
             val interfaces = NetworkInterface.getNetworkInterfaces()
             while (interfaces.hasMoreElements()) {
@@ -268,16 +283,29 @@ class LocalCallTransport(
                 if (!nif.isUp || nif.isLoopback) continue
                 for (address in nif.interfaceAddresses) {
                     val inet = address.address as? Inet4Address ?: continue
+                    val targets = LinkedHashSet<InetAddress>()
                     address.broadcast?.let { targets.add(it) }
                     broadcastAddress(inet, address.networkPrefixLength)?.let { targets.add(it) }
                     gatewayAddress(inet, address.networkPrefixLength)?.let { targets.add(it) }
+                    if (targets.isEmpty()) continue
+                    val socket = DatagramSocket(null)
+                    socket.reuseAddress = true
+                    socket.broadcast = true
+                    socket.bind(InetSocketAddress(inet, 0))
+                    try {
+                        targets.forEach { target ->
+                            runCatching {
+                                socket.send(DatagramPacket(bytes, bytes.size, target, UDP_PORT))
+                            }
+                        }
+                    } finally {
+                        socket.close()
+                    }
                 }
             }
         }
-        targets.forEach { target ->
-            runCatching {
-                udp?.send(DatagramPacket(bytes, bytes.size, target, UDP_PORT))
-            }
+        runCatching {
+            udp?.send(DatagramPacket(bytes, bytes.size, InetAddress.getByName("255.255.255.255"), UDP_PORT))
         }
     }
 
@@ -322,9 +350,51 @@ class LocalCallTransport(
 
     private fun sendUdp(obj: JsonObject, address: InetAddress, port: Int) {
         val bytes = obj.toString().toByteArray(Charsets.UTF_8)
+        val local = interfaceAddressFor(address)
+        if (local != null) {
+            val socket = DatagramSocket(null)
+            socket.reuseAddress = true
+            socket.bind(InetSocketAddress(local, 0))
+            try {
+                socket.send(DatagramPacket(bytes, bytes.size, address, port))
+                return
+            } catch (_: Exception) {
+            } finally {
+                socket.close()
+            }
+        }
         runCatching {
             udp?.send(DatagramPacket(bytes, bytes.size, address, port))
         }
+    }
+
+    private fun interfaceAddressFor(remote: InetAddress): Inet4Address? {
+        runCatching {
+            val interfaces = NetworkInterface.getNetworkInterfaces()
+            while (interfaces.hasMoreElements()) {
+                val nif = interfaces.nextElement()
+                if (!nif.isUp || nif.isLoopback) continue
+                for (address in nif.interfaceAddresses) {
+                    val inet = address.address as? Inet4Address ?: continue
+                    if (sameSubnet(inet, address.networkPrefixLength, remote)) return inet
+                }
+            }
+        }
+        return null
+    }
+
+    private fun sameSubnet(local: Inet4Address, prefix: Short, remote: InetAddress): Boolean {
+        val remoteV4 = remote as? Inet4Address ?: return false
+        val a = local.address
+        val b = remoteV4.address
+        if (a.size != 4 || b.size != 4) return false
+        val bits = prefix.toInt().coerceIn(0, 32)
+        val mask = if (bits == 0) 0 else (-1 shl (32 - bits))
+        val av = ((a[0].toInt() and 0xff) shl 24) or ((a[1].toInt() and 0xff) shl 16) or
+            ((a[2].toInt() and 0xff) shl 8) or (a[3].toInt() and 0xff)
+        val bv = ((b[0].toInt() and 0xff) shl 24) or ((b[1].toInt() and 0xff) shl 16) or
+            ((b[2].toInt() and 0xff) shl 8) or (b[3].toInt() and 0xff)
+        return (av and mask) == (bv and mask)
     }
 
     private fun sendSigned(link: LocalLink, obj: JsonObject, canonical: String): Boolean {
@@ -454,6 +524,6 @@ class LocalCallTransport(
     private companion object {
         const val UDP_PORT = 47823
         const val MAX_FRAME = 128 * 1024
-        const val MAX_CLOCK_SKEW = 300L
+        const val MAX_CLOCK_SKEW = 86_400L
     }
 }

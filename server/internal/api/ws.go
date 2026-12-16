@@ -66,11 +66,15 @@ func (a *App) ServeWS(c *gin.Context) {
 			return
 		}
 		switch signal.Action {
-		case "invite", "accept", "offer", "answer", "ice", "reject", "busy", "hangup", "cancel", "end":
+		case "invite", "accept", "offer", "answer", "ice", "reject", "busy", "hangup", "cancel", "end", "diag":
 		default:
 			return
 		}
 		if signal.Media != "" && signal.Media != "audio" && signal.Media != "video" {
+			return
+		}
+		if signal.Action == "diag" {
+			log.Printf("call diag from=%d target=%d conv=%d payload=%s", uid, signal.TargetUID, signal.ConversationID, string(signal.Payload))
 			return
 		}
 		member, _, err := a.isConversationMember(signal.ConversationID, uid)
@@ -88,6 +92,12 @@ func (a *App) ServeWS(c *gin.Context) {
 		online := a.Hub.IsOnline(signal.TargetUID)
 		log.Printf("call signal from=%d target=%d conv=%d action=%s media=%s online=%v",
 			uid, signal.TargetUID, signal.ConversationID, signal.Action, signal.Media, online)
+		if signal.Action == "ice" {
+			log.Printf("call ice from=%d target=%d payload=%s", uid, signal.TargetUID, string(payload))
+		}
+		if signal.Action == "offer" || signal.Action == "answer" {
+			log.Printf("call sdp from=%d target=%d action=%s payload=%s", uid, signal.TargetUID, signal.Action, string(payload))
+		}
 		if !online {
 			if signal.Action == "invite" {
 				a.Hub.SendToUser(uid, ws.Event{Type: "call", Data: gin.H{

@@ -239,10 +239,21 @@ class CallManager(
             val current = session.value ?: return@launch
             if (current.callId != callId || current.connected || current.route != SignalRoute.LOCAL) return@launch
             if (!cloudConnected()) return@launch
+            sendDiag(callId, conversationId, peerUid, media, "local_invite_timeout")
             if (!sendCloudSignal(CallSignal("invite", callId, conversationId, peerUid, media, payload))) return@launch
             session.value = current.copy(route = SignalRoute.CLOUD, status = "正在接通…")
             channel.value = CallChannelState(signaling = SignalingPath.CLOUD)
         }
+    }
+
+    private fun sendDiag(callId: String, conversationId: Long, peerUid: Int, media: String, stage: String) {
+        if (conversationId <= 0 || peerUid <= 0) return
+        val payload = JsonObject().apply {
+            addProperty("stage", stage)
+            addProperty("route", session.value?.route?.name ?: "")
+            addProperty("transport", local.diagnostics())
+        }
+        sendCloudSignal(CallSignal("diag", callId, conversationId, peerUid, media, payload))
     }
 
     private fun clearStaleState(now: Long = System.currentTimeMillis()) {
@@ -410,6 +421,7 @@ class CallManager(
                 startRingtone()
                 if (route == SignalRoute.LOCAL) {
                     sendSignal(CallSignal("ringing", callId, conversationId, fromUid, media), SignalRoute.LOCAL)
+                    sendDiag(callId, conversationId, fromUid, media, "local_invite_received")
                 }
                 startTimeout(60_000) {
                     if (incoming.value?.callId == callId) {
@@ -424,6 +436,9 @@ class CallManager(
                 val current = session.value
                 if (current != null && current.callId == callId && current.outgoing) {
                     inviteFallbackJob?.cancel()
+                    if (current.route == SignalRoute.LOCAL) {
+                        sendDiag(callId, current.conversationId, current.peerUid, current.media, "local_ringing")
+                    }
                     updateSession {
                         it.copy(status = if (it.video) "对方已响铃…" else "对方已响铃…")
                     }
@@ -459,6 +474,9 @@ class CallManager(
                 val current = session.value ?: return
                 if (current.callId != callId || !current.outgoing || current.peerUid != fromUid) return
                 inviteFallbackJob?.cancel()
+                if (current.route == SignalRoute.LOCAL) {
+                    sendDiag(callId, current.conversationId, current.peerUid, current.media, "local_accept")
+                }
                 updateSession { it.copy(status = "正在接通…") }
                 ensurePeer(current.video, current.route)
                 createOffer()
@@ -993,6 +1011,9 @@ class CallManager(
 
     private fun markConnected() {
         val current = session.value ?: return
+        if (current.route == SignalRoute.LOCAL) {
+            sendDiag(current.callId, current.conversationId, current.peerUid, current.media, "local_connected")
+        }
         val first = !current.connected
         timeoutJob?.cancel()
         switchTimeoutJob?.cancel()
