@@ -237,6 +237,9 @@ public class MainActivity extends BaseActivity {
         }
         currentTabPosition = position;
         updateTabUI(position);
+        if (position == 1 && homeFragment instanceof HomeFragment) {
+            ((HomeFragment) homeFragment).refreshHoldings();
+        }
         
         String selectedTab = "mine";
         if (position == 1) {
@@ -302,6 +305,9 @@ public class MainActivity extends BaseActivity {
                                 try {
                                     currentTabPosition = position;
                                     updateTabUI(position);
+                                    if (position == 1 && homeFragment instanceof HomeFragment) {
+                                        ((HomeFragment) homeFragment).refreshHoldings();
+                                    }
                                     String selectedTab = "mine";
                                     if (position == 1) {
                                         selectedTab = "holdings";
@@ -382,6 +388,10 @@ public class MainActivity extends BaseActivity {
                         switchFragment(currentFragment, selectedFragment);
                         currentFragment = selectedFragment;
                         updateToolbarForFragment(selectedFragment);
+                        if (selectedFragment == homeFragment && currentTabPosition == 1
+                                && homeFragment instanceof HomeFragment) {
+                            ((HomeFragment) homeFragment).refreshHoldings();
+                        }
                         return true;
                     }
                     

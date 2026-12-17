@@ -33,6 +33,12 @@ import cn.zmvip.z888.utils.FormatUtils;
 
 public class HomeHoldingsFragment extends Fragment {
 
+    private static volatile boolean dirty;
+
+    public static void notifyHoldingsChanged() {
+        dirty = true;
+    }
+
     private TextView tvMarketValue;
     private TextView tvProfit;
     private TextView tvCount;
@@ -73,11 +79,22 @@ public class HomeHoldingsFragment extends Fragment {
         loadData();
     }
 
+    @Override
+    public void onStart() {
+        super.onStart();
+        if (dirty && executor != null) {
+            loadData();
+        }
+    }
+
     public void refreshData() {
         loadData();
     }
 
     private void loadData() {
+        if (tvMarketValue == null || !isAdded()) {
+            return;
+        }
         if (executor == null) {
             executor = Executors.newSingleThreadExecutor();
         }
@@ -128,6 +145,7 @@ public class HomeHoldingsFragment extends Fragment {
                     return;
                 }
                 requireActivity().runOnUiThread(() -> {
+                    dirty = false;
                     adapter.setData(result);
                     tvEmpty.setVisibility(result.isEmpty() ? View.VISIBLE : View.GONE);
                     tvMarketValue.setText("¥" + FormatUtils.formatMoney(totalMarketValue));
@@ -144,8 +162,10 @@ public class HomeHoldingsFragment extends Fragment {
     private Holding fromStockRow(Map<String, Object> item) {
         Holding holding = new Holding();
         holding.setId(intValue(item.get("id")));
-        holding.setStockCode(stringValue(item.get("stock_code")));
-        holding.setStockName(stringValue(item.get("stock_name")));
+        String code = stringValue(item.get("stock_code"));
+        String name = stringValue(item.get("stock_name"));
+        holding.setStockCode(code);
+        holding.setStockName(name.isEmpty() ? code : name);
         holding.setShares(intValue(item.get("quantity")));
         holding.setCostPrice(doubleValue(item.get("avg_cost")));
         holding.setCurrentPrice(doubleValue(item.get("current_price")));

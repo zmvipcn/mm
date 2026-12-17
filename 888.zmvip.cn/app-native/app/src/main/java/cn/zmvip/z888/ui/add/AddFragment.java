@@ -32,10 +32,13 @@ import cn.zmvip.z888.api.ApiService;
 import cn.zmvip.z888.model.ApiResponse;
 import cn.zmvip.z888.model.Friend;
 import cn.zmvip.z888.model.FundRecord;
+import cn.zmvip.z888.model.StockQuote;
+import cn.zmvip.z888.ui.home.HomeHoldingsFragment;
 
 public class AddFragment extends Fragment {
     
     private View layoutAsset;
+    private View layoutStockTrade;
     private View layoutTransfer;
     private TextInputEditText etAssetDate;
     private TextInputEditText etTotalAsset;
@@ -49,7 +52,17 @@ public class AddFragment extends Fragment {
     private TextInputEditText etTransferNotes;
     private TextInputEditText etProduct;
     private TextInputEditText etSecondPassword;
+    private TextInputEditText etStockCode;
+    private TextInputEditText etStockName;
+    private TextInputEditText etStockDate;
+    private TextInputEditText etStockPrice;
+    private TextInputEditText etStockShares;
+    private TextInputEditText etStockNotes;
+    private RadioGroup rgStockTradeType;
     private MaterialButton btnSave;
+    private MaterialButton btnSaveTransfer;
+    private MaterialButton btnSaveStock;
+    private MaterialButton btnQueryStock;
     private MaterialButton btnTransferAll;
     private View progressBar;
     private TextView tvAmountHint;
@@ -57,11 +70,14 @@ public class AddFragment extends Fragment {
     private ExecutorService executor;
     private Calendar calendar = Calendar.getInstance();
     private SimpleDateFormat dateFormat = new SimpleDateFormat("yyyy-MM-dd", Locale.getDefault());
+    private Calendar stockCalendar = Calendar.getInstance();
     private int selectedFriendId = 0;
     private int currentTab = 0;
     private String selectedTransferType = "";
     private String selectedProductId = "";
     private String selectedProductName = "";
+    private String stockTradeType = "buy";
+    private String stockName = "";
     private double maxAmount = 0;
     
     @Nullable
@@ -76,6 +92,7 @@ public class AddFragment extends Fragment {
         
         etAssetDate.setText(dateFormat.format(calendar.getTime()));
         etTransferDate.setText(dateFormat.format(calendar.getTime()));
+        etStockDate.setText(dateFormat.format(stockCalendar.getTime()));
         
         return view;
     }
@@ -87,6 +104,7 @@ public class AddFragment extends Fragment {
     
     private void initViews(View view) {
         layoutAsset = view.findViewById(R.id.layoutAsset);
+        layoutStockTrade = view.findViewById(R.id.layoutStockTrade);
         layoutTransfer = view.findViewById(R.id.layoutTransfer);
         etAssetDate = view.findViewById(R.id.etAssetDate);
         etTotalAsset = view.findViewById(R.id.etTotalAsset);
@@ -100,7 +118,17 @@ public class AddFragment extends Fragment {
         etTransferNotes = view.findViewById(R.id.etTransferNotes);
         etProduct = view.findViewById(R.id.etProduct);
         etSecondPassword = view.findViewById(R.id.etSecondPassword);
+        etStockCode = view.findViewById(R.id.etStockCode);
+        etStockName = view.findViewById(R.id.etStockName);
+        etStockDate = view.findViewById(R.id.etStockDate);
+        etStockPrice = view.findViewById(R.id.etStockPrice);
+        etStockShares = view.findViewById(R.id.etStockShares);
+        etStockNotes = view.findViewById(R.id.etStockNotes);
+        rgStockTradeType = view.findViewById(R.id.rgStockTradeType);
         btnSave = view.findViewById(R.id.btnSave);
+        btnSaveTransfer = view.findViewById(R.id.btnSaveTransfer);
+        btnSaveStock = view.findViewById(R.id.btnSaveStock);
+        btnQueryStock = view.findViewById(R.id.btnQueryStock);
         btnTransferAll = view.findViewById(R.id.btnTransferAll);
         progressBar = view.findViewById(R.id.progressBar);
         tvAmountHint = view.findViewById(R.id.tvAmountHint);
@@ -113,7 +141,21 @@ public class AddFragment extends Fragment {
         etAssetDate.setOnClickListener(v -> showDatePicker(etAssetDate));
         etTransferDate.setOnClickListener(v -> showDatePicker(etTransferDate));
         etFriend.setOnClickListener(v -> showFriendPicker());
-        btnSave.setOnClickListener(v -> save());
+        btnSave.setOnClickListener(v -> saveAsset());
+        btnSaveTransfer.setOnClickListener(v -> saveTransfer());
+        btnSaveStock.setOnClickListener(v -> saveStockTrade());
+        btnQueryStock.setOnClickListener(v -> queryStock());
+        etStockDate.setOnClickListener(v -> showStockDatePicker());
+        etStockCode.setOnFocusChangeListener((v, hasFocus) -> {
+            if (!hasFocus && etStockCode.getText() != null
+                    && !TextUtils.isEmpty(etStockCode.getText().toString().trim())) {
+                queryStock();
+            }
+        });
+        rgStockTradeType.setOnCheckedChangeListener((group, checkedId) -> {
+            stockTradeType = checkedId == R.id.rbStockSell ? "sell" : "buy";
+            btnSaveStock.setText(stockTradeType.equals("sell") ? "提交卖出" : "提交买入");
+        });
         btnTransferAll.setOnClickListener(v -> fillTransferAll());
         rgTransferType.setOnCheckedChangeListener((group, checkedId) -> {
             if (checkedId == R.id.rbTransferIn) {
@@ -197,15 +239,139 @@ public class AddFragment extends Fragment {
     
     public void switchTab(int position) {
         currentTab = position;
-        if (layoutAsset != null && layoutTransfer != null) {
+        if (layoutAsset != null && layoutTransfer != null && layoutStockTrade != null) {
             if (position == 0) {
                 layoutAsset.setVisibility(View.VISIBLE);
+                layoutStockTrade.setVisibility(View.VISIBLE);
                 layoutTransfer.setVisibility(View.GONE);
             } else {
                 layoutAsset.setVisibility(View.GONE);
+                layoutStockTrade.setVisibility(View.GONE);
                 layoutTransfer.setVisibility(View.VISIBLE);
             }
         }
+    }
+
+    private void showStockDatePicker() {
+        new DatePickerDialog(requireContext(),
+                (view, year, month, dayOfMonth) -> {
+                    stockCalendar.set(year, month, dayOfMonth);
+                    etStockDate.setText(dateFormat.format(stockCalendar.getTime()));
+                },
+                stockCalendar.get(Calendar.YEAR),
+                stockCalendar.get(Calendar.MONTH),
+                stockCalendar.get(Calendar.DAY_OF_MONTH)).show();
+    }
+
+    private void queryStock() {
+        String code = etStockCode.getText() != null ? etStockCode.getText().toString().trim() : "";
+        if (TextUtils.isEmpty(code)) {
+            Toast.makeText(requireContext(), "请输入股票代码", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        btnQueryStock.setEnabled(false);
+        executor.execute(() -> {
+            try {
+                ApiResponse<StockQuote> response = ApiService.getStockQuote(code.toUpperCase(Locale.ROOT));
+                requireActivity().runOnUiThread(() -> {
+                    btnQueryStock.setEnabled(true);
+                    if (response != null && response.isSuccess() && response.getData() != null) {
+                        StockQuote quote = response.getData();
+                        stockName = quote.name == null ? "" : quote.name;
+                        etStockName.setText(stockName);
+                        if (quote.currentPrice > 0 && (etStockPrice.getText() == null
+                                || TextUtils.isEmpty(etStockPrice.getText().toString().trim()))) {
+                            etStockPrice.setText(String.format(Locale.getDefault(), "%.2f", quote.currentPrice));
+                        }
+                        if (!TextUtils.isEmpty(quote.code)) {
+                            etStockCode.setText(quote.code);
+                        }
+                    } else {
+                        Toast.makeText(requireContext(), response != null ? response.getMessage() : "查询失败",
+                                Toast.LENGTH_SHORT).show();
+                    }
+                });
+            } catch (Exception e) {
+                requireActivity().runOnUiThread(() -> {
+                    btnQueryStock.setEnabled(true);
+                    Toast.makeText(requireContext(), "查询失败: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                });
+            }
+        });
+    }
+
+    private void saveStockTrade() {
+        String code = etStockCode.getText() != null ? etStockCode.getText().toString().trim() : "";
+        String date = etStockDate.getText() != null ? etStockDate.getText().toString().trim() : "";
+        String priceStr = etStockPrice.getText() != null ? etStockPrice.getText().toString().trim() : "";
+        String sharesStr = etStockShares.getText() != null ? etStockShares.getText().toString().trim() : "";
+        String notes = etStockNotes.getText() != null ? etStockNotes.getText().toString().trim() : "";
+
+        if (TextUtils.isEmpty(code)) {
+            Toast.makeText(requireContext(), "请输入股票代码", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (TextUtils.isEmpty(priceStr)) {
+            Toast.makeText(requireContext(), "请输入成交价", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (TextUtils.isEmpty(sharesStr)) {
+            Toast.makeText(requireContext(), "请输入数量", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        final double price;
+        final double shares;
+        try {
+            price = Double.parseDouble(priceStr);
+            shares = Double.parseDouble(sharesStr);
+        } catch (NumberFormatException e) {
+            Toast.makeText(requireContext(), "价格或数量格式不正确", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (price <= 0 || shares <= 0) {
+            Toast.makeText(requireContext(), "价格和数量必须大于 0", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        progressBar.setVisibility(View.VISIBLE);
+        btnSaveStock.setEnabled(false);
+        executor.execute(() -> {
+            try {
+                ApiResponse<Object> response = ApiService.addStockTransaction(
+                        stockTradeType, code.toUpperCase(Locale.ROOT), date, price, shares, notes);
+                requireActivity().runOnUiThread(() -> {
+                    progressBar.setVisibility(View.GONE);
+                    btnSaveStock.setEnabled(true);
+                    if (response != null && response.isSuccess()) {
+                        HomeHoldingsFragment.notifyHoldingsChanged();
+                        Toast.makeText(requireContext(), stockTradeType.equals("sell")
+                                ? "卖出成功，持仓已更新" : "买入成功，持仓已更新", Toast.LENGTH_SHORT).show();
+                        clearStockForm();
+                    } else {
+                        Toast.makeText(requireContext(), response != null ? response.getMessage() : "提交失败",
+                                Toast.LENGTH_SHORT).show();
+                    }
+                });
+            } catch (Exception e) {
+                requireActivity().runOnUiThread(() -> {
+                    progressBar.setVisibility(View.GONE);
+                    btnSaveStock.setEnabled(true);
+                    Toast.makeText(requireContext(), "提交失败: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                });
+            }
+        });
+    }
+
+    private void clearStockForm() {
+        etStockCode.setText("");
+        etStockName.setText("");
+        etStockPrice.setText("");
+        etStockShares.setText("");
+        etStockNotes.setText("");
+        stockName = "";
+        stockTradeType = "buy";
+        rgStockTradeType.check(R.id.rbStockBuy);
+        btnSaveStock.setText("提交买入");
     }
     
     private void showDatePicker(TextInputEditText editText) {
@@ -518,14 +684,14 @@ public class AddFragment extends Fragment {
         }
         
         progressBar.setVisibility(View.VISIBLE);
-        btnSave.setEnabled(false);
+        btnSaveTransfer.setEnabled(false);
         
         executor.execute(() -> {
             try {
                 ApiResponse<Object> response = ApiService.addTransferRequest(transferType, selectedFriendId, amount, transferDate, notes, secondPassword, selectedProductId, selectedProductName);
                 requireActivity().runOnUiThread(() -> {
                     progressBar.setVisibility(View.GONE);
-                    btnSave.setEnabled(true);
+                    btnSaveTransfer.setEnabled(true);
 
                     if (response != null && response.isSuccess()) {
                         Toast.makeText(requireContext(), "申请已提交，等待确认", Toast.LENGTH_SHORT).show();
@@ -537,7 +703,7 @@ public class AddFragment extends Fragment {
             } catch (Exception e) {
                 requireActivity().runOnUiThread(() -> {
                     progressBar.setVisibility(View.GONE);
-                    btnSave.setEnabled(true);
+                    btnSaveTransfer.setEnabled(true);
                     Toast.makeText(requireContext(), "申请失败: " + e.getMessage(), Toast.LENGTH_SHORT).show();
                 });
             }

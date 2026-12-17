@@ -37,6 +37,12 @@ public class HomeFragment extends Fragment {
         this.listener = listener;
     }
     
+    public void refreshHoldings() {
+        if (homeHoldingsFragment != null) {
+            homeHoldingsFragment.refreshData();
+        }
+    }
+
     public void refreshData() {
         try {
             if (viewPager != null) {
