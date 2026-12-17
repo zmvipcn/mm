@@ -148,13 +148,21 @@ class LocalCallTransport(
         return true
     }
 
+    fun isRunning(): Boolean = running && serverPort > 0
+
+    fun isLinked(peerUid: Int): Boolean = links[peerUid]?.takeIf { it.isAlive } != null
+
     fun send(peerUid: Int, signal: CallSignal): Boolean {
-        if (peerUid <= 0) return false
-        return writeSignal(peerUid, signal)
+        if (peerUid <= 0 || !running) return false
+        val obj = buildFrame(peerUid, signal) ?: return false
+        val tcp = links[peerUid]?.takeIf { it.isAlive }?.send(obj) ?: false
+        val udp = sendUdpFrame(peerUid, obj)
+        val lan = signal.action == "invite" && broadcast(obj)
+        return tcp || udp || lan
     }
 
-    private fun writeSignal(peerUid: Int, signal: CallSignal): Boolean {
-        val key = store.localCallKey(peerUid) ?: return false
+    private fun buildFrame(peerUid: Int, signal: CallSignal): JsonObject? {
+        val key = store.localCallKey(peerUid) ?: return null
         val obj = JsonObject().apply {
             addProperty("type", "call")
             addProperty("call_id", signal.callId)
@@ -171,9 +179,7 @@ class LocalCallTransport(
         obj.addProperty("from_uid", selfUid())
         obj.addProperty("ts", ts)
         obj.addProperty("sig", sign("$canonical:$ts", key))
-        val tcp = links[peerUid]?.takeIf { it.isAlive }?.send(obj) ?: false
-        val udp = sendUdpFrame(peerUid, obj)
-        return tcp || udp
+        return obj
     }
 
     private suspend fun probe(targetUid: Int, timeoutMs: Long): LocalPeer? {
@@ -326,8 +332,9 @@ class LocalCallTransport(
         }
     }
 
-    private fun broadcast(obj: JsonObject) {
+    private fun broadcast(obj: JsonObject): Boolean {
         val bytes = obj.toString().toByteArray(Charsets.UTF_8)
+        var sent = false
         runCatching {
             val interfaces = NetworkInterface.getNetworkInterfaces()
             while (interfaces.hasMoreElements()) {
@@ -348,6 +355,7 @@ class LocalCallTransport(
                         targets.forEach { target ->
                             runCatching {
                                 socket.send(DatagramPacket(bytes, bytes.size, target, UDP_PORT))
+                                sent = true
                             }
                         }
                     } finally {
@@ -358,7 +366,9 @@ class LocalCallTransport(
         }
         runCatching {
             udp?.send(DatagramPacket(bytes, bytes.size, InetAddress.getByName("255.255.255.255"), UDP_PORT))
+            sent = true
         }
+        return sent
     }
 
     private fun gatewayAddress(address: Inet4Address, prefix: Short): InetAddress? {

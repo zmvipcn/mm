@@ -113,6 +113,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var wsConnected by mutableStateOf(false)
         private set
+    var localPeerLinked by mutableStateOf(false)
+        private set
     var avatarBusy by mutableStateOf(false)
         private set
     var contacts by mutableStateOf<UserContacts?>(null)
@@ -171,6 +173,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var conversationsCacheJob: Job? = null
     private var messagesCacheJob: Job? = null
     private var conversationPollJob: Job? = null
+    private var localPresenceJob: Job? = null
+    private var localPresenceUid = 0
     private var appInForeground = false
     private var pendingConversationId = 0L
     private var ws: WebSocket? = null
@@ -226,6 +230,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         appInForeground = true
         if (user == null) return
         callManager.startLocal()
+        active?.takeIf { !it.isGroup && !it.isSubscription }?.let { conversation ->
+            directPeerUid(conversation)?.let { startLocalPresence(it) }
+        }
         val socket = ws
         if (socket == null) {
             reconnectJob?.cancel()
@@ -250,6 +257,36 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         subscriptionsExpanded = false
         conversationPollJob?.cancel()
         conversationPollJob = null
+        stopLocalPresence()
+    }
+
+    private fun directPeerUid(conversation: Conversation): Int? =
+        conversation.peer?.uid
+            ?: conversation.members?.firstOrNull { it.uid != user?.uid }?.uid
+
+    private fun startLocalPresence(peerUid: Int) {
+        if (peerUid <= 0) return
+        if (localPresenceUid == peerUid && localPresenceJob?.isActive == true) return
+        localPresenceJob?.cancel()
+        localPresenceUid = peerUid
+        localPeerLinked = callManager.isLocalLinked(peerUid)
+        localPresenceJob = viewModelScope.launch {
+            while (isActive && user != null) {
+                if (appInForeground) {
+                    val linked = callManager.probeLocal(peerUid, 700)
+                    if (localPresenceUid != peerUid) return@launch
+                    localPeerLinked = linked
+                }
+                delay(12_000)
+            }
+        }
+    }
+
+    private fun stopLocalPresence() {
+        localPresenceJob?.cancel()
+        localPresenceJob = null
+        localPresenceUid = 0
+        localPeerLinked = false
     }
 
     fun toggleSubscriptions() {
@@ -554,6 +591,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun resetChatData() {
+        stopLocalPresence()
         conversations = emptyList()
         friends = emptyList()
         subscriptions = emptyList()
@@ -791,6 +829,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun openConversation(conversation: Conversation) {
         MessageNotifier.cancel(getApplication(), conversation.id)
         active = conversation
+        if (!conversation.isGroup && !conversation.isSubscription) {
+            directPeerUid(conversation)?.let { startLocalPresence(it) } ?: stopLocalPresence()
+        } else {
+            stopLocalPresence()
+        }
         messages = emptyList()
         typingUsers = emptySet()
         chatLoading = true
@@ -828,6 +871,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun closeConversation() {
         active = null
+        stopLocalPresence()
         messages = emptyList()
         typingUsers = emptySet()
         infoOpen = false
@@ -1428,6 +1472,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun connectWs() {
         val token = store.token ?: return
         if (ws != null) return
+        callManager.startLocal()
         manualClose = false
         val request = Request.Builder()
             .url("${ApiClient.WS_URL}?token=${URLEncoder.encode(token, "UTF-8")}")

@@ -276,6 +276,7 @@ fun ChatScreen(vm: MainViewModel, onOpenUrl: (String) -> Unit, onOpenInfo: () ->
                             vm.typingUsers.isNotEmpty() -> "对方正在输入…"
                             conversation.isGroup -> "${conversation.memberCount} 位成员"
                             conversation.online -> "在线"
+                            !conversation.isSubscription && vm.localPeerLinked -> "局域网在线"
                             else -> "离线"
                         }
                         Text(

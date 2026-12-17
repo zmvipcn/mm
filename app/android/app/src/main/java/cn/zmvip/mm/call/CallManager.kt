@@ -235,14 +235,29 @@ class CallManager(
     ) {
         inviteFallbackJob?.cancel()
         inviteFallbackJob = scope.launch {
-            delay(1_600)
-            val current = session.value ?: return@launch
-            if (current.callId != callId || current.connected || current.route != SignalRoute.LOCAL) return@launch
-            if (!cloudConnected()) return@launch
-            sendDiag(callId, conversationId, peerUid, media, "local_invite_timeout")
-            if (!sendCloudSignal(CallSignal("invite", callId, conversationId, peerUid, media, payload))) return@launch
-            session.value = current.copy(route = SignalRoute.CLOUD, status = "正在接通…")
-            channel.value = CallChannelState(signaling = SignalingPath.CLOUD)
+            var waited = 0L
+            var switched = false
+            while (waited < 20_000L) {
+                val current = session.value ?: return@launch
+                if (current.callId != callId || current.connected || current.route != SignalRoute.LOCAL) return@launch
+                delay(800)
+                waited += 800
+                val latest = session.value ?: return@launch
+                if (latest.callId != callId || latest.connected || latest.route != SignalRoute.LOCAL) return@launch
+                sendSignal(
+                    CallSignal("invite", callId, conversationId, peerUid, media, payload),
+                    SignalRoute.LOCAL
+                )
+                if (!switched && waited >= 4_800 && cloudConnected()) {
+                    switched = true
+                    sendDiag(callId, conversationId, peerUid, media, "local_invite_timeout")
+                    if (sendCloudSignal(CallSignal("invite", callId, conversationId, peerUid, media, payload))) {
+                        session.value = latest.copy(route = SignalRoute.CLOUD, status = "正在接通…")
+                        channel.value = CallChannelState(signaling = SignalingPath.CLOUD)
+                        return@launch
+                    }
+                }
+            }
         }
     }
 
@@ -387,6 +402,11 @@ class CallManager(
                             incoming.value = activeIncoming.copy(route = route)
                             channel.value = CallChannelState(
                                 signaling = if (route == SignalRoute.LOCAL) SignalingPath.LOCAL else SignalingPath.CLOUD
+                            )
+                        } else if (route == SignalRoute.LOCAL) {
+                            sendSignal(
+                                CallSignal("ringing", callId, conversationId, fromUid, media),
+                                SignalRoute.LOCAL
                             )
                         }
                         return
@@ -540,6 +560,11 @@ class CallManager(
         local.start()
     }
 
+    suspend fun probeLocal(peerUid: Int, timeoutMs: Long = 900): Boolean =
+        local.ensureLink(peerUid, timeoutMs)
+
+    fun isLocalLinked(peerUid: Int): Boolean = local.isLinked(peerUid)
+
     fun stopLocal() {
         if (session.value == null && incoming.value == null) {
             local.stop()
@@ -576,6 +601,7 @@ class CallManager(
             }
             when {
                 local.ensureLink(peerUid, 900) -> SignalRoute.LOCAL
+                store.localCallKey(peerUid) != null && local.isRunning() -> SignalRoute.LOCAL
                 cloudConnected() -> SignalRoute.CLOUD
                 else -> null
             }
@@ -689,6 +715,8 @@ class CallManager(
 
     private fun finish(reason: String, notifyPeer: Boolean = true, showToast: Boolean = false) {
         timeoutJob?.cancel()
+        inviteFallbackJob?.cancel()
+        inviteFallbackJob = null
         switchTimeoutJob?.cancel()
         stopRingtone()
         if (showToast) showToastMessage(reason)
