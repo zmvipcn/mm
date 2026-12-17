@@ -50,6 +50,7 @@ public class MainActivity extends BaseActivity {
     private Toolbar toolbar;
     private LinearLayout llTabs;
     private TextView tvTabMine;
+    private TextView tvTabHoldings;
     private TextView tvTabFund;
     private LinearLayout llAddTabs;
     private TextView tvTabAddAsset;
@@ -159,6 +160,7 @@ public class MainActivity extends BaseActivity {
             toolbar = findViewById(R.id.toolbar);
             llTabs = findViewById(R.id.llTabs);
             tvTabMine = findViewById(R.id.tvTabMine);
+            tvTabHoldings = findViewById(R.id.tvTabHoldings);
             tvTabFund = findViewById(R.id.tvTabFund);
             llAddTabs = findViewById(R.id.llAddTabs);
             tvTabAddAsset = findViewById(R.id.tvTabAddAsset);
@@ -187,8 +189,12 @@ public class MainActivity extends BaseActivity {
                 tvTabMine.setOnClickListener(v -> switchTab(0));
             }
             
+            if (tvTabHoldings != null) {
+                tvTabHoldings.setOnClickListener(v -> switchTab(1));
+            }
+
             if (tvTabFund != null) {
-                tvTabFund.setOnClickListener(v -> switchTab(1));
+                tvTabFund.setOnClickListener(v -> switchTab(2));
             }
             
             if (tvTabAddAsset != null) {
@@ -232,7 +238,12 @@ public class MainActivity extends BaseActivity {
         currentTabPosition = position;
         updateTabUI(position);
         
-        String selectedTab = position == 0 ? "mine" : "fund";
+        String selectedTab = "mine";
+        if (position == 1) {
+            selectedTab = "holdings";
+        } else if (position == 2) {
+            selectedTab = "fund";
+        }
         PreferenceManager.setHomeTab(selectedTab);
     }
     
@@ -250,9 +261,13 @@ public class MainActivity extends BaseActivity {
             tvTabMine.setAlpha(position == 0 ? 1.0f : 0.6f);
             tvTabMine.setTextColor(position == 0 ? getResources().getColor(R.color.white) : getResources().getColor(R.color.white));
         }
+        if (tvTabHoldings != null) {
+            tvTabHoldings.setAlpha(position == 1 ? 1.0f : 0.6f);
+            tvTabHoldings.setTextColor(getResources().getColor(R.color.white));
+        }
         if (tvTabFund != null) {
-            tvTabFund.setAlpha(position == 1 ? 1.0f : 0.6f);
-            tvTabFund.setTextColor(position == 1 ? getResources().getColor(R.color.white) : getResources().getColor(R.color.white));
+            tvTabFund.setAlpha(position == 2 ? 1.0f : 0.6f);
+            tvTabFund.setTextColor(getResources().getColor(R.color.white));
         }
     }
     
@@ -287,7 +302,12 @@ public class MainActivity extends BaseActivity {
                                 try {
                                     currentTabPosition = position;
                                     updateTabUI(position);
-                                    String selectedTab = position == 0 ? "mine" : "fund";
+                                    String selectedTab = "mine";
+                                    if (position == 1) {
+                                        selectedTab = "holdings";
+                                    } else if (position == 2) {
+                                        selectedTab = "fund";
+                                    }
                                     PreferenceManager.setHomeTab(selectedTab);
                                 } catch (Exception e) {
                                     android.util.Log.e("MainActivity", "页面切换异常", e);
@@ -296,7 +316,12 @@ public class MainActivity extends BaseActivity {
                         });
                         
                         String homeTab = PreferenceManager.getHomeTab();
-                        int initialPosition = "fund".equals(homeTab) ? 1 : 0;
+                        int initialPosition = 0;
+                        if ("holdings".equals(homeTab)) {
+                            initialPosition = 1;
+                        } else if ("fund".equals(homeTab)) {
+                            initialPosition = 2;
+                        }
                         homeViewPager.setCurrentItem(initialPosition, false);
                         updateTabUI(initialPosition);
                     } catch (Exception e) {

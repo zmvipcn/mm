@@ -10,6 +10,8 @@ public class Holding {
     private double marketValue;
     private double profit;
     private double profitRatio;
+    private String source = "";
+    private long planId;
     
     // 兼容方法
     public void setQuantity(int quantity) {
@@ -94,5 +96,21 @@ public class Holding {
     
     public void setProfitRatio(double profitRatio) {
         this.profitRatio = profitRatio;
+    }
+
+    public String getSource() {
+        return source;
+    }
+
+    public void setSource(String source) {
+        this.source = source;
+    }
+
+    public long getPlanId() {
+        return planId;
+    }
+
+    public void setPlanId(long planId) {
+        this.planId = planId;
     }
 }

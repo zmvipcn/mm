@@ -18,6 +18,15 @@ import cn.zmvip.z888.utils.FormatUtils;
 public class HoldingAdapter extends RecyclerView.Adapter<HoldingAdapter.ViewHolder> {
     
     private List<Holding> data = new ArrayList<>();
+    private OnItemClickListener onItemClickListener;
+
+    public interface OnItemClickListener {
+        void onItemClick(Holding holding);
+    }
+
+    public void setOnItemClickListener(OnItemClickListener listener) {
+        this.onItemClickListener = listener;
+    }
     
     public void setData(List<Holding> data) {
         this.data = data != null ? data : new ArrayList<>();
@@ -37,7 +46,8 @@ public class HoldingAdapter extends RecyclerView.Adapter<HoldingAdapter.ViewHold
         Holding item = data.get(position);
         
         holder.tvStockName.setText(item.getStockName());
-        holder.tvStockCode.setText(item.getStockCode());
+        boolean fromT = item.getSource() != null && item.getSource().contains("做T");
+        holder.tvStockCode.setText(fromT ? item.getStockCode() + " · 做T" : item.getStockCode());
         holder.tvShares.setText(item.getShares() + "股");
         holder.tvCostPrice.setText("¥" + FormatUtils.formatMoney(item.getCostPrice()));
         holder.tvCurrentPrice.setText("¥" + FormatUtils.formatMoney(item.getCurrentPrice()));
@@ -52,6 +62,12 @@ public class HoldingAdapter extends RecyclerView.Adapter<HoldingAdapter.ViewHold
         int profitColor = profit >= 0 ? 0xFFE53935 : 0xFF43A047;
         holder.tvProfit.setTextColor(profitColor);
         holder.tvMarketValue.setTextColor(profitColor);
+
+        holder.itemView.setOnClickListener(v -> {
+            if (onItemClickListener != null) {
+                onItemClickListener.onItemClick(item);
+            }
+        });
     }
     
     @Override

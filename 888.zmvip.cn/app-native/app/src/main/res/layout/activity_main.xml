@@ -40,10 +40,25 @@
                         android:paddingEnd="16dp"
                         android:paddingTop="8dp"
                         android:paddingBottom="8dp"
-                        android:text="我的"
+                        android:text="概览"
                         android:textColor="@color/white"
                         android:textSize="16sp"
                         android:textStyle="bold"
+                        android:clickable="true"
+                        android:focusable="true" />
+
+                    <TextView
+                        android:id="@+id/tvTabHoldings"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:paddingStart="16dp"
+                        android:paddingEnd="16dp"
+                        android:paddingTop="8dp"
+                        android:paddingBottom="8dp"
+                        android:text="持仓"
+                        android:textColor="@color/white"
+                        android:textSize="16sp"
+                        android:alpha="0.6"
                         android:clickable="true"
                         android:focusable="true" />
 

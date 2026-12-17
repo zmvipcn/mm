@@ -16,8 +16,9 @@
     <string name="login_remember">记住密码</string>
     <string name="login_forgot_password">忘记密码？</string>
     
-    <string name="home_tab_mine">我的</string>
+    <string name="home_tab_mine">概览</string>
     <string name="home_tab_fund">基金</string>
+    <string name="home_tab_holdings">持仓</string>
     
     <string name="more_my_dividend">我的分红</string>
     <string name="more_invest_records">投资记录</string>
