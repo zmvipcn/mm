@@ -166,11 +166,21 @@ public class HomeHoldingsFragment extends Fragment {
         String name = stringValue(item.get("stock_name"));
         holding.setStockCode(code);
         holding.setStockName(name.isEmpty() ? code : name);
-        holding.setShares(intValue(item.get("quantity")));
+        holding.setShares(intValue(item.get("total_shares")));
         holding.setCostPrice(doubleValue(item.get("avg_cost")));
-        holding.setCurrentPrice(doubleValue(item.get("current_price")));
-        holding.setMarketValue(doubleValue(item.get("market_value")));
-        holding.setProfit(doubleValue(item.get("profit")));
+        double currentPrice = doubleValue(item.get("current_price"));
+        int shares = holding.getShares();
+        double marketValue = doubleValue(item.get("market_value"));
+        if (marketValue == 0 && shares > 0) {
+            marketValue = shares * currentPrice;
+        }
+        double profit = doubleValue(item.get("profit"));
+        if (profit == 0 && marketValue > 0 && holding.getCostPrice() > 0) {
+            profit = marketValue - holding.getCostPrice() * shares;
+        }
+        holding.setCurrentPrice(currentPrice);
+        holding.setMarketValue(marketValue);
+        holding.setProfit(profit);
         holding.setProfitRatio(doubleValue(item.get("profit_percent")));
         return holding;
     }

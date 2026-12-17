@@ -503,7 +503,7 @@ func (a *App) addTransaction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.TradeType != "dividend" {
-		a.applyTransactionToHolding(r.Context(), u, req.StockCode, stockName, req.TradeType, req.Shares, req.TradePrice)
+		a.recalcHoldingCost(r.Context(), u, req.StockCode)
 	}
 	a.recordTransactionTTrade(r.Context(), u, req.StockCode, req.TradeType, req.TradeDate,
 		req.TradePrice, req.Shares, commission, stampDuty, transferFee, strings.TrimSpace(req.Notes))
@@ -541,36 +541,98 @@ func (a *App) recordTransactionTTrade(ctx context.Context, u int64, code, side, 
 	a.recomputeTPlan(ctx, planID)
 }
 
-func (a *App) applyTransactionToHolding(ctx context.Context, u int64, code, name, tradeType string, shares, price float64) {
-	var id int64
-	var totalShares, avgCost, totalCost float64
-	err := a.pool.QueryRow(ctx, `SELECT id, total_shares::float8, avg_cost::float8, total_cost::float8
-		FROM user_stocks WHERE uid = $1 AND stock_code = $2`, u, code).Scan(&id, &totalShares, &avgCost, &totalCost)
-	if tradeType == "buy" {
-		if err == nil {
-			newShares := totalShares + shares
-			newCost := totalCost + shares*price
-			newAvg := 0.0
-			if newShares > 0 {
-				newAvg = newCost / newShares
-			}
-			_, _ = a.pool.Exec(ctx, `UPDATE user_stocks SET total_shares = $2, avg_cost = $3, total_cost = $4,
-				stock_name = CASE WHEN $5 <> '' THEN $5 ELSE stock_name END, updated_at = NOW() WHERE id = $1`,
-				id, round2(newShares), round5(newAvg), round2(newCost), name)
-		} else {
-			_, _ = a.pool.Exec(ctx, `INSERT INTO user_stocks (uid, stock_code, stock_name, total_shares, avg_cost, total_cost, is_watchlist)
-				VALUES ($1,$2,$3,$4,$5,$6,0)`, u, code, name, round2(shares), round5(price), round2(shares*price))
-		}
+// recalcHoldingCost 按交易流水重新计算单只股票的加权成本，买入手续费计入成本。
+func (a *App) recalcHoldingCost(ctx context.Context, u int64, code string) {
+	rows, err := a.pool.Query(ctx, `SELECT stock_name, trade_type, trade_price::float8, shares::float8,
+		commission::float8, stamp_duty::float8, transfer_fee::float8
+		FROM transactions WHERE uid = $1 AND stock_code = $2 AND trade_type IN ('buy','sell')
+		ORDER BY trade_date ASC, id ASC`, u, code)
+	if err != nil {
 		return
 	}
-	if err == nil {
-		newShares := totalShares - shares
-		if newShares <= 0 {
-			_, _ = a.pool.Exec(ctx, `UPDATE user_stocks SET total_shares = 0, avg_cost = 0, total_cost = 0, updated_at = NOW()
-				WHERE id = $1`, id)
-		} else {
-			_, _ = a.pool.Exec(ctx, `UPDATE user_stocks SET total_shares = $2, updated_at = NOW() WHERE id = $1`, id, round2(newShares))
+	defer rows.Close()
+
+	shares, cost := 0.0, 0.0
+	name := ""
+	for rows.Next() {
+		var rowName, tradeType string
+		var price, qty, commission, stampDuty, transferFee float64
+		if err := rows.Scan(&rowName, &tradeType, &price, &qty, &commission, &stampDuty, &transferFee); err != nil {
+			continue
 		}
+		if strings.TrimSpace(rowName) != "" {
+			name = strings.TrimSpace(rowName)
+		}
+		shares, cost = applyHoldingTrade(shares, cost, tradeType, price, qty, commission+stampDuty+transferFee)
+	}
+	if err := rows.Err(); err != nil {
+		return
+	}
+
+	avgCost := 0.0
+	if shares > 0 {
+		avgCost = round5(cost / shares)
+	} else {
+		cost = 0
+	}
+	if shares <= 0 {
+		_, _ = a.pool.Exec(ctx, `UPDATE user_stocks SET total_shares = 0, avg_cost = 0, total_cost = 0,
+			updated_at = NOW() WHERE uid = $1 AND stock_code = $2 AND is_watchlist = 0`, u, code)
+		return
+	}
+	_, _ = a.pool.Exec(ctx, `INSERT INTO user_stocks
+		(uid, stock_code, stock_name, total_shares, avg_cost, total_cost, is_watchlist)
+		VALUES ($1,$2,$3,$4,$5,$6,0)
+		ON CONFLICT (uid, stock_code) DO UPDATE SET
+			stock_name = CASE WHEN EXCLUDED.stock_name <> '' THEN EXCLUDED.stock_name ELSE user_stocks.stock_name END,
+			total_shares = EXCLUDED.total_shares,
+			avg_cost = EXCLUDED.avg_cost,
+			total_cost = EXCLUDED.total_cost,
+			is_watchlist = 0,
+			updated_at = NOW()`,
+		u, code, name, round2(shares), avgCost, round2(cost))
+}
+
+// recalcAllHoldingCosts 按流水修正全部持仓，兼容历史数据中未计入手续费的旧成本。
+func (a *App) recalcAllHoldingCosts(ctx context.Context, u int64) {
+	rows, err := a.pool.Query(ctx, `SELECT DISTINCT stock_code FROM transactions
+		WHERE uid = $1 AND trade_type IN ('buy','sell')`, u)
+	if err != nil {
+		return
+	}
+	codes := make([]string, 0, 16)
+	for rows.Next() {
+		var code string
+		if err := rows.Scan(&code); err == nil && strings.TrimSpace(code) != "" {
+			codes = append(codes, code)
+		}
+	}
+	rows.Close()
+	for _, code := range codes {
+		a.recalcHoldingCost(ctx, u, code)
+	}
+}
+
+func applyHoldingTrade(shares, cost float64, tradeType string, price, qty, fee float64) (float64, float64) {
+	if qty <= 0 {
+		return shares, cost
+	}
+	switch tradeType {
+	case "buy":
+		return shares + qty, cost + price*qty + fee
+	case "sell":
+		if shares <= 0 {
+			return shares, cost
+		}
+		sold := math.Min(qty, shares)
+		cost -= cost / shares * sold
+		shares -= sold
+		if shares <= 1e-9 {
+			return 0, 0
+		}
+		return shares, cost
+	default:
+		return shares, cost
 	}
 }
 

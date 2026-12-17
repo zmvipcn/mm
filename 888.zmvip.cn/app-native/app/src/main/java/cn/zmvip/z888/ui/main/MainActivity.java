@@ -99,6 +99,8 @@ public class MainActivity extends BaseActivity {
             if (currentAddTabPosition < 0 || currentAddTabPosition > 1) {
                 currentAddTabPosition = 0;
             }
+            currentTabPosition = homeTabPosition(PreferenceManager.getHomeTab());
+            updateTabUI(currentTabPosition);
             android.util.Log.d("MainActivity", "initViews完成");
             
             android.util.Log.d("MainActivity", "开始setupFragments...");
@@ -264,6 +266,26 @@ public class MainActivity extends BaseActivity {
         }
     }
     
+    private int homeTabPosition(String homeTab) {
+        if ("holdings".equals(homeTab)) {
+            return 1;
+        }
+        if ("fund".equals(homeTab)) {
+            return 2;
+        }
+        return 0;
+    }
+
+    private String homeTabName(int position) {
+        if (position == 1) {
+            return "holdings";
+        }
+        if (position == 2) {
+            return "fund";
+        }
+        return "mine";
+    }
+
     private void updateTabUI(int position) {
         if (tvTabMine != null) {
             tvTabMine.setAlpha(position == 0 ? 1.0f : 0.6f);
@@ -326,15 +348,11 @@ public class MainActivity extends BaseActivity {
                             }
                         });
                         
-                        String homeTab = PreferenceManager.getHomeTab();
-                        int initialPosition = 0;
-                        if ("holdings".equals(homeTab)) {
-                            initialPosition = 1;
-                        } else if ("fund".equals(homeTab)) {
-                            initialPosition = 2;
-                        }
+                        int initialPosition = homeTabPosition(PreferenceManager.getHomeTab());
+                        currentTabPosition = initialPosition;
                         homeViewPager.setCurrentItem(initialPosition, false);
                         updateTabUI(initialPosition);
+                        PreferenceManager.setHomeTab(homeTabName(initialPosition));
                     } catch (Exception e) {
                         android.util.Log.e("MainActivity", "ViewPager设置异常", e);
                     }
@@ -510,6 +528,17 @@ public class MainActivity extends BaseActivity {
                 .show();
     }
     
+    @Override
+    protected void onPause() {
+        try {
+            PreferenceManager.setHomeTab(homeTabName(currentTabPosition));
+            PreferenceManager.setAddTab(currentAddTabPosition);
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+        super.onPause();
+    }
+
     @Override
     protected void onDestroy() {
         super.onDestroy();

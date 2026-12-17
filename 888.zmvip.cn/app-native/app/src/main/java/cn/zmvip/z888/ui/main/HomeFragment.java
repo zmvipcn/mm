@@ -17,7 +17,6 @@ import cn.zmvip.z888.R;
 import cn.zmvip.z888.ui.home.HomeFundFragment;
 import cn.zmvip.z888.ui.home.HomeHoldingsFragment;
 import cn.zmvip.z888.ui.home.HomeMineFragment;
-import cn.zmvip.z888.utils.PreferenceManager;
 
 public class HomeFragment extends Fragment {
     
@@ -129,15 +128,7 @@ public class HomeFragment extends Fragment {
                 viewPager.setAdapter(viewPagerAdapter);
                 android.util.Log.d("HomeFragment", "ViewPager适配器设置完成");
                 
-                String homeTab = PreferenceManager.getHomeTab();
-                int initialPosition = 0;
-                if ("holdings".equals(homeTab)) {
-                    initialPosition = 1;
-                } else if ("fund".equals(homeTab)) {
-                    initialPosition = 2;
-                }
-                viewPager.setCurrentItem(initialPosition, false);
-                android.util.Log.d("HomeFragment", "ViewPager初始位置: " + initialPosition);
+                android.util.Log.d("HomeFragment", "ViewPager已就绪，由MainActivity恢复上次顶部导航");
             }
         } catch (Exception e) {
             android.util.Log.e("HomeFragment", "setupViewPager异常", e);

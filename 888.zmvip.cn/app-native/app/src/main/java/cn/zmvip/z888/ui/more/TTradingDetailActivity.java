@@ -117,7 +117,11 @@ public class TTradingDetailActivity extends BaseActivity {
         if (detail.plan != null) {
             plan = detail.plan;
         }
-        trades = detail.trades == null ? new ArrayList<>() : detail.trades;
+        trades = detail.trades == null ? new ArrayList<>() : new ArrayList<>(detail.trades);
+        trades.sort((a, b) -> {
+            int byDate = b.tradeDate == null ? 0 : b.tradeDate.compareTo(a.tradeDate == null ? "" : a.tradeDate);
+            return byDate != 0 ? byDate : Long.compare(b.id, a.id);
+        });
         render();
     }
 

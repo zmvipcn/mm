@@ -4,6 +4,9 @@ import android.content.Context;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.Collections;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 
 import cn.zmvip.z888.BuildConfig;
@@ -11,6 +14,8 @@ import cn.zmvip.z888.ZMVIPApplication;
 import cn.zmvip.z888.utils.PreferenceManager;
 import okhttp3.Cache;
 import okhttp3.CacheControl;
+import okhttp3.Call;
+import okhttp3.Callback;
 import okhttp3.Interceptor;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
@@ -21,11 +26,15 @@ public class ApiClient {
 
     private static final long CACHE_SIZE = 256L * 1024 * 1024;
     private static final int CACHE_STALE_DAYS = 30;
+    private static final long CACHE_REFRESH_AFTER_MS = 60_000L;
+    private static final String HEADER_REFRESH = "X-Cache-Refresh";
 
     private static OkHttpClient okHttpClient;
     private static PersistentCookieJar cookieJar;
     private static Cache httpCache;
     private static final Object lock = new Object();
+    private static final Set<String> refreshingKeys =
+            Collections.newSetFromMap(new ConcurrentHashMap<String, Boolean>());
 
     public static void init() {
         if (okHttpClient == null) {
@@ -83,30 +92,71 @@ public class ApiClient {
             }
 
             boolean isGet = "GET".equalsIgnoreCase(original.method());
-            if (isGet) {
+            if (isGet && original.header(HEADER_REFRESH) != null) {
                 requestBuilder.cacheControl(new CacheControl.Builder().noCache().build());
+                return chain.proceed(requestBuilder.build());
             }
 
             Request request = requestBuilder.build();
-            try {
-                return chain.proceed(request);
-            } catch (IOException e) {
-                if (!isGet) {
+            if (isGet) {
+                try {
+                    Response response = chain.proceed(request);
+                    Response cached = response.cacheResponse();
+                    long cachedAt = cached != null ? cached.sentRequestAtMillis() : 0L;
+                    if (cached != null && response.networkResponse() == null
+                            && System.currentTimeMillis() - cachedAt >= CACHE_REFRESH_AFTER_MS) {
+                        refreshCacheInBackground(request, uid);
+                    }
+                    return response;
+                } catch (IOException e) {
+                    Request cachedRequest = request.newBuilder()
+                            .cacheControl(new CacheControl.Builder()
+                                    .onlyIfCached()
+                                    .maxStale(CACHE_STALE_DAYS, TimeUnit.DAYS)
+                                    .build())
+                            .build();
+                    Response cachedResponse = chain.proceed(cachedRequest);
+                    if (cachedResponse.isSuccessful()) {
+                        return cachedResponse;
+                    }
+                    cachedResponse.close();
                     throw e;
                 }
-                Request cachedRequest = request.newBuilder()
-                        .cacheControl(new CacheControl.Builder()
-                                .onlyIfCached()
-                                .maxStale(CACHE_STALE_DAYS, TimeUnit.DAYS)
-                                .build())
-                        .build();
-                Response cachedResponse = chain.proceed(cachedRequest);
-                if (cachedResponse.isSuccessful()) {
-                    return cachedResponse;
-                }
-                cachedResponse.close();
-                throw e;
             }
+
+            Response response = chain.proceed(request);
+            if (response.isSuccessful()) {
+                clearHttpCache();
+            }
+            return response;
+        }
+
+        private void refreshCacheInBackground(Request request, int uid) {
+            final String key = request.url().toString() + "|" + uid;
+            if (!refreshingKeys.add(key)) {
+                return;
+            }
+            Request refreshRequest = request.newBuilder()
+                    .header(HEADER_REFRESH, "1")
+                    .cacheControl(new CacheControl.Builder().noCache().build())
+                    .build();
+            getClient().newCall(refreshRequest).enqueue(new Callback() {
+                @Override
+                public void onFailure(Call call, IOException e) {
+                    refreshingKeys.remove(key);
+                }
+
+                @Override
+                public void onResponse(Call call, Response response) {
+                    try {
+                        if (response.body() != null) {
+                            response.body().close();
+                        }
+                    } finally {
+                        refreshingKeys.remove(key);
+                    }
+                }
+            });
         }
     }
 
