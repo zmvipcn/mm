@@ -1512,7 +1512,8 @@ public class ApiService {
     }
 
     public static ApiResponse<Object> addStockTransaction(String tradeType, String stockCode, String tradeDate,
-                                                          double tradePrice, double shares, String notes) throws IOException {
+                                                          double tradePrice, double shares, String notes,
+                                                          Double fee) throws IOException {
         JsonObject body = new JsonObject();
         body.addProperty("trade_type", tradeType);
         body.addProperty("stock_code", stockCode);
@@ -1520,6 +1521,9 @@ public class ApiService {
         body.addProperty("trade_price", tradePrice);
         body.addProperty("shares", shares);
         body.addProperty("notes", notes == null ? "" : notes);
+        if (fee != null) {
+            body.addProperty("fee", fee);
+        }
         return simple(postJson(ApiConfig.API_MY_TRANSACTIONS, body));
     }
 

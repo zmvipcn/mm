@@ -48,6 +48,9 @@ public class StockTransactionAdapter extends RecyclerView.Adapter<StockTransacti
         if ("buy".equals(tradeType)) {
             holder.tvTradeType.setText("买入");
             holder.tvTradeType.setBackgroundColor(holder.itemView.getContext().getResources().getColor(R.color.profit_negative));
+        } else if ("dividend".equals(tradeType)) {
+            holder.tvTradeType.setText("股息红利");
+            holder.tvTradeType.setBackgroundColor(holder.itemView.getContext().getResources().getColor(R.color.text_secondary));
         } else {
             holder.tvTradeType.setText("卖出");
             holder.tvTradeType.setBackgroundColor(holder.itemView.getContext().getResources().getColor(R.color.profit_positive));

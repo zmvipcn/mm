@@ -147,6 +147,17 @@
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
                             android:text="卖出股票" />
+
+                        <RadioButton
+                            android:id="@+id/rbStockDividend"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="4dp"
+                            android:minWidth="0dp"
+                            android:paddingStart="2dp"
+                            android:paddingEnd="0dp"
+                            android:text="股息红利"
+                            android:textSize="12sp" />
                     </RadioGroup>
 
                     <com.google.android.material.textfield.TextInputLayout
@@ -234,6 +245,21 @@
                                 android:inputType="number" />
                         </com.google.android.material.textfield.TextInputLayout>
                     </LinearLayout>
+
+                    <com.google.android.material.textfield.TextInputLayout
+                        android:id="@+id/tilStockFee"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        style="@style/InputStyle"
+                        android:hint="手续费（合计，留空自动计算，含过户/印花）"
+                        android:layout_marginTop="12dp">
+
+                        <com.google.android.material.textfield.TextInputEditText
+                            android:id="@+id/etStockFee"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:inputType="numberDecimal" />
+                    </com.google.android.material.textfield.TextInputLayout>
 
                     <com.google.android.material.textfield.TextInputLayout
                         android:id="@+id/tilStockNotes"

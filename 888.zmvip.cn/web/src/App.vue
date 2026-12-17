@@ -2277,7 +2277,7 @@ onMounted(loadMe)
               <tbody>
                 <tr v-for="row in transactions" :key="row.id">
                   <td>{{ row.trade_date }}</td><td>{{ row.stock_name || row.stock_code }}</td>
-                  <td><span class="tag" :class="{ ok: row.trade_type === 'buy' }">{{ row.trade_type === 'buy' ? '买入' : '卖出' }}</span></td>
+                  <td><span class="tag" :class="{ ok: row.trade_type === 'buy' }">{{ row.trade_type === 'buy' ? '买入' : row.trade_type === 'dividend' ? '股息红利' : '卖出' }}</span></td>
                   <td>{{ money(row.trade_price) }}</td><td>{{ money(row.shares) }}</td><td>¥{{ money(row.commission) }}</td>
                   <td>¥{{ money(row.stamp_duty) }}</td><td>¥{{ money(row.transfer_fee) }}</td><td>¥{{ money(row.total_amount) }}</td><td>{{ row.notes || '—' }}</td>
                 </tr>

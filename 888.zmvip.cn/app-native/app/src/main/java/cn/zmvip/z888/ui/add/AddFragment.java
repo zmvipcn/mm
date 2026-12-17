@@ -28,6 +28,7 @@ import androidx.fragment.app.Fragment;
 
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.textfield.TextInputEditText;
+import com.google.android.material.textfield.TextInputLayout;
 
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
@@ -62,6 +63,10 @@ public class AddFragment extends Fragment {
     private TextInputEditText etTransferNotes;
     private TextInputEditText etProduct;
     private TextInputEditText etSecondPassword;
+    private TextInputLayout tilStockSearch;
+    private TextInputLayout tilStockPrice;
+    private TextInputLayout tilStockShares;
+    private TextInputLayout tilStockFee;
     private TextInputEditText etStockSearch;
     private TextView tvStockSelected;
     private LinearLayout llStockSuggestions;
@@ -69,6 +74,7 @@ public class AddFragment extends Fragment {
     private TextInputEditText etStockDate;
     private TextInputEditText etStockPrice;
     private TextInputEditText etStockShares;
+    private TextInputEditText etStockFee;
     private TextInputEditText etStockNotes;
     private RadioGroup rgStockTradeType;
     private MaterialButton btnSave;
@@ -82,6 +88,8 @@ public class AddFragment extends Fragment {
     private Handler handler = new Handler(Looper.getMainLooper());
     private Runnable pendingStockSearch;
     private StockSuggestion selectedStock;
+    private Map<String, Object> cachedStockSettings;
+    private boolean feeDialogLoading;
     private Calendar calendar = Calendar.getInstance();
     private SimpleDateFormat dateFormat = new SimpleDateFormat("yyyy-MM-dd", Locale.getDefault());
     private Calendar stockCalendar = Calendar.getInstance();
@@ -131,6 +139,10 @@ public class AddFragment extends Fragment {
         etTransferNotes = view.findViewById(R.id.etTransferNotes);
         etProduct = view.findViewById(R.id.etProduct);
         etSecondPassword = view.findViewById(R.id.etSecondPassword);
+        tilStockSearch = view.findViewById(R.id.tilStockSearch);
+        tilStockPrice = view.findViewById(R.id.tilStockPrice);
+        tilStockShares = view.findViewById(R.id.tilStockShares);
+        tilStockFee = view.findViewById(R.id.tilStockFee);
         etStockSearch = view.findViewById(R.id.etStockSearch);
         tvStockSelected = view.findViewById(R.id.tvStockSelected);
         llStockSuggestions = view.findViewById(R.id.llStockSuggestions);
@@ -138,6 +150,7 @@ public class AddFragment extends Fragment {
         etStockDate = view.findViewById(R.id.etStockDate);
         etStockPrice = view.findViewById(R.id.etStockPrice);
         etStockShares = view.findViewById(R.id.etStockShares);
+        etStockFee = view.findViewById(R.id.etStockFee);
         etStockNotes = view.findViewById(R.id.etStockNotes);
         rgStockTradeType = view.findViewById(R.id.rgStockTradeType);
         btnSave = view.findViewById(R.id.btnSave);
@@ -162,8 +175,15 @@ public class AddFragment extends Fragment {
         etStockDate.setOnClickListener(v -> showStockDatePicker());
         setupStockSearch();
         rgStockTradeType.setOnCheckedChangeListener((group, checkedId) -> {
-            stockTradeType = checkedId == R.id.rbStockSell ? "sell" : "buy";
-            btnSaveStock.setText(stockTradeType.equals("sell") ? "提交卖出" : "提交买入");
+            if (checkedId == R.id.rbStockSell) {
+                stockTradeType = "sell";
+            } else if (checkedId == R.id.rbStockDividend) {
+                stockTradeType = "dividend";
+            } else {
+                stockTradeType = "buy";
+            }
+            btnSaveStock.setText(stockTradeType.equals("sell") ? "提交卖出"
+                    : stockTradeType.equals("dividend") ? "提交股息" : "提交买入");
             updateStockTradeMode();
         });
         btnTransferAll.setOnClickListener(v -> fillTransferAll());
@@ -285,7 +305,7 @@ public class AddFragment extends Fragment {
 
             @Override
             public void afterTextChanged(Editable s) {
-                if (stockTradeType.equals("sell")) {
+                if (!stockTradeType.equals("buy")) {
                     return;
                 }
                 String keyword = s.toString().trim();
@@ -354,29 +374,43 @@ public class AddFragment extends Fragment {
         etStockSearch.setSelection(etStockSearch.getText().length());
         clearStockSuggestions();
         tvStockSelected.setText("已选择：" + item.name + "（" + item.code + "）");
-        loadStockPrice(item.code);
+        if (stockTradeType.equals("buy")) {
+            loadStockPrice(item.code);
+        }
     }
 
     private void updateStockTradeMode() {
         selectedStock = null;
         clearStockSuggestions();
-        if (stockTradeType.equals("sell")) {
+        boolean pickFromHoldings = !stockTradeType.equals("buy");
+        if (pickFromHoldings) {
             etStockSearch.setText("");
             etStockSearch.setFocusable(false);
             etStockSearch.setFocusableInTouchMode(false);
             etStockSearch.setClickable(true);
-            etStockSearch.setHint("点击选择持仓股票");
             etStockSearch.setOnClickListener(v -> showHoldingPicker());
+            tilStockSearch.setHint("点击选择持仓股票");
             tvStockSelected.setText("仅可选择当前持仓股票");
         } else {
             etStockSearch.setText("");
             etStockSearch.setFocusableInTouchMode(true);
             etStockSearch.setFocusable(true);
             etStockSearch.setClickable(true);
-            etStockSearch.setHint("搜索股票代码/名称");
             etStockSearch.setOnClickListener(null);
+            tilStockSearch.setHint("搜索股票代码/名称");
             tvStockSelected.setText("请输入股票代码或名称搜索");
         }
+        if (stockTradeType.equals("dividend")) {
+            tilStockPrice.setHint("每股股息（元）");
+            tilStockShares.setHint("持股数量（股）");
+            tilStockFee.setHint("手续费（合计，默认0）");
+            etStockPrice.setText("");
+        } else {
+            tilStockPrice.setHint("成交价");
+            tilStockShares.setHint("数量（股）");
+            tilStockFee.setHint("手续费（合计，留空自动计算，含过户/印花）");
+        }
+        etStockFee.setText("");
     }
 
     private void clearStockSuggestions() {
@@ -390,7 +424,10 @@ public class AddFragment extends Fragment {
         executor.execute(() -> {
             try {
                 ApiResponse<cn.zmvip.z888.model.StockQuote> response = ApiService.getStockQuote(code);
-                requireActivity().runOnUiThread(() -> {
+                handler.post(() -> {
+                    if (!isAdded() || !stockTradeType.equals("buy") || selectedStock == null) {
+                        return;
+                    }
                     if (response != null && response.isSuccess() && response.getData() != null) {
                         cn.zmvip.z888.model.StockQuote quote = response.getData();
                         if (quote.currentPrice > 0) {
@@ -445,7 +482,7 @@ public class AddFragment extends Fragment {
                                 etStockSearch.setText(selectedStock.toString());
                                 etStockSearch.setSelection(etStockSearch.getText().length());
                                 tvStockSelected.setText("已选择：" + selectedStock.name + "（" + selectedStock.code + "）");
-                                if (prices.get(which) > 0) {
+                                if (!stockTradeType.equals("dividend") && prices.get(which) > 0) {
                                     etStockPrice.setText(String.format(Locale.getDefault(), "%.2f", prices.get(which)));
                                 }
                             })
@@ -459,6 +496,36 @@ public class AddFragment extends Fragment {
     }
 
     private void showFeeSettingsDialog() {
+        if (cachedStockSettings != null) {
+            displayFeeSettingsDialog(cachedStockSettings);
+            return;
+        }
+        if (feeDialogLoading) {
+            return;
+        }
+        feeDialogLoading = true;
+        executor.execute(() -> {
+            Map<String, Object> data = null;
+            try {
+                ApiResponse<Map<String, Object>> response = ApiService.getStockSettings();
+                if (response != null && response.isSuccess()) {
+                    data = response.getData();
+                }
+            } catch (Exception ignored) {
+            }
+            Map<String, Object> finalData = data;
+            handler.post(() -> {
+                feeDialogLoading = false;
+                if (!isAdded()) {
+                    return;
+                }
+                cachedStockSettings = finalData;
+                displayFeeSettingsDialog(finalData);
+            });
+        });
+    }
+
+    private void displayFeeSettingsDialog(Map<String, Object> data) {
         View content = LayoutInflater.from(requireContext()).inflate(R.layout.dialog_stock_fee_settings, null);
         Dialog dialog = new Dialog(requireContext());
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
@@ -475,36 +542,22 @@ public class AddFragment extends Fragment {
         Button btnCancel = content.findViewById(R.id.btnCancelFeeSettings);
         Button btnSave = content.findViewById(R.id.btnSaveFeeSettings);
 
-        executor.execute(() -> {
-            try {
-                ApiResponse<Map<String, Object>> response = ApiService.getStockSettings();
-                handler.post(() -> {
-                    if (response != null && response.isSuccess() && response.getData() != null) {
-                        Map<String, Object> data = response.getData();
-                        etCommission.setText(trimRate(doubleValue(data.get("commission_rate")) * 100));
-                        etMin.setText(trimRate(doubleValue(data.get("min_commission"))));
-                        etStamp.setText(trimRate(doubleValue(data.get("stamp_duty_rate")) * 100));
-                        etTransfer.setText(trimRate(doubleValue(data.get("transfer_fee_rate")) * 100));
-                    } else {
-                        etCommission.setText("0.025");
-                        etMin.setText("5");
-                        etStamp.setText("0.05");
-                        etTransfer.setText("0.001");
-                    }
-                });
-            } catch (Exception e) {
-                handler.post(() -> Toast.makeText(requireContext(), "读取交易设置失败: " + e.getMessage(),
-                        Toast.LENGTH_SHORT).show());
-            }
-        });
+        double commissionPerMyriad = data == null ? 2.5 : doubleValue(data.get("commission_rate")) * 10000;
+        double minCommission = data == null ? 5 : doubleValue(data.get("min_commission"));
+        double stampPercent = data == null ? 0.05 : doubleValue(data.get("stamp_duty_rate")) * 100;
+        double transferPercent = data == null ? 0.001 : doubleValue(data.get("transfer_fee_rate")) * 100;
+        etCommission.setText(trimRate(commissionPerMyriad));
+        etMin.setText(trimRate(minCommission));
+        etStamp.setText(trimRate(stampPercent));
+        etTransfer.setText(trimRate(transferPercent));
 
         btnCancel.setOnClickListener(v -> dialog.dismiss());
         btnSave.setOnClickListener(v -> {
-            double commissionPercent = parseDouble(etCommission.getText().toString());
-            double minCommission = parseDouble(etMin.getText().toString());
-            double stampPercent = parseDouble(etStamp.getText().toString());
-            double transferPercent = parseDouble(etTransfer.getText().toString());
-            if (commissionPercent < 0 || minCommission < 0 || stampPercent < 0 || transferPercent < 0) {
+            double commissionValue = parseDouble(etCommission.getText().toString());
+            double minValue = parseDouble(etMin.getText().toString());
+            double stampValue = parseDouble(etStamp.getText().toString());
+            double transferValue = parseDouble(etTransfer.getText().toString());
+            if (commissionValue < 0 || minValue < 0 || stampValue < 0 || transferValue < 0) {
                 Toast.makeText(requireContext(), "费用参数不能为负数", Toast.LENGTH_SHORT).show();
                 return;
             }
@@ -512,11 +565,14 @@ public class AddFragment extends Fragment {
             executor.execute(() -> {
                 try {
                     ApiResponse<Object> result = ApiService.saveStockSettings(
-                            commissionPercent * 100, minCommission,
-                            stampPercent * 10, transferPercent * 100);
+                            commissionValue, minValue, stampValue * 10, transferValue * 100);
                     handler.post(() -> {
+                        if (!isAdded()) {
+                            return;
+                        }
                         btnSave.setEnabled(true);
                         if (result != null && result.isSuccess()) {
+                            cachedStockSettings = null;
                             Toast.makeText(requireContext(), "交易设置已保存", Toast.LENGTH_SHORT).show();
                             dialog.dismiss();
                         } else {
@@ -526,6 +582,9 @@ public class AddFragment extends Fragment {
                     });
                 } catch (Exception e) {
                     handler.post(() -> {
+                        if (!isAdded()) {
+                            return;
+                        }
                         btnSave.setEnabled(true);
                         Toast.makeText(requireContext(), "保存失败: " + e.getMessage(), Toast.LENGTH_SHORT).show();
                     });
@@ -559,22 +618,24 @@ public class AddFragment extends Fragment {
 
     private void saveStockTrade() {
         if (selectedStock == null || TextUtils.isEmpty(selectedStock.code)) {
-            Toast.makeText(requireContext(), stockTradeType.equals("sell") ? "请选择要卖出的持仓股票" : "请搜索并选择股票",
-                    Toast.LENGTH_SHORT).show();
+            String hint = stockTradeType.equals("buy") ? "请搜索并选择股票" : "请选择持仓股票";
+            Toast.makeText(requireContext(), hint, Toast.LENGTH_SHORT).show();
             return;
         }
         String code = selectedStock.code;
         String date = etStockDate.getText() != null ? etStockDate.getText().toString().trim() : "";
         String priceStr = etStockPrice.getText() != null ? etStockPrice.getText().toString().trim() : "";
         String sharesStr = etStockShares.getText() != null ? etStockShares.getText().toString().trim() : "";
+        String feeStr = etStockFee.getText() != null ? etStockFee.getText().toString().trim() : "";
         String notes = etStockNotes.getText() != null ? etStockNotes.getText().toString().trim() : "";
 
+        boolean dividend = stockTradeType.equals("dividend");
         if (TextUtils.isEmpty(priceStr)) {
-            Toast.makeText(requireContext(), "请输入成交价", Toast.LENGTH_SHORT).show();
+            Toast.makeText(requireContext(), dividend ? "请输入每股股息" : "请输入成交价", Toast.LENGTH_SHORT).show();
             return;
         }
         if (TextUtils.isEmpty(sharesStr)) {
-            Toast.makeText(requireContext(), "请输入数量", Toast.LENGTH_SHORT).show();
+            Toast.makeText(requireContext(), dividend ? "请输入持股数量" : "请输入数量", Toast.LENGTH_SHORT).show();
             return;
         }
         final double price;
@@ -590,20 +651,38 @@ public class AddFragment extends Fragment {
             Toast.makeText(requireContext(), "价格和数量必须大于 0", Toast.LENGTH_SHORT).show();
             return;
         }
+        Double fee = null;
+        if (!TextUtils.isEmpty(feeStr)) {
+            try {
+                fee = Double.parseDouble(feeStr);
+            } catch (NumberFormatException e) {
+                Toast.makeText(requireContext(), "手续费格式不正确", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            if (fee < 0) {
+                Toast.makeText(requireContext(), "手续费不能为负数", Toast.LENGTH_SHORT).show();
+                return;
+            }
+        }
+        final Double finalFee = fee;
 
         progressBar.setVisibility(View.VISIBLE);
         btnSaveStock.setEnabled(false);
         executor.execute(() -> {
             try {
                 ApiResponse<Object> response = ApiService.addStockTransaction(
-                        stockTradeType, code.toUpperCase(Locale.ROOT), date, price, shares, notes);
+                        stockTradeType, code.toUpperCase(Locale.ROOT), date, price, shares, notes, finalFee);
                 requireActivity().runOnUiThread(() -> {
                     progressBar.setVisibility(View.GONE);
                     btnSaveStock.setEnabled(true);
                     if (response != null && response.isSuccess()) {
-                        HomeHoldingsFragment.notifyHoldingsChanged();
+                        if (!dividend) {
+                            HomeHoldingsFragment.notifyHoldingsChanged();
+                        }
                         Toast.makeText(requireContext(), stockTradeType.equals("sell")
-                                ? "卖出成功，持仓已更新" : "买入成功，持仓已更新", Toast.LENGTH_SHORT).show();
+                                ? "卖出成功，持仓已更新"
+                                : stockTradeType.equals("dividend") ? "股息红利已记录" : "买入成功，持仓已更新",
+                                Toast.LENGTH_SHORT).show();
                         clearStockForm();
                     } else {
                         Toast.makeText(requireContext(), response != null ? response.getMessage() : "提交失败",
@@ -627,6 +706,7 @@ public class AddFragment extends Fragment {
         tvStockSelected.setText("请输入股票代码或名称搜索");
         etStockPrice.setText("");
         etStockShares.setText("");
+        etStockFee.setText("");
         etStockNotes.setText("");
         stockTradeType = "buy";
         rgStockTradeType.check(R.id.rbStockBuy);

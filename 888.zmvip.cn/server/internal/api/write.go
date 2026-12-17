@@ -413,19 +413,20 @@ func (a *App) myTransactions(w http.ResponseWriter, r *http.Request) {
 
 func (a *App) addTransaction(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		TradeType  string  `json:"trade_type"`
-		StockCode  string  `json:"stock_code"`
-		TradeDate  string  `json:"trade_date"`
-		TradePrice float64 `json:"trade_price"`
-		Shares     float64 `json:"shares"`
-		Notes      string  `json:"notes"`
+		TradeType  string   `json:"trade_type"`
+		StockCode  string   `json:"stock_code"`
+		TradeDate  string   `json:"trade_date"`
+		TradePrice float64  `json:"trade_price"`
+		Shares     float64  `json:"shares"`
+		Notes      string   `json:"notes"`
+		Fee        *float64 `json:"fee"`
 	}
 	if err := decodeJSON(r, &req); err != nil {
 		fail(w, 400, 400, "参数格式不正确")
 		return
 	}
 	req.StockCode = strings.ToUpper(strings.TrimSpace(req.StockCode))
-	if req.TradeType != "buy" && req.TradeType != "sell" {
+	if req.TradeType != "buy" && req.TradeType != "sell" && req.TradeType != "dividend" {
 		req.TradeType = "buy"
 	}
 	if req.Shares <= 0 || req.TradePrice <= 0 || req.StockCode == "" {
@@ -440,15 +441,41 @@ func (a *App) addTransaction(w http.ResponseWriter, r *http.Request) {
 	_ = a.pool.QueryRow(r.Context(), `SELECT stock_name FROM stocks WHERE stock_code = $1`, req.StockCode).Scan(&stockName)
 
 	amount := req.TradePrice * req.Shares
-	commission := math.Max(5.0, amount*0.0003)
-	stampDuty := 0.0
-	transferFee := amount * 0.00002
+	commissionRate, minCommission, stampDutyRate, transferFeeRate := 0.00025, 5.0, 0.0005, 0.00001
+	_ = a.pool.QueryRow(r.Context(), `SELECT commission_rate::float8, min_commission::float8,
+		stamp_duty_rate::float8, transfer_fee_rate::float8 FROM user_settings WHERE user_id = $1`, u).
+		Scan(&commissionRate, &minCommission, &stampDutyRate, &transferFeeRate)
+	if commissionRate < 0 {
+		commissionRate = 0.00025
+	}
+	if minCommission < 0 {
+		minCommission = 5
+	}
+	if stampDutyRate < 0 {
+		stampDutyRate = 0.0005
+	}
+	if transferFeeRate < 0 {
+		transferFeeRate = 0.00001
+	}
+
+	var commission, stampDuty, transferFee float64
+	if req.Fee != nil && *req.Fee >= 0 {
+		commission = round2(*req.Fee)
+	} else if req.TradeType != "dividend" {
+		commission = round2(math.Max(minCommission, amount*commissionRate))
+		transferFee = round2(amount * transferFeeRate)
+		if req.TradeType == "sell" {
+			stampDuty = round2(amount * stampDutyRate)
+		}
+	}
 	var totalAmount float64
-	if req.TradeType == "buy" {
+	switch req.TradeType {
+	case "buy":
 		totalAmount = amount + commission + transferFee
-	} else {
-		stampDuty = amount * 0.001
+	case "sell":
 		totalAmount = amount - commission - stampDuty - transferFee
+	default:
+		totalAmount = amount - commission
 	}
 
 	_, err := a.pool.Exec(r.Context(), `INSERT INTO transactions
@@ -460,7 +487,9 @@ func (a *App) addTransaction(w http.ResponseWriter, r *http.Request) {
 		fail(w, 500, 500, "保存交易记录失败")
 		return
 	}
-	a.applyTransactionToHolding(r.Context(), u, req.StockCode, stockName, req.TradeType, req.Shares, req.TradePrice)
+	if req.TradeType != "dividend" {
+		a.applyTransactionToHolding(r.Context(), u, req.StockCode, stockName, req.TradeType, req.Shares, req.TradePrice)
+	}
 	ok(w, map[string]any{"success": true, "message": "交易记录保存成功！"})
 }
 
@@ -505,8 +534,8 @@ func (a *App) stockSettings(w http.ResponseWriter, r *http.Request) {
 		FROM user_settings WHERE user_id = $1`, u).
 		Scan(&defaultCommission, &commissionRate, &minCommission, &stampDutyRate, &transferFeeRate, &shRate, &szRate)
 	if err != nil {
-		defaultCommission, commissionRate, minCommission = 5, 0.0003, 5
-		stampDutyRate, transferFeeRate, shRate, szRate = 0.001, 0.00002, 0.00001, 0
+		defaultCommission, commissionRate, minCommission = 5, 0.00025, 5
+		stampDutyRate, transferFeeRate, shRate, szRate = 0.0005, 0.00001, 0.00001, 0
 	}
 	ok(w, map[string]any{
 		"default_commission":       defaultCommission,
@@ -541,7 +570,7 @@ func (a *App) saveStockSettings(w http.ResponseWriter, r *http.Request) {
 	u := uid(r)
 	_, err := a.pool.Exec(r.Context(), `INSERT INTO user_settings
 		(user_id, default_commission, commission_rate, min_commission, stamp_duty_rate, transfer_fee_rate, sh_transfer_fee_rate, sz_transfer_fee_rate)
-		VALUES ($1, COALESCE($2,5.0), COALESCE($3,0.0003), COALESCE($4,5.0), COALESCE($5,0.001), COALESCE($6,0.00002), COALESCE($7,0.00001), COALESCE($8,0.0))
+		VALUES ($1, COALESCE($2,5.0), COALESCE($3,0.00025), COALESCE($4,5.0), COALESCE($5,0.0005), COALESCE($6,0.00001), COALESCE($7,0.00001), COALESCE($8,0.0))
 		ON CONFLICT (user_id) DO UPDATE SET
 			default_commission = COALESCE($2, user_settings.default_commission),
 			commission_rate = COALESCE($3, user_settings.commission_rate),

@@ -19,38 +19,66 @@
             android:textStyle="bold"
             android:layout_marginBottom="10dp" />
 
-        <TextView style="@style/TFormLabel" android:text="佣金费率（%）" />
-        <EditText
-            android:id="@+id/etFeeCommissionRate"
-            style="@style/TFormInput"
-            android:hint="如 0.025"
-            android:inputType="numberDecimal" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:layout_marginBottom="4dp">
 
-        <TextView style="@style/TFormLabel" android:text="最低佣金（元）" />
-        <EditText
-            android:id="@+id/etFeeMinCommission"
-            style="@style/TFormInput"
-            android:hint="如 5"
-            android:inputType="numberDecimal" />
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    style="@style/TFormLabel"
+                    android:layout_marginTop="0dp"
+                    android:text="佣金（万分之）" />
+                <EditText
+                    android:id="@+id/etFeeCommissionRate"
+                    style="@style/TFormInput"
+                    android:hint="默认 2.5（万2.5）"
+                    android:inputType="numberDecimal" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginStart="10dp"
+                android:orientation="vertical">
+
+                <TextView
+                    style="@style/TFormLabel"
+                    android:layout_marginTop="0dp"
+                    android:text="最低佣金（元）" />
+                <EditText
+                    android:id="@+id/etFeeMinCommission"
+                    style="@style/TFormInput"
+                    android:hint="默认 5"
+                    android:inputType="numberDecimal" />
+            </LinearLayout>
+        </LinearLayout>
 
         <TextView style="@style/TFormLabel" android:text="印花税率（%，仅卖出）" />
         <EditText
             android:id="@+id/etFeeStampDuty"
             style="@style/TFormInput"
-            android:hint="如 0.05"
+            android:hint="默认 0.05（万5）"
             android:inputType="numberDecimal" />
 
         <TextView style="@style/TFormLabel" android:text="过户费率（%，双向）" />
         <EditText
             android:id="@+id/etFeeTransfer"
             style="@style/TFormInput"
-            android:hint="如 0.001"
+            android:hint="默认 0.001（万0.1）"
             android:inputType="numberDecimal" />
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="按沪深京标准：佣金=max(成交额×佣金率, 最低佣金)，印花税仅卖出，过户费双向。设置会用于买入卖出费用与持仓盈亏计算。"
+            android:text="沪深京标准：佣金万2.5（即 2.500，不足最低佣金按最低佣金）、印花税万5（仅卖出）、过户费万0.1（双向，沪深京统一）"
             android:textSize="11sp"
             android:textColor="@color/text_secondary"
             android:layout_marginTop="4dp"
