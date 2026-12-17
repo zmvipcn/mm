@@ -1495,6 +1495,22 @@ public class ApiService {
         return gson.fromJson(wrapData(list, response), type);
     }
 
+    public static ApiResponse<Map<String, Object>> getStockSettings() throws IOException {
+        Type type = new TypeToken<ApiResponse<Map<String, Object>>>() {
+        }.getType();
+        return gson.fromJson(get("/api/my/stock-settings"), type);
+    }
+
+    public static ApiResponse<Object> saveStockSettings(double commissionRateBp, double minCommission,
+                                                        double stampDutyPermille, double transferFeeRateBp) throws IOException {
+        JsonObject body = new JsonObject();
+        body.addProperty("commission_rate_bp", commissionRateBp);
+        body.addProperty("min_commission", minCommission);
+        body.addProperty("stamp_duty_rate_permille", stampDutyPermille);
+        body.addProperty("transfer_fee_rate_bp", transferFeeRateBp);
+        return simple(putJson("/api/my/stock-settings", body));
+    }
+
     public static ApiResponse<Object> addStockTransaction(String tradeType, String stockCode, String tradeDate,
                                                           double tradePrice, double shares, String notes) throws IOException {
         JsonObject body = new JsonObject();
