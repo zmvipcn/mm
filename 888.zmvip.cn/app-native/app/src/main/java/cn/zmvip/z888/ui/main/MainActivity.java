@@ -95,6 +95,10 @@ public class MainActivity extends BaseActivity {
             
             android.util.Log.d("MainActivity", "开始initViews...");
             initViews();
+            currentAddTabPosition = PreferenceManager.getAddTab();
+            if (currentAddTabPosition < 0 || currentAddTabPosition > 1) {
+                currentAddTabPosition = 0;
+            }
             android.util.Log.d("MainActivity", "initViews完成");
             
             android.util.Log.d("MainActivity", "开始setupFragments...");
@@ -253,7 +257,8 @@ public class MainActivity extends BaseActivity {
     private void switchAddTab(int position) {
         currentAddTabPosition = position;
         updateAddTabUI(position);
-        
+        PreferenceManager.setAddTab(position);
+
         if (addFragment != null) {
             addFragment.switchTab(position);
         }
@@ -370,33 +375,63 @@ public class MainActivity extends BaseActivity {
                 bottomNavigation.setOnItemSelectedListener(item -> {
                     Fragment selectedFragment = null;
                     int itemId = item.getItemId();
-                    
+                    String navKey = null;
+
                     if (itemId == R.id.nav_home) {
                         selectedFragment = homeFragment;
+                        navKey = "home";
                     } else if (itemId == R.id.nav_more) {
                         selectedFragment = moreFragment;
+                        navKey = "more";
                     } else if (itemId == R.id.nav_add) {
                         selectedFragment = addFragment;
+                        navKey = "add";
                     } else if (itemId == R.id.nav_notifications) {
                         startActivity(new Intent(this, NotificationsActivity.class));
                         return false;
                     } else if (itemId == R.id.nav_profile) {
                         selectedFragment = profileFragment;
+                        navKey = "profile";
                     }
-                    
-                    if (selectedFragment != null && selectedFragment != currentFragment) {
+
+                    if (selectedFragment == null) {
+                        return false;
+                    }
+                    if (navKey != null) {
+                        PreferenceManager.setMainNav(navKey);
+                    }
+                    if (selectedFragment != currentFragment) {
                         switchFragment(currentFragment, selectedFragment);
                         currentFragment = selectedFragment;
                         updateToolbarForFragment(selectedFragment);
+                        if (selectedFragment == addFragment && addFragment != null) {
+                            addFragment.switchTab(currentAddTabPosition);
+                        }
                         if (selectedFragment == homeFragment && currentTabPosition == 1
                                 && homeFragment instanceof HomeFragment) {
                             ((HomeFragment) homeFragment).refreshHoldings();
                         }
                         return true;
                     }
-                    
+
                     return false;
                 });
+
+                String savedNav = PreferenceManager.getMainNav();
+                int restoredItem = R.id.nav_home;
+                if ("more".equals(savedNav)) {
+                    restoredItem = R.id.nav_more;
+                } else if ("add".equals(savedNav)) {
+                    restoredItem = R.id.nav_add;
+                } else if ("profile".equals(savedNav)) {
+                    restoredItem = R.id.nav_profile;
+                }
+                if (restoredItem != R.id.nav_home) {
+                    bottomNavigation.setSelectedItemId(restoredItem);
+                    if (restoredItem == R.id.nav_add && addFragment != null) {
+                        addFragment.switchTab(currentAddTabPosition);
+                    }
+                }
                 
                 bottomNavigation.setOnItemReselectedListener(item -> {
                     int itemId = item.getItemId();

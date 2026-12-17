@@ -420,6 +420,52 @@ public class PreferenceManager {
         return "mine";
     }
     
+    public static void setMainNav(String nav) {
+        try {
+            SharedPreferences prefs = getPreferences();
+            if (prefs != null) {
+                prefs.edit().putString("main_nav", nav).apply();
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "setMainNav失败", e);
+        }
+    }
+
+    public static String getMainNav() {
+        try {
+            SharedPreferences prefs = getPreferences();
+            if (prefs != null) {
+                return prefs.getString("main_nav", "home");
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "getMainNav失败", e);
+        }
+        return "home";
+    }
+
+    public static void setAddTab(int position) {
+        try {
+            SharedPreferences prefs = getPreferences();
+            if (prefs != null) {
+                prefs.edit().putInt("add_tab", position).apply();
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "setAddTab失败", e);
+        }
+    }
+
+    public static int getAddTab() {
+        try {
+            SharedPreferences prefs = getPreferences();
+            if (prefs != null) {
+                return prefs.getInt("add_tab", 0);
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "getAddTab失败", e);
+        }
+        return 0;
+    }
+
     public static void clearUserData() {
         try {
             SharedPreferences prefs = getPreferences();

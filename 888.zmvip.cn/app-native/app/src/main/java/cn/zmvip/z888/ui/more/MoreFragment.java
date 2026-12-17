@@ -67,6 +67,12 @@ import cn.zmvip.z888.model.PersonalInvestTransfer;
 import cn.zmvip.z888.ui.adapter.PersonalInvestTransferAdapter;
 
 public class MoreFragment extends Fragment {
+    private static boolean tTradingDirty = false;
+
+    public static void notifyTTradingChanged() {
+        tTradingDirty = true;
+    }
+
 
     private TextView tvDividendTotalAsset;
     private TextView tvDividendProfit;
@@ -136,6 +142,20 @@ public class MoreFragment extends Fragment {
         android.util.Log.d("MoreFragment", "开始加载所有数据...");
         loadAllData();
         android.util.Log.d("MoreFragment", "===== onViewCreated 结束 =====");
+    }
+
+    @Override
+    public void onHiddenChanged(boolean hidden) {
+        super.onHiddenChanged(hidden);
+        if (!hidden && tTradingDirty) {
+            tTradingDirty = false;
+            if (executor != null) {
+                loadHoldings();
+                if (layoutTTrading != null && layoutTTrading.getVisibility() == View.VISIBLE) {
+                    loadTTradingNotes();
+                }
+            }
+        }
     }
 
     @Override

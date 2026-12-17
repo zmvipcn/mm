@@ -490,7 +490,40 @@ func (a *App) addTransaction(w http.ResponseWriter, r *http.Request) {
 	if req.TradeType != "dividend" {
 		a.applyTransactionToHolding(r.Context(), u, req.StockCode, stockName, req.TradeType, req.Shares, req.TradePrice)
 	}
+	a.recordTransactionTTrade(r.Context(), u, req.StockCode, req.TradeType, req.TradeDate,
+		req.TradePrice, req.Shares, commission, stampDuty, transferFee, strings.TrimSpace(req.Notes))
 	ok(w, map[string]any{"success": true, "message": "交易记录保存成功！"})
+}
+
+// recordTransactionTTrade 将添加页的买卖/股息同步到同股票的做T流水。
+func (a *App) recordTransactionTTrade(ctx context.Context, u int64, code, side, tradeDate string,
+	price, shares, commission, stampDuty, transferFee float64, note string) {
+	qty := int(math.Round(shares))
+	if qty <= 0 {
+		return
+	}
+	var planID int64
+	err := a.pool.QueryRow(ctx, `SELECT id FROM t_trading_plans
+		WHERE uid = $1 AND stock_code = $2 AND status = 1
+		ORDER BY updated_at DESC, id DESC LIMIT 1`, u, code).Scan(&planID)
+	if err != nil {
+		return
+	}
+	fee := round2(commission + stampDuty + transferFee)
+	_, err = a.pool.Exec(ctx, `INSERT INTO t_trading_trades
+		(plan_id, uid, trade_date, side, price, qty, fee, commission, stamp_duty, transfer_fee, note)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+		planID, u, tradeDate, side, price, qty, fee, round2(commission), round2(stampDuty),
+		round2(transferFee), note)
+	if err != nil {
+		log.Printf("sync transaction to t-trade failed: %v", err)
+		return
+	}
+	if side != "dividend" {
+		_, _ = a.pool.Exec(ctx, `UPDATE t_trading_plans SET current_price=$1, updated_at=NOW()
+			WHERE id=$2 AND uid=$3`, price, planID, u)
+	}
+	a.recomputeTPlan(ctx, planID)
 }
 
 func (a *App) applyTransactionToHolding(ctx context.Context, u int64, code, name, tradeType string, shares, price float64) {

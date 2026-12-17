@@ -44,7 +44,10 @@ import cn.zmvip.z888.model.ApiResponse;
 import cn.zmvip.z888.model.Friend;
 import cn.zmvip.z888.model.FundRecord;
 import cn.zmvip.z888.model.StockSuggestion;
+import cn.zmvip.z888.model.TTradingPlan;
+import cn.zmvip.z888.model.TTradingPlansResult;
 import cn.zmvip.z888.ui.home.HomeHoldingsFragment;
+import cn.zmvip.z888.ui.more.MoreFragment;
 
 public class AddFragment extends Fragment {
     
@@ -443,45 +446,93 @@ public class AddFragment extends Fragment {
     private void showHoldingPicker() {
         executor.execute(() -> {
             try {
-                ApiResponse<List<Map<String, Object>>> response = ApiService.getHoldings();
-                requireActivity().runOnUiThread(() -> {
-                    if (response == null || !response.isSuccess() || response.getData() == null) {
-                        Toast.makeText(requireContext(), "读取持仓失败", Toast.LENGTH_SHORT).show();
-                        return;
-                    }
-                    List<StockSuggestion> options = new java.util.ArrayList<>();
-                    List<Double> prices = new java.util.ArrayList<>();
-                    List<Double> shares = new java.util.ArrayList<>();
-                    for (Map<String, Object> row : response.getData()) {
+                ApiResponse<List<Map<String, Object>>> holdingsResponse = ApiService.getHoldings();
+                ApiResponse<TTradingPlansResult> plansResponse = null;
+                try {
+                    plansResponse = ApiService.getTTradingPlans(null, "1");
+                } catch (Exception ignored) {
+                }
+
+                List<StockSuggestion> options = new java.util.ArrayList<>();
+                List<Double> prices = new java.util.ArrayList<>();
+                List<Double> shares = new java.util.ArrayList<>();
+                List<Boolean> tFlags = new java.util.ArrayList<>();
+                Map<String, Integer> indexByCode = new java.util.HashMap<>();
+
+                if (holdingsResponse != null && holdingsResponse.isSuccess() && holdingsResponse.getData() != null) {
+                    for (Map<String, Object> row : holdingsResponse.getData()) {
+                        String code = row.get("stock_code") instanceof String ? (String) row.get("stock_code") : "";
+                        if (TextUtils.isEmpty(code)) {
+                            continue;
+                        }
                         double qty = row.get("quantity") instanceof Number
                                 ? ((Number) row.get("quantity")).doubleValue() : 0;
                         if (qty <= 0) {
                             continue;
                         }
                         StockSuggestion option = new StockSuggestion();
-                        option.code = row.get("stock_code") instanceof String ? (String) row.get("stock_code") : "";
-                        option.name = row.get("stock_name") instanceof String ? (String) row.get("stock_name") : option.code;
+                        option.code = code;
+                        option.name = row.get("stock_name") instanceof String
+                                ? (String) row.get("stock_name") : code;
+                        indexByCode.put(code.toUpperCase(Locale.ROOT), options.size());
                         options.add(option);
                         prices.add(row.get("current_price") instanceof Number
                                 ? ((Number) row.get("current_price")).doubleValue() : 0);
                         shares.add(qty);
+                        tFlags.add(false);
                     }
+                }
+
+                if (plansResponse != null && plansResponse.isSuccess() && plansResponse.getData() != null
+                        && plansResponse.getData().plans != null) {
+                    for (TTradingPlan plan : plansResponse.getData().plans) {
+                        if (plan == null || TextUtils.isEmpty(plan.stockCode)) {
+                            continue;
+                        }
+                        String code = plan.stockCode.toUpperCase(Locale.ROOT);
+                        Integer existing = indexByCode.get(code);
+                        if (existing != null) {
+                            tFlags.set(existing, true);
+                            if (prices.get(existing) <= 0 && plan.currentPrice > 0) {
+                                prices.set(existing, plan.currentPrice);
+                            }
+                            if (shares.get(existing) <= 0 && plan.positionQty > 0) {
+                                shares.set(existing, (double) plan.positionQty);
+                            }
+                            continue;
+                        }
+                        StockSuggestion option = new StockSuggestion();
+                        option.code = plan.stockCode;
+                        option.name = TextUtils.isEmpty(plan.stockName) ? plan.stockCode : plan.stockName;
+                        indexByCode.put(code, options.size());
+                        options.add(option);
+                        prices.add(plan.currentPrice);
+                        shares.add((double) Math.max(plan.positionQty, 0));
+                        tFlags.add(true);
+                    }
+                }
+
+                requireActivity().runOnUiThread(() -> {
                     if (options.isEmpty()) {
-                        Toast.makeText(requireContext(), "暂无持仓股票", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(requireContext(), "暂无持仓或做T股票", Toast.LENGTH_SHORT).show();
                         return;
                     }
                     String[] labels = new String[options.size()];
                     for (int i = 0; i < options.size(); i++) {
-                        labels[i] = options.get(i).name + "（" + options.get(i).code + "） 持仓"
-                                + String.format(Locale.getDefault(), "%.0f", shares.get(i)) + "股";
+                        String qtyText = shares.get(i) > 0
+                                ? " 持仓" + String.format(Locale.getDefault(), "%.0f", shares.get(i)) + "股"
+                                : " 做T计划";
+                        labels[i] = options.get(i).name + "（" + options.get(i).code + "）"
+                                + qtyText + (tFlags.get(i) ? " · 做T" : "");
                     }
                     new AlertDialog.Builder(requireContext())
-                            .setTitle("选择持仓股票")
+                            .setTitle("选择持仓/做T股票")
                             .setItems(labels, (dialog, which) -> {
                                 selectedStock = options.get(which);
                                 etStockSearch.setText(selectedStock.toString());
                                 etStockSearch.setSelection(etStockSearch.getText().length());
-                                tvStockSelected.setText("已选择：" + selectedStock.name + "（" + selectedStock.code + "）");
+                                tvStockSelected.setText("已选择：" + selectedStock.name + "（" + selectedStock.code + "）"
+                                        + (tFlags.get(which) ? " · 已关联做T" : ""));
                                 if (!stockTradeType.equals("dividend") && prices.get(which) > 0) {
                                     etStockPrice.setText(String.format(Locale.getDefault(), "%.2f", prices.get(which)));
                                 }
@@ -489,8 +540,12 @@ public class AddFragment extends Fragment {
                             .show();
                 });
             } catch (Exception e) {
-                requireActivity().runOnUiThread(() ->
-                        Toast.makeText(requireContext(), "读取持仓失败: " + e.getMessage(), Toast.LENGTH_SHORT).show());
+                try {
+                    requireActivity().runOnUiThread(() ->
+                            Toast.makeText(requireContext(), "读取持仓/做T失败: " + e.getMessage(),
+                                    Toast.LENGTH_SHORT).show());
+                } catch (Exception ignored) {
+                }
             }
         });
     }
@@ -679,6 +734,7 @@ public class AddFragment extends Fragment {
                         if (!dividend) {
                             HomeHoldingsFragment.notifyHoldingsChanged();
                         }
+                        MoreFragment.notifyTTradingChanged();
                         Toast.makeText(requireContext(), stockTradeType.equals("sell")
                                 ? "卖出成功，持仓已更新"
                                 : stockTradeType.equals("dividend") ? "股息红利已记录" : "买入成功，持仓已更新",
