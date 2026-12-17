@@ -164,11 +164,14 @@ private fun NotificationSettingsScreen(onBack: () -> Unit) {
                         "消息通知渠道",
                         when {
                             channel == null -> "未创建"
-                            channel.importance >= NotificationManager.IMPORTANCE_HIGH -> "高重要性（可横幅提醒）"
-                            channel.importance >= NotificationManager.IMPORTANCE_DEFAULT -> "默认重要性"
+                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                                channel.importance >= NotificationManager.IMPORTANCE_HIGH -> "高重要性（可横幅提醒）"
+                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                                channel.importance >= NotificationManager.IMPORTANCE_DEFAULT -> "默认重要性"
                             else -> "低重要性（可能不提醒）"
                         },
-                        channel != null && channel.importance >= NotificationManager.IMPORTANCE_DEFAULT
+                        channel != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                            channel.importance >= NotificationManager.IMPORTANCE_DEFAULT
                     )
                     NotificationStatusRow(
                         "后台电池限制",

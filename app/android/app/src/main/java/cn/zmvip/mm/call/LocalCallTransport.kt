@@ -53,6 +53,7 @@ class LocalCallTransport(
     private val links = ConcurrentHashMap<Int, LocalLink>()
     private val probes = ConcurrentHashMap<Int, CompletableDeferred<LocalPeer>>()
     private val seenSignals = ConcurrentHashMap<String, Long>()
+    private val peerAddresses = ConcurrentHashMap<Int, InetAddress>()
 
     fun start() {
         synchronized(lock) {
@@ -153,7 +154,7 @@ class LocalCallTransport(
     }
 
     private fun writeSignal(peerUid: Int, signal: CallSignal): Boolean {
-        val link = links[peerUid]?.takeIf { it.isAlive } ?: return false
+        val key = store.localCallKey(peerUid) ?: return false
         val obj = JsonObject().apply {
             addProperty("type", "call")
             addProperty("call_id", signal.callId)
@@ -166,7 +167,13 @@ class LocalCallTransport(
         val canonical = signalKey(
             signal.callId, signal.action, selfUid(), peerUid, signal.media, signal.payload.toString()
         )
-        return sendSigned(link, obj, canonical)
+        val ts = nowSeconds()
+        obj.addProperty("from_uid", selfUid())
+        obj.addProperty("ts", ts)
+        obj.addProperty("sig", sign("$canonical:$ts", key))
+        val tcp = links[peerUid]?.takeIf { it.isAlive }?.send(obj) ?: false
+        val udp = sendUdpFrame(peerUid, obj)
+        return tcp || udp
     }
 
     private suspend fun probe(targetUid: Int, timeoutMs: Long): LocalPeer? {
@@ -200,6 +207,7 @@ class LocalCallTransport(
             val socket = Socket()
             socket.tcpNoDelay = true
             socket.connect(InetSocketAddress(endpoint.host, endpoint.port), 2_500)
+            runCatching { peerAddresses[peerUid] = InetAddress.getByName(endpoint.host) }
             val link = LocalLink(socket, peerUid)
             links[peerUid] = link
             link.startReader()
@@ -235,6 +243,7 @@ class LocalCallTransport(
                 when (obj.string("t")) {
                     "probe" -> handleProbe(obj, packet)
                     "here" -> handleHere(obj, packet)
+                    "call" -> handleUdpCall(obj, packet)
                 }
             } catch (_: Exception) {
                 if (!running) break
@@ -252,6 +261,7 @@ class LocalCallTransport(
         if (!fresh(ts) || !verify(obj, "probe:$from:$to", key)) return
         val port = obj.int("port") ?: return
         if (port !in 1..65535) return
+        peerAddresses[from] = packet.address
         val reply = JsonObject().apply {
             addProperty("t", "here")
             addProperty("from", current)
@@ -271,7 +281,49 @@ class LocalCallTransport(
         if (!fresh(ts) || !verify(obj, "here:$from:$to", key)) return
         val port = obj.int("port") ?: return
         val host = packet.address?.hostAddress ?: return
+        peerAddresses[from] = packet.address
         probes[from]?.complete(LocalPeer(host, port))
+    }
+
+    private fun handleUdpCall(obj: JsonObject, packet: DatagramPacket) {
+        val from = obj.int("from_uid") ?: return
+        val to = obj.int("target_uid") ?: return
+        if (to != selfUid() || from == selfUid()) return
+        val key = store.localCallKey(from) ?: return
+        val action = obj.string("action") ?: return
+        val callId = obj.string("call_id") ?: return
+        val media = obj.string("media") ?: "audio"
+        val ts = obj.long("ts") ?: return
+        if (!fresh(ts)) return
+        val payload = obj.getAsJsonObject("payload")?.toString().orEmpty()
+        if (!verify(obj, signalKey(callId, action, from, to, media, payload), key)) return
+        val sig = obj.string("sig") ?: return
+        if (!acceptOnce(sig, ts)) return
+        peerAddresses[from] = packet.address
+        onSignal(obj)
+    }
+
+    private fun sendUdpFrame(peerUid: Int, obj: JsonObject): Boolean {
+        val address = peerAddresses[peerUid] ?: return false
+        val bytes = obj.toString().toByteArray(Charsets.UTF_8)
+        val local = interfaceAddressFor(address)
+        val socket = if (local != null) {
+            runCatching {
+                DatagramSocket(null).apply {
+                    reuseAddress = true
+                    bind(InetSocketAddress(local, 0))
+                }
+            }.getOrNull()
+        } else null
+        val target = socket ?: udp ?: return false
+        return try {
+            target.send(DatagramPacket(bytes, bytes.size, address, UDP_PORT))
+            true
+        } catch (_: Exception) {
+            false
+        } finally {
+            if (socket != null) socket.close()
+        }
     }
 
     private fun broadcast(obj: JsonObject) {
@@ -397,14 +449,6 @@ class LocalCallTransport(
         return (av and mask) == (bv and mask)
     }
 
-    private fun sendSigned(link: LocalLink, obj: JsonObject, canonical: String): Boolean {
-        val key = store.localCallKey(link.peerUid) ?: return false
-        obj.addProperty("from_uid", selfUid())
-        obj.addProperty("ts", nowSeconds())
-        obj.addProperty("sig", sign(canonical + ":" + obj.get("ts").asLong, key))
-        return link.send(obj)
-    }
-
     private fun signProbe(obj: JsonObject, canonical: String, key: ByteArray) {
         val ts = nowSeconds()
         obj.addProperty("ts", ts)
@@ -473,6 +517,7 @@ class LocalCallTransport(
                         val obj = runCatching { JsonParser.parseString(line).asJsonObject }.getOrNull() ?: continue
                         val from = obj.int("from_uid") ?: continue
                         if (from <= 0 || from == selfUid()) continue
+                        peerAddresses[from] = socket.inetAddress
                         val key = store.localCallKey(from) ?: continue
                         val ts = obj.long("ts") ?: continue
                         if (!fresh(ts)) continue

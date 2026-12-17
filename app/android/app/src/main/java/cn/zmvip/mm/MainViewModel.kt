@@ -1,6 +1,9 @@
 package cn.zmvip.mm
 
 import android.app.Application
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.compose.runtime.getValue
@@ -177,9 +180,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var lastTypingAt = 0L
     private var hasCachedHome = false
     private val typingJobs = mutableMapOf<Int, Job>()
+    private val connectivityManager = app.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            viewModelScope.launch { onNetworkAvailable() }
+        }
+    }
 
     init {
         MessageNotifier.ensureChannel(app)
+        runCatching { connectivityManager?.registerDefaultNetworkCallback(networkCallback) }
         refreshAccounts()
         val savedToken = store.token
         val savedUser = store.user()
@@ -237,7 +247,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun onAppBackground() {
         appInForeground = false
-        callManager.stopLocal()
         subscriptionsExpanded = false
         conversationPollJob?.cancel()
         conversationPollJob = null
@@ -605,10 +614,39 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         error = null
     }
 
+    private fun isNetworkProblemText(message: String): Boolean {
+        val text = message.trim()
+        if (text.isEmpty()) return false
+        return listOf(
+            "网络", "断网", "无网", "离线", "连接超时", "连接失败",
+            "无法连接", "暂不可用", "信号弱", "较弱"
+        ).any { text.contains(it) }
+    }
+
+    private fun clearNetworkErrors() {
+        error?.takeIf(::isNetworkProblemText)?.let { error = null }
+        walletError?.takeIf(::isNetworkProblemText)?.let { walletError = null }
+    }
+
+    private fun onNetworkAvailable() {
+        if (user == null) return
+        clearNetworkErrors()
+        if (!wsConnected) {
+            reconnectJob?.cancel()
+            reconnectJob = null
+            connectWs()
+        }
+        refreshConversations()
+        refreshFriends()
+        refreshSubscriptions()
+        refreshRequests()
+    }
+
     fun refreshConversations() {
         viewModelScope.launch {
             runCatching { repo.conversations() }
                 .onSuccess {
+                    clearNetworkErrors()
                     val previous = conversations.associateBy { conv -> conv.id }
                     val updated = it.sortedByDescending { c -> c.updatedAt ?: "" }
                     conversations = updated
@@ -663,6 +701,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun refreshFriends() {
         viewModelScope.launch {
             runCatching { repo.friends() }.onSuccess {
+                clearNetworkErrors()
                 friends = it
                 cacheFriends()
                 runCatching { repo.localCallKeys() }.onSuccess { keys ->
@@ -675,6 +714,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun refreshSubscriptions() {
         viewModelScope.launch {
             runCatching { repo.subscriptions() }.onSuccess {
+                clearNetworkErrors()
                 subscriptions = it
             }
         }
@@ -683,6 +723,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun refreshRequests() {
         viewModelScope.launch {
             runCatching { repo.friendRequests() }.onSuccess {
+                clearNetworkErrors()
                 requests = it.incoming
                 cacheRequests()
             }
@@ -766,6 +807,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val loaded = repo.messages(conversation.id)
                 if (active?.id != conversation.id) return@launch
                 messages = loaded
+                clearNetworkErrors()
                 cacheMessages(conversation.id, loaded)
                 val detail = runCatching { repo.conversation(conversation.id) }.getOrNull()
                 if (detail != null && active?.id == conversation.id) active = detail
@@ -1399,6 +1441,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (ws == null) ws = webSocket
                 if (ws !== webSocket) return
                 wsConnected = true
+                clearNetworkErrors()
                 reconnectJob?.cancel()
                 reconnectJob = null
                 heartbeatJob?.cancel()
@@ -1537,6 +1580,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
+        runCatching { connectivityManager?.unregisterNetworkCallback(networkCallback) }
         disconnectWs()
         callManager.dispose()
         super.onCleared()

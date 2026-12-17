@@ -60,9 +60,10 @@
         >
           <AppAvatar
             v-if="item.msg.sender_uid !== me?.uid"
-            :src="item.msg.sender_avatar"
-            :name="item.msg.sender_name"
-            :uid="item.msg.sender_uid"
+            :src="messageAvatar(item.msg)"
+            :text="messageAvatarText(item.msg)"
+            :name="messageSenderName(item.msg)"
+            :uid="messageSenderUid(item.msg)"
             :size="36"
             :radius="12"
             class="msg-avatar"
@@ -298,6 +299,7 @@ import dayjs from 'dayjs'
 import { useAuthStore } from '../stores/auth'
 import { useChatStore } from '../stores/chat'
 import { conversationApi, uploadApi } from '../api'
+import type { Message } from '../api/types'
 import { dayLabel, formatMessageTime } from '../utils/format'
 import AppAvatar from './AppAvatar.vue'
 
@@ -338,6 +340,25 @@ const peerOnline = computed(() => {
   if (!peer) return false
   return chat.presence[peer.uid] ?? peer.online
 })
+
+function messageAvatar(msg: Message) {
+  const sub = conversation.value?.subscription
+  return sub ? sub.avatar : msg.sender_avatar
+}
+
+function messageAvatarText(msg: Message) {
+  const sub = conversation.value?.subscription
+  return sub ? sub.avatar_text : undefined
+}
+
+function messageSenderName(msg: Message) {
+  return conversation.value?.subscription?.name || msg.sender_name
+}
+
+function messageSenderUid(msg: Message) {
+  const sub = conversation.value?.subscription
+  return sub ? 200000 + sub.id : msg.sender_uid
+}
 
 const typingName = computed(() => {
   const uid = conversation.value ? typing.value[conversation.value.id] : undefined

@@ -167,8 +167,17 @@ fun ProfileAvatar(name: String, avatar: String?, uid: Int, size: Dp = 72.dp, tex
     UserAvatar(name = name, avatar = avatar, uid = uid, size = size, text = text)
 }
 
+private fun isNetworkProblemText(message: String): Boolean {
+    val text = message.trim()
+    if (text.isEmpty()) return false
+    return listOf(
+        "网络", "断网", "无网", "离线", "连接超时", "连接失败",
+        "无法连接", "暂不可用", "信号弱", "较弱"
+    ).any { text.contains(it) }
+}
+
 @Composable
-fun ErrorBanner(message: String, onClose: () -> Unit) {
+fun ErrorBanner(message: String, onClose: (() -> Unit)? = null) {
     Surface(
         color = MaterialTheme.colorScheme.errorContainer,
         shape = RoundedCornerShape(14.dp),
@@ -186,13 +195,17 @@ fun ErrorBanner(message: String, onClose: () -> Unit) {
                 modifier = Modifier.weight(1f),
                 fontSize = 13.sp
             )
-            IconButton(onClick = onClose) {
-                Icon(
-                    Icons.Rounded.Close,
-                    contentDescription = "关闭",
-                    tint = MaterialTheme.colorScheme.onErrorContainer,
-                    modifier = Modifier.size(18.dp)
-                )
+            if (onClose != null && !isNetworkProblemText(message)) {
+                IconButton(onClick = onClose) {
+                    Icon(
+                        Icons.Rounded.Close,
+                        contentDescription = "关闭",
+                        tint = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            } else {
+                Spacer(Modifier.width(12.dp))
             }
         }
     }

@@ -499,6 +499,7 @@ fun ChatScreen(vm: MainViewModel, onOpenUrl: (String) -> Unit, onOpenInfo: () ->
                         }
                         items(vm.messages.size, key = { vm.messages[it].id }) { index ->
                             val msg = vm.messages[index]
+                            val isSubscription = conversation.isSubscription
                             MessageRow(
                                 message = msg,
                                 mine = msg.senderUid == me?.uid,
@@ -510,7 +511,14 @@ fun ChatScreen(vm: MainViewModel, onOpenUrl: (String) -> Unit, onOpenInfo: () ->
                                     onOpenInfo
                                 } else {
                                     null
-                                }
+                                },
+                                senderNameOverride = if (isSubscription) conversation.title else null,
+                                senderAvatarOverride = if (isSubscription) conversation.avatarUrl else null,
+                                senderAvatarTextOverride = if (isSubscription) conversation.avatarText else null,
+                                senderUidOverride = if (isSubscription) {
+                                    conversation.subscription?.id?.let { 200000 + it.toInt() }
+                                        ?: conversation.id.toInt()
+                                } else null
                             )
                         }
                         if (vm.typingUsers.isNotEmpty()) {
@@ -848,8 +856,16 @@ private fun MessageRow(
     onImageClick: (String) -> Unit,
     onVideoClick: (String) -> Unit,
     onOpenUrl: (String) -> Unit,
-    onAvatarClick: (() -> Unit)?
+    onAvatarClick: (() -> Unit)?,
+    senderNameOverride: String? = null,
+    senderAvatarOverride: String? = null,
+    senderAvatarTextOverride: String? = null,
+    senderUidOverride: Int? = null
 ) {
+    val senderName = senderNameOverride ?: message.senderName ?: "用户${message.senderUid}"
+    val senderAvatar = if (senderNameOverride != null) senderAvatarOverride else message.senderAvatar
+    val senderAvatarText = if (senderNameOverride != null) senderAvatarTextOverride else null
+    val senderUid = senderUidOverride ?: message.senderUid
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start,
@@ -864,18 +880,20 @@ private fun MessageRow(
                         .clickable(onClick = onAvatarClick)
                 ) {
                     UserAvatar(
-                        name = message.senderName ?: "用户${message.senderUid}",
-                        avatar = message.senderAvatar,
-                        uid = message.senderUid,
-                        size = 34.dp
+                        name = senderName,
+                        avatar = senderAvatar,
+                        uid = senderUid,
+                        size = 34.dp,
+                        text = senderAvatarText
                     )
                 }
             } else {
                 UserAvatar(
-                    name = message.senderName ?: "用户${message.senderUid}",
-                    avatar = message.senderAvatar,
-                    uid = message.senderUid,
-                    size = 34.dp
+                    name = senderName,
+                    avatar = senderAvatar,
+                    uid = senderUid,
+                    size = 34.dp,
+                    text = senderAvatarText
                 )
             }
             Spacer(Modifier.width(8.dp))
@@ -886,7 +904,7 @@ private fun MessageRow(
         ) {
             if (showSender) {
                 Text(
-                    text = message.senderName ?: "用户 ${message.senderUid}",
+                    text = senderName,
                     fontSize = 10.5.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = 4.dp, bottom = 3.dp)
