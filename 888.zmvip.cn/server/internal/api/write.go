@@ -415,6 +415,7 @@ func (a *App) addTransaction(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		TradeType  string   `json:"trade_type"`
 		StockCode  string   `json:"stock_code"`
+		StockName  string   `json:"stock_name"`
 		TradeDate  string   `json:"trade_date"`
 		TradePrice float64  `json:"trade_price"`
 		Shares     float64  `json:"shares"`
@@ -437,8 +438,22 @@ func (a *App) addTransaction(w http.ResponseWriter, r *http.Request) {
 		req.TradeDate = time.Now().In(shanghaiLoc).Format("2006-01-02")
 	}
 	u := uid(r)
-	stockName := ""
-	_ = a.pool.QueryRow(r.Context(), `SELECT stock_name FROM stocks WHERE stock_code = $1`, req.StockCode).Scan(&stockName)
+	stockName := strings.TrimSpace(req.StockName)
+	if stockName == "" {
+		_ = a.pool.QueryRow(r.Context(), `SELECT stock_name FROM stocks WHERE stock_code = $1`, req.StockCode).Scan(&stockName)
+	}
+	currentPrice := req.TradePrice
+	if quote, found := lookupTencentQuote(r.Context(), req.StockCode); found {
+		if strings.TrimSpace(quote.Name) != "" {
+			stockName = strings.TrimSpace(quote.Name)
+		}
+		if quote.Current > 0 {
+			currentPrice = quote.Current
+		}
+		a.upsertStockQuote(r.Context(), req.StockCode, stockName, quote.Current, quote.PrevClose, quote.Change)
+	} else if stockName != "" || currentPrice > 0 {
+		a.upsertStockQuote(r.Context(), req.StockCode, stockName, currentPrice, 0, 0)
+	}
 
 	amount := req.TradePrice * req.Shares
 	commissionRate, minCommission, stampDutyRate, transferFeeRate := 0.00025, 5.0, 0.0005, 0.00001
@@ -540,7 +555,7 @@ func (a *App) applyTransactionToHolding(ctx context.Context, u int64, code, name
 				newAvg = newCost / newShares
 			}
 			_, _ = a.pool.Exec(ctx, `UPDATE user_stocks SET total_shares = $2, avg_cost = $3, total_cost = $4,
-				stock_name = $5, updated_at = NOW() WHERE id = $1`,
+				stock_name = CASE WHEN $5 <> '' THEN $5 ELSE stock_name END, updated_at = NOW() WHERE id = $1`,
 				id, round2(newShares), round5(newAvg), round2(newCost), name)
 		} else {
 			_, _ = a.pool.Exec(ctx, `INSERT INTO user_stocks (uid, stock_code, stock_name, total_shares, avg_cost, total_cost, is_watchlist)

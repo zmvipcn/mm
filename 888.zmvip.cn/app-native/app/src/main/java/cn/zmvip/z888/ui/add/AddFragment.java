@@ -725,8 +725,10 @@ public class AddFragment extends Fragment {
         btnSaveStock.setEnabled(false);
         executor.execute(() -> {
             try {
+                String stockName = selectedStock != null && !TextUtils.isEmpty(selectedStock.name)
+                        ? selectedStock.name : "";
                 ApiResponse<Object> response = ApiService.addStockTransaction(
-                        stockTradeType, code.toUpperCase(Locale.ROOT), date, price, shares, notes, finalFee);
+                        stockTradeType, code.toUpperCase(Locale.ROOT), stockName, date, price, shares, notes, finalFee);
                 requireActivity().runOnUiThread(() -> {
                     progressBar.setVisibility(View.GONE);
                     btnSaveStock.setEnabled(true);

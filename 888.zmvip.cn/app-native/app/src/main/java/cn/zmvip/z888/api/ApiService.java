@@ -1511,12 +1511,13 @@ public class ApiService {
         return simple(putJson("/api/my/stock-settings", body));
     }
 
-    public static ApiResponse<Object> addStockTransaction(String tradeType, String stockCode, String tradeDate,
-                                                          double tradePrice, double shares, String notes,
-                                                          Double fee) throws IOException {
+    public static ApiResponse<Object> addStockTransaction(String tradeType, String stockCode, String stockName,
+                                                          String tradeDate, double tradePrice, double shares,
+                                                          String notes, Double fee) throws IOException {
         JsonObject body = new JsonObject();
         body.addProperty("trade_type", tradeType);
         body.addProperty("stock_code", stockCode);
+        body.addProperty("stock_name", stockName == null ? "" : stockName);
         body.addProperty("trade_date", tradeDate);
         body.addProperty("trade_price", tradePrice);
         body.addProperty("shares", shares);

@@ -68,6 +68,7 @@ func (a *App) ensureProfile(ctx context.Context, user mm.User) {
 func (a *App) overview(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	u := uid(r)
+	a.refreshHoldingQuotes(ctx, u)
 	latestAsset, _ := a.queryOne(ctx, `SELECT asset_date::text, total_asset::float8, cash::float8, stock_value::float8,
 		daily_profit::float8, daily_rate::float8, weekly_profit::float8, monthly_profit::float8, net_value::float8
 		FROM daily_assets WHERE uid = $1 ORDER BY asset_date DESC LIMIT 1`, u)
@@ -243,6 +244,7 @@ func (a *App) stocks(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) myStocks(w http.ResponseWriter, r *http.Request) {
+	a.refreshHoldingQuotes(r.Context(), uid(r))
 	rows, err := a.queryMaps(r.Context(), `SELECT us.id, us.stock_code, us.stock_name, us.total_shares::float8,
 		us.avg_cost::float8, us.total_cost::float8, us.is_watchlist, s.current_price::float8, s.change_percent::float8
 		FROM user_stocks us LEFT JOIN stocks s ON s.stock_code = us.stock_code
