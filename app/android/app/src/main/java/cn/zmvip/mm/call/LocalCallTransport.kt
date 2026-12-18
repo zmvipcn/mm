@@ -165,6 +165,7 @@ class LocalCallTransport(
         val key = store.localCallKey(peerUid) ?: return null
         val obj = JsonObject().apply {
             addProperty("type", "call")
+            addProperty("t", "call")
             addProperty("call_id", signal.callId)
             addProperty("conversation_id", signal.conversationId)
             addProperty("target_uid", signal.targetUid)
@@ -275,7 +276,7 @@ class LocalCallTransport(
             addProperty("port", serverPort)
         }
         signProbe(reply, "here:$current:$from", key)
-        sendUdp(reply, packet.address, packet.port)
+        sendUdp(reply, packet.address, UDP_PORT)
     }
 
     private fun handleHere(obj: JsonObject, packet: DatagramPacket) {
@@ -360,6 +361,12 @@ class LocalCallTransport(
                         }
                     } finally {
                         socket.close()
+                    }
+                    targets.forEach { target ->
+                        runCatching {
+                            udp?.send(DatagramPacket(bytes, bytes.size, target, UDP_PORT))
+                            sent = true
+                        }
                     }
                 }
             }
