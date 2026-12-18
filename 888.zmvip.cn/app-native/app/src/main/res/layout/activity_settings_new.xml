@@ -256,6 +256,17 @@
                 android:layout_height="12dp" />
 
             <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnAccountBinding"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/button_height"
+                android:text="账号绑定管理"
+                style="@style/ButtonOutlinePrimary" />
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="12dp" />
+
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnLogout"
                 android:layout_width="match_parent"
                 android:layout_height="@dimen/button_height"

@@ -256,6 +256,7 @@ public class LoginActivity extends BaseActivity {
                             }
                             PreferenceManager.setLoggedIn(true);
                             saveCredentials(finalUsername, finalPassword);
+                            PreferenceManager.saveCurrentAccount();
 
                             Intent intent = new Intent(LoginActivity.this, MainActivity.class);
                             intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);

@@ -164,6 +164,11 @@
             android:name=".ui.profile.SwitchAccountActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
+            android:name=".ui.profile.AccountBindingActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
             
         <activity
             android:name=".ui.profile.FeedbackDetailActivity"

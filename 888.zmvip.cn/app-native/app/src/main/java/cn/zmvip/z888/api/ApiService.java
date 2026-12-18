@@ -22,6 +22,7 @@ import java.util.Map;
 
 import cn.zmvip.z888.model.ApiResponse;
 import cn.zmvip.z888.model.AppVersion;
+import cn.zmvip.z888.model.BoundAccount;
 import cn.zmvip.z888.model.ChatMessage;
 import cn.zmvip.z888.model.Feedback;
 import cn.zmvip.z888.model.Friend;
@@ -870,6 +871,26 @@ public class ApiService {
         Type type = new TypeToken<ApiResponse<List<Friend>>>() {
         }.getType();
         return gson.fromJson(wrapData(list, response), type);
+    }
+
+    public static ApiResponse<List<BoundAccount>> getAccountBindings() throws IOException {
+        String response = get(ApiConfig.API_ACCOUNT_BINDINGS);
+        JsonObject data = dataOf(response);
+        JsonArray rows = data.has("list") && data.get("list").isJsonArray()
+                ? data.getAsJsonArray("list") : new JsonArray();
+        Type type = new TypeToken<ApiResponse<List<BoundAccount>>>() {
+        }.getType();
+        return gson.fromJson(wrapData(rows, response), type);
+    }
+
+    public static ApiResponse<Object> bindAccount(int userId) throws IOException {
+        JsonObject body = new JsonObject();
+        body.addProperty("user_id", userId);
+        return simple(postJson(ApiConfig.API_ACCOUNT_BINDINGS, body));
+    }
+
+    public static ApiResponse<Object> unbindAccount(int userId) throws IOException {
+        return simple(postJson(ApiConfig.API_ACCOUNT_BINDINGS + "/" + userId + "/remove", new JsonObject()));
     }
 
     public static ApiResponse<List<Notification>> getNotifications(int page) throws IOException {

@@ -171,12 +171,27 @@
                 </LinearLayout>
 
                 <ImageView
+                    android:id="@+id/ivAccountAvatar"
+                    android:layout_width="34dp"
+                    android:layout_height="34dp"
+                    android:layout_alignParentEnd="true"
+                    android:layout_centerVertical="true"
+                    android:layout_marginEnd="10dp"
+                    android:background="@drawable/bg_avatar_circle"
+                    android:padding="3dp"
+                    android:scaleType="centerCrop"
+                    android:src="@drawable/ic_profile"
+                    android:contentDescription="账号"
+                    android:clickable="true"
+                    android:focusable="true" />
+
+                <ImageView
                     android:id="@+id/ivAdd"
                     android:layout_width="36dp"
                     android:layout_height="36dp"
-                    android:layout_alignParentEnd="true"
+                    android:layout_toStartOf="@id/ivAccountAvatar"
                     android:layout_centerVertical="true"
-                    android:layout_marginEnd="8dp"
+                    android:layout_marginEnd="4dp"
                     android:src="@drawable/ic_add"
                     app:tint="@color/white"
                     android:contentDescription="添加"

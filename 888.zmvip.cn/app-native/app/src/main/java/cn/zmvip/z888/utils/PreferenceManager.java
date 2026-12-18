@@ -740,9 +740,13 @@ public class PreferenceManager {
             SharedPreferences prefs = getPreferences();
             if (prefs == null) return;
 
+            String savedUsername = getSavedUsername();
             String savedPassword = getSavedPassword();
-            String encryptedPassword = TextUtils.isEmpty(savedPassword)
-                    ? "" : encryptCredential(savedPassword);
+            String encryptedPassword = "";
+            if (!TextUtils.isEmpty(savedPassword) && username.equals(savedUsername)) {
+                encryptedPassword = encryptCredential(savedPassword);
+            }
+            String avatar = getAvatar();
 
             JSONArray accounts = loadAccounts(prefs);
 
@@ -753,6 +757,9 @@ public class PreferenceManager {
                     acc.put("username", username);
                     acc.put("logged_in", true);
                     acc.put("saved_at", System.currentTimeMillis());
+                    if (!TextUtils.isEmpty(avatar)) {
+                        acc.put("avatar", avatar);
+                    }
                     acc.remove("password");
                     if (!TextUtils.isEmpty(encryptedPassword)) {
                         acc.put(KEY_ACCOUNT_PASSWORD_ENCRYPTED, encryptedPassword);
@@ -768,6 +775,9 @@ public class PreferenceManager {
                 newAcc.put("username", username);
                 newAcc.put("logged_in", true);
                 newAcc.put("saved_at", System.currentTimeMillis());
+                if (!TextUtils.isEmpty(avatar)) {
+                    newAcc.put("avatar", avatar);
+                }
                 if (!TextUtils.isEmpty(encryptedPassword)) {
                     newAcc.put(KEY_ACCOUNT_PASSWORD_ENCRYPTED, encryptedPassword);
                 }
@@ -883,5 +893,43 @@ public class PreferenceManager {
             Log.e(TAG, "getAccountPassword失败", e);
         }
         return "";
+    }
+
+    private static final String KEY_ACCOUNT_BINDINGS_PREFIX = "account_bindings_";
+
+    public static void setAccountBindings(String json) {
+        try {
+            int userId = getUserId();
+            SharedPreferences prefs = getPreferences();
+            if (prefs != null && userId > 0) {
+                prefs.edit().putString(KEY_ACCOUNT_BINDINGS_PREFIX + userId, json == null ? "[]" : json).apply();
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "setAccountBindings失败", e);
+        }
+    }
+
+    public static String getAccountBindings() {
+        try {
+            int userId = getUserId();
+            SharedPreferences prefs = getPreferences();
+            if (prefs != null && userId > 0) {
+                return prefs.getString(KEY_ACCOUNT_BINDINGS_PREFIX + userId, "[]");
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "getAccountBindings失败", e);
+        }
+        return "[]";
+    }
+
+    public static void clearAccountBindings(int userId) {
+        try {
+            SharedPreferences prefs = getPreferences();
+            if (prefs != null && userId > 0) {
+                prefs.edit().remove(KEY_ACCOUNT_BINDINGS_PREFIX + userId).apply();
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "clearAccountBindings失败", e);
+        }
     }
 }

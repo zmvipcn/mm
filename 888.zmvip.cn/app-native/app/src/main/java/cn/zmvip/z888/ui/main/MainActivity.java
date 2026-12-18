@@ -6,14 +6,21 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.text.TextUtils;
+import android.view.LayoutInflater;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.PopupMenu;
+import android.widget.PopupWindow;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -24,10 +31,18 @@ import androidx.core.content.FileProvider;
 import androidx.fragment.app.Fragment;
 import androidx.viewpager2.widget.ViewPager2;
 
+import com.bumptech.glide.Glide;
 import com.google.android.material.bottomnavigation.BottomNavigationView;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
 import java.io.File;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -36,6 +51,7 @@ import cn.zmvip.z888.api.ApiService;
 import cn.zmvip.z888.api.ApiConfig;
 import cn.zmvip.z888.model.ApiResponse;
 import cn.zmvip.z888.model.AppVersion;
+import cn.zmvip.z888.model.BoundAccount;
 import cn.zmvip.z888.ui.add.AddAssetActivity;
 import cn.zmvip.z888.ui.add.AddFragment;
 import cn.zmvip.z888.ui.add.AddTransferActivity;
@@ -43,6 +59,8 @@ import cn.zmvip.z888.ui.login.LoginActivity;
 import cn.zmvip.z888.ui.more.MoreFragment;
 import cn.zmvip.z888.ui.profile.ProfileFragment;
 import cn.zmvip.z888.ui.social.NotificationsActivity;
+import cn.zmvip.z888.utils.AccountSwitcher;
+import cn.zmvip.z888.utils.AvatarUrls;
 import cn.zmvip.z888.utils.PreferenceManager;
 
 public class MainActivity extends BaseActivity {
@@ -58,6 +76,9 @@ public class MainActivity extends BaseActivity {
     private TextView toolbarTitle;
     private View tvMmEntry;
     private ImageView ivAdd;
+    private ImageView ivAccountAvatar;
+    private PopupWindow accountPopup;
+    private static final int MAX_ACCOUNT_BINDINGS = 2;
     private BottomNavigationView bottomNavigation;
     private Fragment homeFragment;
     private Fragment moreFragment;
@@ -146,9 +167,223 @@ public class MainActivity extends BaseActivity {
     }
     
     @Override
+    protected void onResume() {
+        super.onResume();
+        refreshToolbarAvatar();
+    }
+
+    @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         handleNotificationIntent(intent);
+    }
+
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    private void refreshToolbarAvatar() {
+        if (ivAccountAvatar == null) {
+            return;
+        }
+        String avatar = AvatarUrls.resolve(PreferenceManager.getAvatar());
+        if (TextUtils.isEmpty(avatar)) {
+            ivAccountAvatar.setPadding(dp(7), dp(7), dp(7), dp(7));
+            ivAccountAvatar.setImageTintList(ColorStateList.valueOf(Color.WHITE));
+            ivAccountAvatar.setImageResource(R.drawable.ic_profile);
+            return;
+        }
+        ivAccountAvatar.setPadding(0, 0, 0, 0);
+        ivAccountAvatar.setImageTintList(null);
+        Glide.with(this)
+                .load(avatar)
+                .placeholder(R.drawable.ic_profile)
+                .error(R.drawable.ic_profile)
+                .circleCrop()
+                .into(ivAccountAvatar);
+    }
+
+    private void showAccountPopup() {
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
+        View content = LayoutInflater.from(this).inflate(R.layout.popup_account_switch, null);
+        accountPopup = new PopupWindow(content,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                true);
+        accountPopup.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        accountPopup.setOutsideTouchable(true);
+        accountPopup.setElevation(dp(8));
+        renderAccountItems(content, parseBoundAccounts(PreferenceManager.getAccountBindings()));
+        accountPopup.showAsDropDown(ivAccountAvatar, -dp(24), dp(6));
+        loadAccountBindings(content);
+    }
+
+    private void renderAccountItems(View content, List<BoundAccount> accounts) {
+        LinearLayout container = content.findViewById(R.id.llAccountItems);
+        if (container == null) {
+            return;
+        }
+        container.removeAllViews();
+        for (BoundAccount account : accounts) {
+            View item = LayoutInflater.from(this).inflate(R.layout.item_account_switch, container, false);
+            ImageView avatar = item.findViewById(R.id.ivAvatar);
+            TextView name = item.findViewById(R.id.tvName);
+            name.setText(account.displayName());
+            loadAccountAvatar(avatar, account.getAvatar());
+            item.setOnClickListener(v -> {
+                dismissAccountPopup();
+                AccountSwitcher.switchAccount(this, account.getUid(), account.getUsername());
+            });
+            container.addView(item);
+        }
+        if (accounts.size() < MAX_ACCOUNT_BINDINGS) {
+            View addItem = LayoutInflater.from(this).inflate(R.layout.item_account_add, container, false);
+            addItem.setOnClickListener(v -> showBindAccountDialog(accounts));
+            container.addView(addItem);
+        }
+    }
+
+    private void loadAccountAvatar(ImageView view, String avatar) {
+        String url = AvatarUrls.resolve(avatar);
+        if (TextUtils.isEmpty(url)) {
+            view.setImageTintList(ColorStateList.valueOf(Color.WHITE));
+            view.setImageResource(R.drawable.ic_profile);
+            return;
+        }
+        view.setImageTintList(null);
+        Glide.with(this)
+                .load(url)
+                .placeholder(R.drawable.ic_profile)
+                .error(R.drawable.ic_profile)
+                .circleCrop()
+                .into(view);
+    }
+
+    private void loadAccountBindings(final View content) {
+        new Thread(() -> {
+            try {
+                ApiResponse<List<BoundAccount>> response = ApiService.getAccountBindings();
+                if (response != null && response.isSuccess() && response.getData() != null) {
+                    final List<BoundAccount> data = response.getData();
+                    PreferenceManager.setAccountBindings(boundAccountsToJson(data));
+                    runOnUiThread(() -> {
+                        if (accountPopup != null && accountPopup.isShowing()) {
+                            renderAccountItems(content, data);
+                        }
+                    });
+                }
+            } catch (Exception ignored) {
+            }
+        }).start();
+    }
+
+    private List<BoundAccount> parseBoundAccounts(String json) {
+        List<BoundAccount> result = new ArrayList<>();
+        try {
+            JSONArray array = new JSONArray(TextUtils.isEmpty(json) ? "[]" : json);
+            for (int i = 0; i < array.length(); i++) {
+                JSONObject item = array.getJSONObject(i);
+                BoundAccount account = new BoundAccount();
+                account.setUid(item.optInt("uid"));
+                account.setUsername(item.optString("username"));
+                account.setNickname(item.optString("nickname"));
+                account.setAvatar(item.optString("avatar"));
+                if (account.getUid() > 0) {
+                    result.add(account);
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return result;
+    }
+
+    private String boundAccountsToJson(List<BoundAccount> accounts) {
+        JSONArray array = new JSONArray();
+        for (BoundAccount account : accounts) {
+            JSONObject item = new JSONObject();
+            try {
+                item.put("uid", account.getUid());
+                item.put("username", account.getUsername() == null ? "" : account.getUsername());
+                item.put("nickname", account.getNickname() == null ? "" : account.getNickname());
+                item.put("avatar", account.getAvatar() == null ? "" : account.getAvatar());
+            } catch (Exception ignored) {
+            }
+            array.put(item);
+        }
+        return array.toString();
+    }
+
+    private void showBindAccountDialog(final List<BoundAccount> currentBindings) {
+        dismissAccountPopup();
+        int currentUid = PreferenceManager.getUserId();
+        Set<Integer> boundUids = new HashSet<>();
+        for (BoundAccount account : currentBindings) {
+            boundUids.add(account.getUid());
+        }
+
+        final List<JSONObject> candidates = new ArrayList<>();
+        final List<String> names = new ArrayList<>();
+        JSONArray savedAccounts = PreferenceManager.getAccountList();
+        for (int i = 0; i < savedAccounts.length(); i++) {
+            JSONObject account = savedAccounts.optJSONObject(i);
+            if (account == null) {
+                continue;
+            }
+            int uid = account.optInt("user_id");
+            if (uid <= 0 || uid == currentUid || boundUids.contains(uid)) {
+                continue;
+            }
+            String username = account.optString("username");
+            candidates.add(account);
+            names.add(TextUtils.isEmpty(username) ? String.valueOf(uid) : username + " (" + uid + ")");
+        }
+
+        if (candidates.isEmpty()) {
+            Toast.makeText(this, "没有可绑定的账号，请先在本机登录其他账号", Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        new MaterialAlertDialogBuilder(this)
+                .setTitle("选择要绑定的账号")
+                .setItems(names.toArray(new String[0]), (dialog, which) -> bindAccount(candidates.get(which)))
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
+    private void bindAccount(JSONObject account) {
+        final int uid = account.optInt("user_id");
+        final String username = account.optString("username");
+        if (uid <= 0) {
+            return;
+        }
+        Toast.makeText(this, "正在绑定…", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            try {
+                ApiResponse<Object> response = ApiService.bindAccount(uid);
+                boolean success = response != null && response.isSuccess();
+                String message = response != null && !TextUtils.isEmpty(response.getMessage())
+                        ? response.getMessage() : (success ? "绑定成功" : "绑定失败");
+                runOnUiThread(() -> {
+                    Toast.makeText(MainActivity.this, message, Toast.LENGTH_SHORT).show();
+                    if (success) {
+                        showAccountPopup();
+                    }
+                });
+            } catch (Exception e) {
+                String message = e.getMessage();
+                runOnUiThread(() -> Toast.makeText(MainActivity.this,
+                        TextUtils.isEmpty(message) ? "绑定失败" : "绑定失败: " + message,
+                        Toast.LENGTH_SHORT).show());
+            }
+        }).start();
+    }
+
+    private void dismissAccountPopup() {
+        if (accountPopup != null && accountPopup.isShowing()) {
+            accountPopup.dismiss();
+        }
     }
     
     private void handleNotificationIntent(Intent intent) {
@@ -174,7 +409,12 @@ public class MainActivity extends BaseActivity {
             toolbarTitle = findViewById(R.id.toolbarTitle);
             tvMmEntry = findViewById(R.id.tvMmEntry);
             ivAdd = findViewById(R.id.ivAdd);
+            ivAccountAvatar = findViewById(R.id.ivAccountAvatar);
             bottomNavigation = findViewById(R.id.bottomNavigation);
+
+            if (ivAccountAvatar != null) {
+                ivAccountAvatar.setOnClickListener(v -> showAccountPopup());
+            }
             
             if (toolbar != null) {
                 setSupportActionBar(toolbar);
@@ -542,6 +782,7 @@ public class MainActivity extends BaseActivity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        dismissAccountPopup();
         // 不再停止消息轮询服务，让服务继续在后台运行
         // 用户退出应用时服务仍然可以接收新消息通知
         

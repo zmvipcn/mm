@@ -36,6 +36,7 @@ public class SettingsNewActivity extends BaseActivity {
     private View llSecondPassword;
     private View llScreenSettings;
     private MaterialButton btnSwitchAccount;
+    private MaterialButton btnAccountBinding;
     private MaterialButton btnLogout;
     private TextView tvSecondPassword;
     
@@ -70,6 +71,7 @@ public class SettingsNewActivity extends BaseActivity {
         llSecondPassword = findViewById(R.id.llSecondPassword);
         llScreenSettings = findViewById(R.id.llScreenSettings);
         btnSwitchAccount = findViewById(R.id.btnSwitchAccount);
+        btnAccountBinding = findViewById(R.id.btnAccountBinding);
         btnLogout = findViewById(R.id.btnLogout);
         tvSecondPassword = findViewById(R.id.tvSecondPassword);
     }
@@ -130,6 +132,11 @@ public class SettingsNewActivity extends BaseActivity {
                 Intent intent = new Intent(this, SwitchAccountActivity.class);
                 startActivity(intent);
             });
+        }
+
+        if (btnAccountBinding != null) {
+            btnAccountBinding.setOnClickListener(v ->
+                    startActivity(new Intent(this, AccountBindingActivity.class)));
         }
     }
     
