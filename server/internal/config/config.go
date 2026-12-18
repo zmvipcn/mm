@@ -39,7 +39,7 @@ func Load() *Config {
 		RedisPassword: env("REDIS_PASSWORD", ""),
 		RedisDB:       envInt("REDIS_DB", 0),
 		JWTSecret:     env("JWT_SECRET", "change-me-in-production-mm-zmvip-cn"),
-		JWTHours:      envInt("JWT_HOURS", 168),
+		JWTHours:      envInt("JWT_HOURS", 720),
 		UploadDir:     env("UPLOAD_DIR", "./uploads"),
 		DownloadDir:   env("DOWNLOAD_DIR", "./downloads"),
 		PrivateDir:    env("PRIVATE_DIR", "./private"),

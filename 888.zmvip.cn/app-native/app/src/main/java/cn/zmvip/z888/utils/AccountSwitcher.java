@@ -36,12 +36,12 @@ public final class AccountSwitcher {
             try {
                 String password = PreferenceManager.getAccountPassword(targetUserId);
                 if (!TextUtils.isEmpty(password)) {
+                    WebViewActivity.clearMmWebStorage(activity);
+                    ApiClient.clearCookies();
                     ApiResponse<LoginResponse> response = ApiService.login(username, password);
                     if (response != null && response.isSuccess() && response.getData() != null
                             && response.getData().getUser() != null) {
                         User user = response.getData().getUser();
-                        WebViewActivity.clearMmWebStorage(activity);
-                        PreferenceManager.clearAuthData();
                         PreferenceManager.setUserId(user.getId());
                         PreferenceManager.setUsername(user.getUsername());
                         PreferenceManager.setRealName(user.getRealName());
@@ -50,6 +50,7 @@ public final class AccountSwitcher {
                             PreferenceManager.setAvatar(user.getAvatar());
                         }
                         PreferenceManager.setLoggedIn(true);
+                        PreferenceManager.setAccountPassword(user.getId(), password);
                         PreferenceManager.saveCurrentAccount();
                         activity.runOnUiThread(() -> {
                             Toast.makeText(activity, "已切换到 " + username, Toast.LENGTH_SHORT).show();

@@ -895,6 +895,41 @@ public class PreferenceManager {
         return "";
     }
 
+    public static void setAccountPassword(int targetUserId, String password) {
+        try {
+            if (targetUserId <= 0 || TextUtils.isEmpty(password)) return;
+            SharedPreferences prefs = getPreferences();
+            if (prefs == null) return;
+
+            String encrypted = encryptCredential(password);
+            if (TextUtils.isEmpty(encrypted)) return;
+
+            JSONArray accounts = loadAccounts(prefs);
+            boolean found = false;
+            for (int i = 0; i < accounts.length(); i++) {
+                JSONObject acc = accounts.getJSONObject(i);
+                if (acc.optInt("user_id") == targetUserId) {
+                    acc.put(KEY_ACCOUNT_PASSWORD_ENCRYPTED, encrypted);
+                    acc.remove("password");
+                    found = true;
+                    break;
+                }
+            }
+            if (!found) {
+                JSONObject newAcc = new JSONObject();
+                newAcc.put("user_id", targetUserId);
+                newAcc.put("username", "");
+                newAcc.put("logged_in", true);
+                newAcc.put("saved_at", System.currentTimeMillis());
+                newAcc.put(KEY_ACCOUNT_PASSWORD_ENCRYPTED, encrypted);
+                accounts.put(newAcc);
+            }
+            prefs.edit().putString(KEY_ACCOUNT_LIST, accounts.toString()).apply();
+        } catch (Exception e) {
+            Log.e(TAG, "setAccountPassword失败", e);
+        }
+    }
+
     private static final String KEY_ACCOUNT_BINDINGS_PREFIX = "account_bindings_";
 
     public static void setAccountBindings(String json) {

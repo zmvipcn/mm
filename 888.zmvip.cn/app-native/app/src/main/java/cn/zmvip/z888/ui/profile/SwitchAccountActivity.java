@@ -203,6 +203,8 @@ public class SwitchAccountActivity extends BaseActivity {
                                 PreferenceManager.setAvatar(user.getAvatar());
                             }
                             PreferenceManager.setLoggedIn(true);
+                            PreferenceManager.setAccountPassword(user.getId(), accountPassword);
+                            PreferenceManager.saveCurrentAccount();
                             runOnUiThread(() -> {
                                 Toast.makeText(SwitchAccountActivity.this, "已切换到 " + targetUsername, Toast.LENGTH_SHORT).show();
                                 Intent intent = new Intent(SwitchAccountActivity.this, MainActivity.class);

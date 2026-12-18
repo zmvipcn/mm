@@ -37,7 +37,7 @@ func Load() Config {
 		MMAPIKey:               env("MM_API_KEY", ""),
 		MMOrigin:               env("MM_ORIGIN", "https://888.zmvip.cn"),
 		JWTSecret:              env("JWT_SECRET", ""),
-		JWTHours:               envInt("JWT_HOURS", 168),
+		JWTHours:               envInt("JWT_HOURS", 720),
 		ReadTimeout:            envInt("READ_TIMEOUT_SECONDS", 15),
 		WriteTimeout:           envInt("WRITE_TIMEOUT_SECONDS", 30),
 		FundNoticeDelaySeconds: envInt("FUND_NOTICE_DELAY_SECONDS", 1800),
