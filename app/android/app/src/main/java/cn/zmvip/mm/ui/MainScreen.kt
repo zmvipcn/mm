@@ -36,6 +36,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
@@ -197,6 +198,7 @@ fun MainScreen(vm: MainViewModel, onOpenUrl: (String) -> Unit) {
                             else -> "保持联系，随时畅聊"
                         },
                         leading = { AccountHeaderAvatar(vm) { drawerOpen = true } },
+                        onSwipeRight = { drawerOpen = true },
                         actions = {
                             CompactIconButton(onClick = { vm.refreshConversations() }) {
                                 Icon(Icons.Rounded.Refresh, contentDescription = "刷新", tint = Color.White, modifier = Modifier.size(19.dp))
@@ -216,6 +218,7 @@ fun MainScreen(vm: MainViewModel, onOpenUrl: (String) -> Unit) {
                             "${vm.friends.size} 位好友 · ${vm.subscriptions.size} 个订阅号 · ${vm.requests.size} 条新申请"
                         },
                         leading = { AccountHeaderAvatar(vm) { drawerOpen = true } },
+                        onSwipeRight = { drawerOpen = true },
                         actions = {
                             CompactIconButton(onClick = { showAddFriend = true }) {
                                 Icon(Icons.Rounded.PersonAdd, contentDescription = "添加好友", tint = Color.White, modifier = Modifier.size(19.dp))
@@ -255,19 +258,17 @@ fun MainScreen(vm: MainViewModel, onOpenUrl: (String) -> Unit) {
                 modifier = Modifier
                     .align(Alignment.CenterStart)
                     .fillMaxHeight()
-                    .width(22.dp)
+                    .width(30.dp)
+                    .systemGestureExclusion()
                     .pointerInput(Unit) {
-                        var accum = 0f
+                        var total = 0f
                         detectHorizontalDragGestures(
-                            onDragStart = { accum = 0f },
-                            onDragEnd = { if (accum > openThresholdPx) drawerOpen = true },
-                            onHorizontalDrag = { _, drag ->
-                                if (drag > 0f) {
-                                    accum += drag
-                                    if (accum > openThresholdPx) drawerOpen = true
-                                } else {
-                                    accum = 0f
-                                }
+                            onDragStart = { total = 0f },
+                            onDragEnd = { if (total > openThresholdPx) drawerOpen = true },
+                            onHorizontalDrag = { change, drag ->
+                                change.consume()
+                                total = (total + drag).coerceAtLeast(0f)
+                                if (total > openThresholdPx) drawerOpen = true
                             }
                         )
                     }
@@ -341,12 +342,34 @@ private fun GradientHeader(
     title: String,
     subtitle: String,
     leading: (@Composable () -> Unit)? = null,
+    onSwipeRight: (() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {}
 ) {
+    val swipe = onSwipeRight
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .background(BrandGradient)
+            .then(
+                if (swipe != null) {
+                    Modifier.pointerInput(Unit) {
+                        var total = 0f
+                        detectHorizontalDragGestures(
+                            onDragStart = { total = 0f },
+                            onDragEnd = { if (total > 40.dp.toPx()) swipe() },
+                            onHorizontalDrag = { change, drag ->
+                                total = (total + drag).coerceAtLeast(0f)
+                                if (total > 40.dp.toPx()) {
+                                    change.consume()
+                                    swipe()
+                                }
+                            }
+                        )
+                    }
+                } else {
+                    Modifier
+                }
+            )
     ) {
         Row(
             modifier = Modifier
