@@ -49,6 +49,10 @@ const (
 	PermMiniAppsEdit   = "miniapps.edit"
 	PermMiniAppsDelete = "miniapps.delete"
 
+	PermSignupView   = "miniapps.signup.view"
+	PermSignupEdit   = "miniapps.signup.edit"
+	PermSignupDelete = "miniapps.signup.delete"
+
 	PermFilesView     = "files.view"
 	PermFilesUpload   = "files.upload"
 	PermFilesDownload = "files.download"
@@ -138,6 +142,15 @@ var permissionCatalog = []PermissionGroup{
 			{Key: PermMiniAppsCreate, Label: "新建小程序", Description: "创建新的 H5 小程序入口"},
 			{Key: PermMiniAppsEdit, Label: "编辑小程序", Description: "修改小程序入口、版本、权限和发布分组"},
 			{Key: PermMiniAppsDelete, Label: "删除小程序", Description: "删除小程序配置"},
+		},
+	},
+	{
+		Key:   "mini_signup",
+		Label: "小程序 · 活动报名",
+		Permissions: []PermissionDef{
+			{Key: PermSignupView, Label: "查看活动/名单", Description: "查看活动列表与报名名单"},
+			{Key: PermSignupEdit, Label: "编辑活动", Description: "创建、编辑活动及移除报名记录"},
+			{Key: PermSignupDelete, Label: "删除活动", Description: "删除活动及其报名记录"},
 		},
 	},
 	{
@@ -276,6 +289,8 @@ var defaultAdminPermissionKeys = []string{
 	PermMiniAppsView,
 	PermMiniAppsCreate,
 	PermMiniAppsEdit,
+	PermSignupView,
+	PermSignupEdit,
 	PermFilesView,
 	PermFilesUpload,
 	PermFilesDownload,
@@ -592,10 +607,17 @@ func SeedAdminPermissions(db *mmdb.DB) error {
 	}); err != nil {
 		return err
 	}
-	return seedPermissionRows(db, "admin_permissions_seeded_v3", []string{
+	if err := seedPermissionRows(db, "admin_permissions_seeded_v3", []string{
 		PermMiniAppsView,
 		PermMiniAppsCreate,
 		PermMiniAppsEdit,
 		PermMiniAppsDelete,
+	}); err != nil {
+		return err
+	}
+	return seedPermissionRows(db, "admin_permissions_seeded_v4", []string{
+		PermSignupView,
+		PermSignupEdit,
+		PermSignupDelete,
 	})
 }

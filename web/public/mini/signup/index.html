@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta name="theme-color" content="#6366f1" />
+    <title>活动报名 · MM</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <div class="page">
+      <header class="hero">
+        <div class="hero-mark">M</div>
+        <div class="hero-text">
+          <h1>活动报名</h1>
+          <p>查看活动 · 在线报名 · 我的报名</p>
+        </div>
+        <span id="bridge-badge" class="badge">检测中</span>
+      </header>
+
+      <section class="card">
+        <div class="section-head">
+          <h2>活动列表</h2>
+          <button id="refresh" class="text-btn" type="button">刷新</button>
+        </div>
+        <div id="events" class="events"></div>
+        <div id="empty-events" class="empty" hidden>暂无进行中的活动</div>
+      </section>
+
+      <section class="card">
+        <div class="section-head">
+          <h2>我的报名</h2>
+          <span id="my-count" class="muted">0 条</span>
+        </div>
+        <div id="my" class="my-list"></div>
+        <div id="empty-my" class="empty" hidden>还没有报名记录</div>
+      </section>
+
+      <footer class="foot">
+        数据来源：<code>/api/mini/signup/*</code> · 管理入口：MM 后台「活动报名」<br />
+        浏览器直接打开时为本地演示模式，不写入服务器。
+      </footer>
+    </div>
+
+    <div id="sheet" class="sheet-mask" hidden>
+      <div class="sheet">
+        <div class="sheet-head">
+          <b id="sheet-title">填写报名信息</b>
+          <span id="sheet-sub" class="muted"></span>
+        </div>
+        <label class="field">
+          <span>姓名</span>
+          <input id="f-name" type="text" maxlength="32" placeholder="请输入姓名" />
+        </label>
+        <label class="field">
+          <span>手机号</span>
+          <input id="f-phone" type="tel" maxlength="32" placeholder="请输入手机号" />
+        </label>
+        <label class="field">
+          <span>备注（选填）</span>
+          <textarea id="f-remark" maxlength="120" rows="2" placeholder="例如：需要接送 / 饮食禁忌"></textarea>
+        </label>
+        <div class="sheet-actions">
+          <button id="sheet-cancel" class="btn ghost" type="button">取消</button>
+          <button id="sheet-submit" class="btn primary" type="button">确认报名</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast" class="toast" hidden></div>
+    <script src="./app.js"></script>
+  </body>
+</html>

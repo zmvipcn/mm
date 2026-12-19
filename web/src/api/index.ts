@@ -13,6 +13,8 @@ import type {
   FriendRequest,
   Message,
   MiniApp,
+  MiniSignupEvent,
+  MiniSignupRegistration,
   SiteConfig,
   SubscriptionAccount,
   SubscriptionModule,
@@ -206,6 +208,18 @@ export const adminApi = {
     http.put<any, MiniApp>(`/admin/miniapps/${id}`, payload),
   deleteMiniApp: (id: number) => http.delete(`/admin/miniapps/${id}`),
   myMiniApps: () => http.get<any, { list: MiniApp[] }>('/miniapps'),
+  signupEvents: (params: Record<string, any> = {}) =>
+    http.get<any, { list: MiniSignupEvent[]; total: number }>('/admin/mini/signup/events', { params }),
+  createSignupEvent: (payload: Record<string, any>) =>
+    http.post<any, MiniSignupEvent>('/admin/mini/signup/events', payload),
+  updateSignupEvent: (id: number, payload: Record<string, any>) =>
+    http.put<any, MiniSignupEvent>(`/admin/mini/signup/events/${id}`, payload),
+  deleteSignupEvent: (id: number) => http.delete(`/admin/mini/signup/events/${id}`),
+  signupRegistrations: (id: number) =>
+    http.get<any, { list: MiniSignupRegistration[]; total: number }>(
+      `/admin/mini/signup/events/${id}/registrations`
+    ),
+  deleteSignupRegistration: (id: number) => http.delete(`/admin/mini/signup/registrations/${id}`),
   pushSettings: () => http.get<any, Record<string, string>>('/admin/push/settings'),
   savePushSettings: (payload: Record<string, string>) =>
     http.put<any, Record<string, string>>('/admin/push/settings', payload),

@@ -362,3 +362,30 @@ export interface MiniApp {
   created_at: string
   updated_at: string
 }
+
+export interface MiniSignupEvent {
+  id: number
+  title: string
+  description: string
+  location: string
+  start_at: string | null
+  end_at: string | null
+  capacity: number
+  status: 'published' | 'draft' | 'closed'
+  registered: number
+  mine: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface MiniSignupRegistration {
+  id: number
+  event_id: number
+  uid: number
+  name: string
+  phone: string
+  remark: string
+  username: string
+  nickname: string
+  created_at: string
+}
