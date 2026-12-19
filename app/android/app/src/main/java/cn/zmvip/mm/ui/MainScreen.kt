@@ -13,12 +13,15 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -69,7 +72,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -96,7 +98,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -108,9 +112,11 @@ import cn.zmvip.mm.data.BoundAccount
 import cn.zmvip.mm.data.ContactUser
 import cn.zmvip.mm.data.Conversation
 import cn.zmvip.mm.data.FriendRequest
+import cn.zmvip.mm.data.MiniApp
 import cn.zmvip.mm.data.SubscriptionAccount
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 @Composable
 fun MainScreen(vm: MainViewModel, onOpenUrl: (String) -> Unit) {
@@ -120,6 +126,7 @@ fun MainScreen(vm: MainViewModel, onOpenUrl: (String) -> Unit) {
     var showAbout by rememberSaveable { mutableStateOf(false) }
     var showWallet by rememberSaveable { mutableStateOf(false) }
     var showMiniApps by rememberSaveable { mutableStateOf(false) }
+    var discoverApp by remember { mutableStateOf<MiniApp?>(null) }
     val unread = vm.conversations.sumOf { it.unreadCount }
 
     if (showPersonalCenter) {
@@ -142,6 +149,11 @@ fun MainScreen(vm: MainViewModel, onOpenUrl: (String) -> Unit) {
         MiniAppsScreen(vm, onBack = { showMiniApps = false })
         return
     }
+    val openedDiscoverApp = discoverApp
+    if (openedDiscoverApp != null) {
+        MiniAppWebViewScreen(vm, openedDiscoverApp, onClose = { discoverApp = null })
+        return
+    }
 
     var drawerOpen by rememberSaveable { mutableStateOf(false) }
     var showBindAccount by remember { mutableStateOf(false) }
@@ -150,7 +162,44 @@ fun MainScreen(vm: MainViewModel, onOpenUrl: (String) -> Unit) {
 
     BackHandler(enabled = drawerOpen) { drawerOpen = false }
 
-    Box(Modifier.fillMaxSize()) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .then(
+                if (!drawerOpen) {
+                    Modifier.pointerInput(Unit) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(
+                                requireUnconsumed = false,
+                                pass = PointerEventPass.Initial
+                            )
+                            var totalX = 0f
+                            var totalY = 0f
+                            var fired = false
+                            var change = down
+                            while (change.pressed) {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                val next = event.changes.firstOrNull { it.id == down.id } ?: break
+                                change = next
+                                val delta = next.positionChange()
+                                totalX = (totalX + delta.x).coerceAtLeast(0f)
+                                totalY += delta.y
+                                if (!fired &&
+                                    totalX > openThresholdPx &&
+                                    totalX > abs(totalY) * 1.5f
+                                ) {
+                                    fired = true
+                                    drawerOpen = true
+                                }
+                                if (fired) next.consume()
+                            }
+                        }
+                    }
+                } else {
+                    Modifier
+                }
+            )
+    ) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -171,21 +220,15 @@ fun MainScreen(vm: MainViewModel, onOpenUrl: (String) -> Unit) {
                     badge = vm.requests.size
                 ) { vm.selectMainTab(1) }
                 NavigationItem(
-                    label = "我的",
-                    icon = Icons.Rounded.Person,
+                    label = "发现",
+                    icon = Icons.Rounded.Apps,
                     selected = vm.mainTab == 2
                 ) { vm.selectMainTab(2) }
-            }
-        },
-        floatingActionButton = {
-            if (vm.mainTab == 1) {
-                FloatingActionButton(
-                    onClick = { showAddFriend = true },
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = Color.White
-                ) {
-                    Icon(Icons.Rounded.PersonAdd, contentDescription = "添加好友")
-                }
+                NavigationItem(
+                    label = "我的",
+                    icon = Icons.Rounded.Person,
+                    selected = vm.mainTab == 3
+                ) { vm.selectMainTab(3) }
             }
         }
     ) { padding ->
@@ -213,6 +256,26 @@ fun MainScreen(vm: MainViewModel, onOpenUrl: (String) -> Unit) {
                     )
                     vm.error?.let { ErrorBanner(it) { vm.clearError() } }
                     ConversationsTab(vm)
+                }
+
+                2 -> {
+                    GradientHeader(
+                        title = "发现",
+                        subtitle = "轻应用与更多能力",
+                        leading = { AccountHeaderAvatar(vm) { drawerOpen = true } },
+                        onSwipeRight = { drawerOpen = true },
+                        actions = {
+                            CompactIconButton(onClick = { vm.refreshMiniApps(true) }) {
+                                Icon(Icons.Rounded.Refresh, contentDescription = "刷新", tint = Color.White, modifier = Modifier.size(19.dp))
+                            }
+                        }
+                    )
+                    vm.error?.let { ErrorBanner(it) { vm.clearError() } }
+                    MiniAppListContent(
+                        vm = vm,
+                        onSelect = { discoverApp = it },
+                        contentPadding = PaddingValues(12.dp)
+                    )
                 }
 
                 1 -> {

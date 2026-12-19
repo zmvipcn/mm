@@ -44,6 +44,14 @@ object Perm {
     const val SYSTEM_MESSAGES_EDIT = "system_messages.edit"
     const val SYSTEM_MESSAGES_PUSH = "system_messages.push"
 
+    const val MINIAPPS_VIEW = "miniapps.view"
+    const val MINIAPPS_CREATE = "miniapps.create"
+    const val MINIAPPS_EDIT = "miniapps.edit"
+    const val MINIAPPS_DELETE = "miniapps.delete"
+    const val MINIAPPS_SIGNUP_VIEW = "miniapps.signup.view"
+    const val MINIAPPS_SIGNUP_EDIT = "miniapps.signup.edit"
+    const val MINIAPPS_SIGNUP_DELETE = "miniapps.signup.delete"
+
     const val SITES_VIEW = "sites.view"
     const val SITES_EDIT = "sites.edit"
 

@@ -23,6 +23,7 @@ import cn.zmvip.mm.admin.data.AuthResult
 import cn.zmvip.mm.admin.data.CreateUserBody
 import cn.zmvip.mm.admin.data.Feedback
 import cn.zmvip.mm.admin.data.FileEntry
+import cn.zmvip.mm.admin.data.MiniApp
 import cn.zmvip.mm.admin.data.Notice
 import cn.zmvip.mm.admin.data.Perm
 import cn.zmvip.mm.admin.data.SiteAuth
@@ -108,6 +109,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var noticeSending by mutableStateOf(false)
         private set
+    var miniApps by mutableStateOf<List<MiniApp>>(emptyList())
+        private set
+    var miniAppsLoading by mutableStateOf(false)
+        private set
+
     var sites by mutableStateOf<List<SiteAuth>>(emptyList())
         private set
     var sitesLoading by mutableStateOf(false)
@@ -508,6 +514,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         listOf("apps", "files").firstOrNull { canAccessFilePage(it) } ?: ""
 
     private fun moreSectionAllowed(section: String): Boolean = when (section) {
+        "mini" -> user?.hasPermission(Perm.MINIAPPS_VIEW) == true
         "push" -> user?.hasPermission(Perm.PUSH_VIEW) == true
         "sites" -> user?.hasPermission(Perm.SITES_VIEW) == true
         "api" -> user?.hasPermission(Perm.API_KEYS_VIEW) == true
@@ -517,13 +524,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun firstMoreSection(): String =
-        listOf("push", "sites", "api", "system", "info", "email", "sms")
+        listOf("mini", "push", "sites", "api", "system", "info", "email", "sms")
             .firstOrNull { moreSectionAllowed(it) } ?: ""
 
     private fun loadMoreSection(section: String) {
         error = null
         notice = null
         when (section) {
+            "mini" -> viewModelScope.launch { loadMiniApps() }
             "api" -> viewModelScope.launch { loadApiKeys(true) }
             "sites" -> viewModelScope.launch { loadSites() }
             "system", "email", "sms" -> viewModelScope.launch { loadSettings() }
@@ -1475,6 +1483,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             error = friendly(e)
         } finally {
             sitesLoading = false
+        }
+    }
+
+    fun refreshMiniApps() {
+        viewModelScope.launch { loadMiniApps() }
+    }
+
+    private suspend fun loadMiniApps() {
+        if (miniAppsLoading) return
+        miniAppsLoading = true
+        try {
+            miniApps = repo.miniApps()
+        } catch (e: Exception) {
+            error = friendly(e)
+        } finally {
+            miniAppsLoading = false
         }
     }
 

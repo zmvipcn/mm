@@ -174,28 +174,42 @@ fun MiniAppsScreen(vm: MainViewModel, onBack: () -> Unit) {
             ErrorBanner(message) { vm.refreshMiniApps(true) }
         }
 
-        when {
-            vm.miniAppsLoading && vm.miniApps.isEmpty() -> {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
-                }
+        MiniAppListContent(
+            vm = vm,
+            onSelect = { selected = it },
+            contentPadding = PaddingValues(12.dp)
+        )
+    }
+}
+
+@Composable
+fun MiniAppListContent(
+    vm: MainViewModel,
+    onSelect: (MiniApp) -> Unit,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(12.dp)
+) {
+    when {
+        vm.miniAppsLoading && vm.miniApps.isEmpty() -> {
+            Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
             }
-            vm.miniApps.isEmpty() -> {
-                EmptyState(
-                    icon = Icons.Rounded.Apps,
-                    title = "暂无小程序",
-                    subtitle = "管理员在后台发布后会显示在这里"
-                )
-            }
-            else -> {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    items(vm.miniApps, key = { it.id }) { app ->
-                        MiniAppCard(app) { selected = app }
-                    }
+        }
+        vm.miniApps.isEmpty() -> {
+            EmptyState(
+                icon = Icons.Rounded.Apps,
+                title = "暂无小程序",
+                subtitle = "管理员在后台发布后会显示在这里"
+            )
+        }
+        else -> {
+            LazyColumn(
+                modifier = modifier.fillMaxSize(),
+                contentPadding = contentPadding,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                items(vm.miniApps, key = { it.id }) { app ->
+                    MiniAppCard(app) { onSelect(app) }
                 }
             }
         }
@@ -283,7 +297,7 @@ private fun MiniAppIcon(app: MiniApp, size: Int) {
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun MiniAppWebViewScreen(vm: MainViewModel, app: MiniApp, onClose: () -> Unit) {
+fun MiniAppWebViewScreen(vm: MainViewModel, app: MiniApp, onClose: () -> Unit) {
     val context = LocalContext.current
     var webView by remember { mutableStateOf<WebView?>(null) }
     var title by rememberSaveable { mutableStateOf(app.name) }

@@ -487,3 +487,22 @@ fun systemTaskStatusLabel(status: String): String = when (status) {
     "skipped" -> "已跳过"
     else -> status
 }
+
+data class MiniApp(
+    val id: Long = 0,
+    @SerializedName("app_id") val appId: String = "",
+    val name: String = "",
+    val description: String = "",
+    val icon: String = "",
+    @SerializedName("entry_url") val entryUrl: String = "",
+    val version: String = "1.0.0",
+    val permissions: String = "",
+    @SerializedName("target_group") val targetGroup: String = "all",
+    val sort: Int = 0,
+    val enabled: Boolean = true
+)
+
+data class MiniAppListResult(
+    val list: List<MiniApp> = emptyList(),
+    val total: Int = 0
+)

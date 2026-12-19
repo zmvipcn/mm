@@ -360,6 +360,10 @@ class AdminRepository(private val session: AdminSession) {
         AdminApi.post("/admin/subscriptions/$id/push", mapOf("title" to title, "content" to content))
     }
 
+    suspend fun miniApps(): List<MiniApp> = io {
+        AdminApi.get<MiniAppListResult>("/miniapps").list
+    }
+
     suspend fun sites(): List<SiteAuth> = io {
         AdminApi.get<SiteList>("/admin/sites").list
     }

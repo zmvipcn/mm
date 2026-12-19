@@ -352,6 +352,7 @@ private val tabs = listOf(
 )
 
 private val moreSections = listOf(
+    MoreSpec("mini", "轻应用", Icons.Rounded.Apps, listOf(Perm.MINIAPPS_VIEW)),
     MoreSpec("push", "推送配置", Icons.Rounded.Notifications, listOf(Perm.PUSH_VIEW)),
     MoreSpec("sites", "网站授权", Icons.Rounded.VerifiedUser, listOf(Perm.SITES_VIEW)),
     MoreSpec("api", "API", Icons.Rounded.Lock, listOf(Perm.API_KEYS_VIEW)),
@@ -489,6 +490,7 @@ private fun MessageTab(vm: MainViewModel) {
         if (current != vm.messagePage) vm.selectMessagePage(current)
     }
     val pageIndex = pages.indexOf(current).coerceAtLeast(0)
+    val hasH5Admin = vm.user?.hasPermission(Perm.MINIAPPS_SIGNUP_VIEW) == true
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -497,13 +499,15 @@ private fun MessageTab(vm: MainViewModel) {
                 onRight = { vm.selectMessagePage(pages[(pageIndex + pages.size - 1) % pages.size]) }
             )
     ) {
-        if (pages.size > 1) {
+        if (pages.size > 1 || hasH5Admin) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                if (hasH5Admin) FilterChip("H5后台", false, { vm.openBrowser("$WEB_ADMIN_URL?menu=signup") })
                 if ("notices" in pages) FilterChip("通知消息", current == "notices", { vm.selectMessagePage("notices") })
                 if ("feedback" in pages) FilterChip("用户反馈", current == "feedback", { vm.selectMessagePage("feedback") })
                 if ("subscriptions" in pages) FilterChip("订阅号", current == "subscriptions", { vm.selectMessagePage("subscriptions") })
@@ -551,6 +555,7 @@ private fun MoreTab(vm: MainViewModel) {
             .weight(1f)
             .fillMaxHeight()) {
             when (current.key) {
+                "mini" -> MiniAppsFrontendScreen(vm)
                 "push" -> PushConfigScreen(vm)
                 "sites" -> SitesScreen(vm)
                 "system" -> SettingsScreen(vm)
@@ -558,6 +563,94 @@ private fun MoreTab(vm: MainViewModel) {
                 "email" -> EmailSettingsScreen(vm)
                 "sms" -> SmsSettingsScreen(vm)
                 else -> ApiKeysTab(vm)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiniAppsFrontendScreen(vm: MainViewModel) {
+    LaunchedEffect(Unit) { if (vm.miniApps.isEmpty()) vm.refreshMiniApps() }
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("轻应用（小程序前台）", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    "以用户视角预览 H5 小程序，使用当前网页登录态访问",
+                    fontSize = 10.sp,
+                    color = Color(0xFF9CA3AF)
+                )
+            }
+            TextButton(onClick = { vm.refreshMiniApps() }) { Text("刷新", fontSize = 12.sp) }
+        }
+        if (vm.miniAppsLoading && vm.miniApps.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        } else if (vm.miniApps.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text("暂无已发布的小程序", fontSize = 12.sp, color = Color(0xFF9CA3AF))
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                items(vm.miniApps, key = { it.id }) { app ->
+                    Surface(shape = RoundedCornerShape(18.dp), color = Color.White) {
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    app.name.ifBlank { app.appId },
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Tag("v${app.version}", Color(0xFF4F46E5), Color(0xFFEEF2FF))
+                            }
+                            Text(
+                                app.appId,
+                                fontSize = 10.sp,
+                                color = Color(0xFF9CA3AF),
+                                modifier = Modifier.padding(top = 2.dp)
+                            )
+                            if (app.description.isNotBlank()) {
+                                Text(
+                                    app.description,
+                                    fontSize = 11.sp,
+                                    color = Color(0xFF4B5563),
+                                    modifier = Modifier.padding(top = 6.dp),
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.padding(top = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    app.entryUrl,
+                                    fontSize = 9.5.sp,
+                                    color = Color(0xFF94A3B8),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Button(
+                                    onClick = { if (app.entryUrl.isNotBlank()) vm.openBrowser(app.entryUrl) },
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                                    enabled = app.entryUrl.isNotBlank()
+                                ) { Text("打开", fontSize = 12.sp) }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -1390,10 +1483,16 @@ private fun ResetPasswordDialog(vm: MainViewModel, target: AdminUser, onDismiss:
         title = { Text("重置密码 · ${target.displayName}") },
         text = {
             Column {
+                Text(
+                    "将给该用户设置新的登录密码，请输入两次；最后一项是你自己的交易密码，用于验证管理员身份。",
+                    fontSize = 11.sp,
+                    color = Color(0xFF64748B),
+                    modifier = Modifier.padding(bottom = 10.dp)
+                )
                 OutlinedTextField(
                     value = password,
                     onValueChange = { password = it },
-                    label = { Text("新密码") },
+                    label = { Text("新登录密码（给该用户）") },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                     modifier = Modifier.fillMaxWidth()
@@ -1401,7 +1500,7 @@ private fun ResetPasswordDialog(vm: MainViewModel, target: AdminUser, onDismiss:
                 OutlinedTextField(
                     value = confirm,
                     onValueChange = { confirm = it },
-                    label = { Text("确认新密码") },
+                    label = { Text("确认新登录密码") },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                     modifier = Modifier
@@ -1411,7 +1510,8 @@ private fun ResetPasswordDialog(vm: MainViewModel, target: AdminUser, onDismiss:
                 OutlinedTextField(
                     value = tradePassword,
                     onValueChange = { input -> tradePassword = input.filter { it.isDigit() }.take(6) },
-                    label = { Text("交易密码") },
+                    label = { Text("你的交易密码（6 位数字）") },
+                    supportingText = { Text("不是给用户设置的新密码，请勿填错", fontSize = 10.sp) },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                     modifier = Modifier

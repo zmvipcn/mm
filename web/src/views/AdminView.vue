@@ -502,7 +502,7 @@ const allMenus: MenuItem[] = [
   },
   { key: 'subscriptions', label: '订阅号', icon: Promotion, permission: 'subscriptions.view' },
   { key: 'mini', label: '小程序', icon: Grid, permission: 'miniapps.view' },
-  { key: 'signup', label: '活动报名', icon: Calendar, permission: 'miniapps.signup.view' },
+  { key: 'signup', label: 'H5后台', icon: Calendar, permission: 'miniapps.signup.view' },
   {
     key: 'files',
     label: '文件',

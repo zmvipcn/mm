@@ -443,13 +443,33 @@
       }
     }
 
-    if (!ok || !state.token) {
+    if (!state.token) {
+      try {
+        state.token = localStorage.getItem("mm_token") || "";
+      } catch (e) {
+        state.token = "";
+      }
+    }
+    if (!state.user) {
+      try {
+        state.user = JSON.parse(localStorage.getItem("mm_user") || "null");
+      } catch (e) {
+        state.user = null;
+      }
+    }
+
+    if (!state.token) {
       state.mock = true;
       els.badge.textContent = ok ? "未登录演示模式" : "浏览器演示模式";
       els.badge.className = "badge mock";
       loadMock();
       render();
       return;
+    }
+
+    if (!ok) {
+      els.badge.textContent = "网页登录模式";
+      els.badge.className = "badge ok";
     }
 
     await refresh();
