@@ -1,12 +1,20 @@
 package cn.zmvip.mm.ui
 
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Box
@@ -42,6 +50,8 @@ import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Logout
+import androidx.compose.material.icons.rounded.ManageAccounts
 import androidx.compose.material.icons.rounded.Message
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PersonAdd
@@ -49,6 +59,7 @@ import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -86,10 +97,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cn.zmvip.mm.MainViewModel
+import cn.zmvip.mm.data.BoundAccount
 import cn.zmvip.mm.data.ContactUser
 import cn.zmvip.mm.data.Conversation
 import cn.zmvip.mm.data.FriendRequest
@@ -123,6 +136,14 @@ fun MainScreen(vm: MainViewModel, onOpenUrl: (String) -> Unit) {
         return
     }
 
+    var drawerOpen by rememberSaveable { mutableStateOf(false) }
+    var showBindAccount by remember { mutableStateOf(false) }
+    var showBindingsManager by remember { mutableStateOf(false) }
+    val openThresholdPx = with(LocalDensity.current) { 48.dp.toPx() }
+
+    BackHandler(enabled = drawerOpen) { drawerOpen = false }
+
+    Box(Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -175,6 +196,7 @@ fun MainScreen(vm: MainViewModel, onOpenUrl: (String) -> Unit) {
                             unread > 0 -> "$unread 条未读消息"
                             else -> "保持联系，随时畅聊"
                         },
+                        leading = { AccountHeaderAvatar(vm) { drawerOpen = true } },
                         actions = {
                             CompactIconButton(onClick = { vm.refreshConversations() }) {
                                 Icon(Icons.Rounded.Refresh, contentDescription = "刷新", tint = Color.White, modifier = Modifier.size(19.dp))
@@ -193,6 +215,7 @@ fun MainScreen(vm: MainViewModel, onOpenUrl: (String) -> Unit) {
                         } else {
                             "${vm.friends.size} 位好友 · ${vm.subscriptions.size} 个订阅号 · ${vm.requests.size} 条新申请"
                         },
+                        leading = { AccountHeaderAvatar(vm) { drawerOpen = true } },
                         actions = {
                             CompactIconButton(onClick = { showAddFriend = true }) {
                                 Icon(Icons.Rounded.PersonAdd, contentDescription = "添加好友", tint = Color.White, modifier = Modifier.size(19.dp))
@@ -227,8 +250,57 @@ fun MainScreen(vm: MainViewModel, onOpenUrl: (String) -> Unit) {
         }
     }
 
+        if (!drawerOpen) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .fillMaxHeight()
+                    .width(22.dp)
+                    .pointerInput(Unit) {
+                        var accum = 0f
+                        detectHorizontalDragGestures(
+                            onDragStart = { accum = 0f },
+                            onDragEnd = { if (accum > openThresholdPx) drawerOpen = true },
+                            onHorizontalDrag = { _, drag ->
+                                if (drag > 0f) {
+                                    accum += drag
+                                    if (accum > openThresholdPx) drawerOpen = true
+                                } else {
+                                    accum = 0f
+                                }
+                            }
+                        )
+                    }
+            )
+        }
+
+        AnimatedVisibility(
+            visible = drawerOpen,
+            enter = slideInHorizontally(initialOffsetX = { -it }) + fadeIn(),
+            exit = slideOutHorizontally(targetOffsetX = { -it }) + fadeOut()
+        ) {
+            AccountDrawer(
+                vm = vm,
+                onClose = { drawerOpen = false },
+                onBindAccount = { showBindAccount = true },
+                onManageBindings = { showBindingsManager = true },
+                onPersonalCenter = { drawerOpen = false; showPersonalCenter = true },
+                onWallet = { drawerOpen = false; showWallet = true },
+                onSettings = { drawerOpen = false; showSettings = true },
+                onAbout = { drawerOpen = false; showAbout = true },
+                onLogout = { drawerOpen = false; vm.logout() }
+            )
+        }
+    }
+
     if (showAddFriend) {
         AddFriendDialog(vm) { showAddFriend = false }
+    }
+    if (showBindAccount) {
+        BindAccountDialog(vm) { showBindAccount = false }
+    }
+    if (showBindingsManager) {
+        ManageBindingsDialog(vm) { showBindingsManager = false }
     }
 
 }
@@ -268,6 +340,7 @@ private fun RowScope.NavigationItem(
 private fun GradientHeader(
     title: String,
     subtitle: String,
+    leading: (@Composable () -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {}
 ) {
     Box(
@@ -279,9 +352,13 @@ private fun GradientHeader(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(start = 16.dp, end = 4.dp, top = 2.dp, bottom = 4.dp),
+                    .padding(start = if (leading != null) 8.dp else 16.dp, end = 4.dp, top = 2.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            if (leading != null) {
+                leading()
+                Spacer(Modifier.width(8.dp))
+            }
             Text(
                 text = title,
                 color = Color.White,
@@ -300,6 +377,349 @@ private fun GradientHeader(
             actions()
         }
     }
+}
+
+@Composable
+private fun AccountHeaderAvatar(vm: MainViewModel, onClick: () -> Unit) {
+    val me = vm.user ?: return
+    Box(
+        modifier = Modifier
+            .size(34.dp)
+            .clip(CircleShape)
+            .border(1.5.dp, Color.White.copy(alpha = 0.85f), CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        UserAvatar(name = me.displayName, avatar = me.avatar, uid = me.uid, size = 31.dp)
+    }
+}
+
+@Composable
+private fun AccountDrawer(
+    vm: MainViewModel,
+    onClose: () -> Unit,
+    onBindAccount: () -> Unit,
+    onManageBindings: () -> Unit,
+    onPersonalCenter: () -> Unit,
+    onWallet: () -> Unit,
+    onSettings: () -> Unit,
+    onAbout: () -> Unit,
+    onLogout: () -> Unit
+) {
+    val me = vm.user
+    Row(Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxHeight()
+                .fillMaxWidth(0.82f)
+                .background(MaterialTheme.colorScheme.surface)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(BrandGradient)
+                    .statusBarsPadding()
+                    .padding(horizontal = 18.dp, vertical = 18.dp)
+            ) {
+                if (me != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        UserAvatar(name = me.displayName, avatar = me.avatar, uid = me.uid, size = 52.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                me.displayName,
+                                color = Color.White,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                "@${me.username} · UID ${me.uid}",
+                                color = Color.White.copy(alpha = 0.8f),
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        CompactIconButton(onClick = onClose) {
+                            Icon(
+                                Icons.Rounded.Close,
+                                contentDescription = "关闭",
+                                tint = Color.White.copy(alpha = 0.9f),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    "快速切换账号",
+                    color = Color.White.copy(alpha = 0.9f),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    vm.accountBindings.forEach { account ->
+                        BoundAccountChip(account = account, active = false) {
+                            if (account.uid != me?.uid) vm.switchAccount(account.uid)
+                            onClose()
+                        }
+                    }
+                    if (vm.accountBindings.size < 2) {
+                        AddAccountChip {
+                            onClose()
+                            onBindAccount()
+                        }
+                    }
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(vertical = 8.dp)
+            ) {
+                DrawerNavRow(
+                    Icons.Rounded.ManageAccounts,
+                    "绑定账号管理",
+                    onClick = {
+                        onClose()
+                        onManageBindings()
+                    }
+                )
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp))
+                DrawerNavRow(Icons.Rounded.Person, "个人中心", onPersonalCenter)
+                DrawerNavRow(Icons.Rounded.AccountBalanceWallet, "我的钱包", onWallet)
+                DrawerNavRow(Icons.Rounded.Settings, "设置", onSettings)
+                DrawerNavRow(Icons.Rounded.Info, "关于我们", onAbout)
+            }
+
+            HorizontalDivider()
+            DrawerNavRow(Icons.Rounded.Logout, "退出登录", onLogout, tint = MaterialTheme.colorScheme.error)
+        }
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .background(Color.Black.copy(alpha = 0.4f))
+                .clickable(onClick = onClose)
+        )
+    }
+}
+
+@Composable
+private fun BoundAccountChip(account: BoundAccount, active: Boolean, onClick: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .width(58.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            modifier = Modifier
+                .size(46.dp)
+                .clip(CircleShape)
+                .border(2.dp, if (active) Color.White else Color.White.copy(alpha = 0.45f), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            UserAvatar(name = account.displayName, avatar = account.avatar, uid = account.uid, size = 42.dp)
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            account.displayName,
+            color = Color.White.copy(alpha = 0.9f),
+            fontSize = 10.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun AddAccountChip(onClick: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .width(58.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            modifier = Modifier
+                .size(46.dp)
+                .clip(CircleShape)
+                .border(2.dp, Color.White.copy(alpha = 0.6f), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                Icons.Rounded.PersonAdd,
+                contentDescription = "绑定账号",
+                tint = Color.White,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        Text("添加", color = Color.White.copy(alpha = 0.9f), fontSize = 10.sp)
+    }
+}
+
+@Composable
+private fun DrawerNavRow(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    tint: Color = MaterialTheme.colorScheme.onSurface
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(14.dp))
+        Text(label, color = tint, fontSize = 14.sp, modifier = Modifier.weight(1f))
+        Icon(
+            Icons.Rounded.ChevronRight,
+            contentDescription = null,
+            tint = tint.copy(alpha = 0.35f),
+            modifier = Modifier.size(18.dp)
+        )
+    }
+}
+
+@Composable
+private fun BindAccountDialog(vm: MainViewModel, onDismiss: () -> Unit) {
+    var account by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) { vm.clearBindError() }
+    AlertDialog(
+        onDismissRequest = { if (!vm.bindBusy) onDismiss() },
+        title = { Text("绑定账号") },
+        text = {
+            Column {
+                Text(
+                    "输入对方账号与密码完成校验，绑定后可在左侧抽屉快速切换。",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = account,
+                    onValueChange = { account = it },
+                    label = { Text("账号 / UID") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = { Text("密码") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                vm.bindError?.let { message ->
+                    Spacer(Modifier.height(10.dp))
+                    Text(message, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { vm.bindAccount(account, password) { ok -> if (ok) onDismiss() } },
+                enabled = !vm.bindBusy
+            ) {
+                if (vm.bindBusy) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary
+                    )
+                } else {
+                    Text("绑定")
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !vm.bindBusy) { Text("取消") }
+        }
+    )
+}
+
+@Composable
+private fun ManageBindingsDialog(vm: MainViewModel, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("绑定账号管理") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                if (vm.accountBindings.isEmpty()) {
+                    Text(
+                        "暂无绑定账号",
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    vm.accountBindings.forEach { account ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            UserAvatar(
+                                name = account.displayName,
+                                avatar = account.avatar,
+                                uid = account.uid,
+                                size = 34.dp
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    account.displayName,
+                                    fontSize = 13.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    "@${account.username} · UID ${account.uid}",
+                                    fontSize = 10.5.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            TextButton(
+                                onClick = { vm.unbindAccount(account.uid) },
+                                enabled = !vm.bindBusy
+                            ) {
+                                Text("解除", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
+                vm.bindError?.let { message ->
+                    Spacer(Modifier.height(8.dp))
+                    Text(message, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("完成") } }
+    )
 }
 
 @Composable

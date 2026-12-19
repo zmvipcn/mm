@@ -16,6 +16,7 @@ import cn.zmvip.mm.call.CallSignal
 import cn.zmvip.mm.data.ApiClient
 import cn.zmvip.mm.data.AppRelease
 import cn.zmvip.mm.data.ApiException
+import cn.zmvip.mm.data.BoundAccount
 import cn.zmvip.mm.data.ContactUser
 import cn.zmvip.mm.data.Conversation
 import cn.zmvip.mm.data.FriendRequest
@@ -125,6 +126,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var accounts by mutableStateOf<List<SavedAccount>>(emptyList())
         private set
+    var accountBindings by mutableStateOf<List<BoundAccount>>(emptyList())
+        private set
+    var bindBusy by mutableStateOf(false)
+        private set
+    var bindError by mutableStateOf<String?>(null)
+        private set
     var showLoginScreen by mutableStateOf(false)
         private set
     var addingAccount by mutableStateOf(false)
@@ -223,6 +230,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         refreshFriends()
         refreshSubscriptions()
         refreshRequests()
+        refreshAccountBindings()
         viewModelScope.launch { verifySession() }
     }
 
@@ -338,6 +346,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 refreshConversations()
                 refreshFriends()
                 refreshRequests()
+                refreshAccountBindings()
                 connectWs()
                 startConversationPolling()
             } catch (e: Exception) {
@@ -367,6 +376,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 refreshConversations()
                 refreshFriends()
                 refreshRequests()
+                refreshAccountBindings()
                 connectWs()
                 startConversationPolling()
             } catch (e: Exception) {
@@ -388,6 +398,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             user = null
             showLoginScreen = false
             addingAccount = false
+            accountBindings = emptyList()
             resetChatData()
             resetUpdateState()
             refreshAccounts()
@@ -437,6 +448,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 refreshConversations()
                 refreshFriends()
                 refreshRequests()
+                refreshAccountBindings()
                 connectWs()
                 startConversationPolling()
             } catch (e: Exception) {
@@ -458,6 +470,72 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         store.removeAccount(uid)
         refreshAccounts()
+    }
+
+    fun canSwitchTo(uid: Int): Boolean = store.account(uid)?.token?.isNotBlank() == true
+
+    fun clearBindError() {
+        bindError = null
+    }
+
+    fun refreshAccountBindings() {
+        if (user == null) return
+        viewModelScope.launch {
+            try {
+                accountBindings = repo.accountBindings().list
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    fun bindAccount(account: String, password: String, onResult: (Boolean) -> Unit = {}) {
+        if (bindBusy) return
+        if (user == null) {
+            onResult(false)
+            return
+        }
+        val trimmed = account.trim()
+        if (trimmed.isBlank() || password.isBlank()) {
+            bindError = "请输入账号和密码"
+            onResult(false)
+            return
+        }
+        viewModelScope.launch {
+            bindBusy = true
+            bindError = null
+            try {
+                repo.bindAccount(trimmed, password)
+                val auth = repo.loginCredentials(trimmed, password)
+                if (auth.token.isBlank() || auth.user.uid <= 0) {
+                    throw ApiException(-1, "绑定成功，但获取登录态失败，请稍后重试")
+                }
+                store.saveAccountOnly(auth)
+                refreshAccounts()
+                accountBindings = repo.accountBindings().list
+                onResult(true)
+            } catch (e: Exception) {
+                bindError = friendly(e)
+                onResult(false)
+            } finally {
+                bindBusy = false
+            }
+        }
+    }
+
+    fun unbindAccount(uid: Int) {
+        if (bindBusy) return
+        viewModelScope.launch {
+            bindBusy = true
+            bindError = null
+            try {
+                repo.removeAccountBinding(uid)
+                accountBindings = repo.accountBindings().list
+            } catch (e: Exception) {
+                bindError = friendly(e)
+            } finally {
+                bindBusy = false
+            }
+        }
     }
 
     fun checkUpdate() {
@@ -641,6 +719,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         user = null
         showLoginScreen = false
         addingAccount = false
+        accountBindings = emptyList()
         resetChatData()
         resetUpdateState()
         refreshAccounts()

@@ -42,6 +42,20 @@ data class AuthResult(
 
 data class MeResult(val user: User = User(), val online: Boolean = false)
 
+data class BoundAccount(
+    val uid: Int = 0,
+    val username: String = "",
+    val nickname: String = "",
+    val avatar: String = ""
+) {
+    val displayName: String get() = nickname.takeIf { it.isNotBlank() } ?: username
+}
+
+data class AccountBindingsResult(
+    val list: List<BoundAccount> = emptyList(),
+    val max: Int = 2
+)
+
 data class UserContacts(
     val phone: String = "",
     val email: String = ""

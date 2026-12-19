@@ -30,6 +30,33 @@ class MmRepository(private val store: SessionStore) {
 
     suspend fun me(): MeResult = io { ApiClient.get<MeResult>("/auth/me") }
 
+    suspend fun loginCredentials(account: String, password: String): AuthResult = io {
+        ApiClient.post<AuthResult>(
+            "/auth/login",
+            mapOf("account" to account, "password" to password),
+            auth = false
+        )
+    }
+
+    suspend fun accountBindings(): AccountBindingsResult = io {
+        ApiClient.get<AccountBindingsResult>("/account/bindings")
+    }
+
+    suspend fun bindAccount(account: String, password: String) {
+        io {
+            ApiClient.post<Unit>(
+                "/account/bindings",
+                mapOf("account" to account, "password" to password)
+            )
+        }
+    }
+
+    suspend fun removeAccountBinding(uid: Int) {
+        io {
+            ApiClient.post<Unit>("/account/bindings/$uid/remove", emptyMap<String, String>())
+        }
+    }
+
     suspend fun logout() {
         runCatching { io { ApiClient.post<Unit>("/auth/logout") } }
         ApiClient.token = null

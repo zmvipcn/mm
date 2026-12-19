@@ -24,6 +24,11 @@ class SessionStore(context: Context) {
         upsertAccount(SavedAccount(auth.token, auth.user, System.currentTimeMillis()))
     }
 
+    fun saveAccountOnly(auth: AuthResult) {
+        if (auth.token.isBlank() || auth.user.uid <= 0) return
+        upsertAccount(SavedAccount(auth.token, auth.user, System.currentTimeMillis()))
+    }
+
     fun user(): User? {
         val raw = prefs.getString("user", null) ?: return null
         return runCatching { ApiClient.gson.fromJson(raw, User::class.java) }.getOrNull()
