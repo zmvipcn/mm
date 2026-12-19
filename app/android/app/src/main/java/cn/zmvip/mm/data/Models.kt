@@ -56,6 +56,22 @@ data class AccountBindingsResult(
     val max: Int = 2
 )
 
+data class MiniApp(
+    val id: Int = 0,
+    @SerializedName("app_id") val appId: String = "",
+    val name: String = "",
+    val description: String = "",
+    val icon: String = "",
+    @SerializedName("entry_url") val entryUrl: String = "",
+    val version: String = "1.0.0",
+    val permissions: List<String> = emptyList(),
+    @SerializedName("target_group") val targetGroup: String = "all",
+    val sort: Int = 0,
+    val enabled: Boolean = true
+)
+
+data class MiniAppListResult(val list: List<MiniApp> = emptyList())
+
 data class UserContacts(
     val phone: String = "",
     val email: String = ""

@@ -40,6 +40,7 @@ import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Check
@@ -118,6 +119,7 @@ fun MainScreen(vm: MainViewModel, onOpenUrl: (String) -> Unit) {
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showAbout by rememberSaveable { mutableStateOf(false) }
     var showWallet by rememberSaveable { mutableStateOf(false) }
+    var showMiniApps by rememberSaveable { mutableStateOf(false) }
     val unread = vm.conversations.sumOf { it.unreadCount }
 
     if (showPersonalCenter) {
@@ -134,6 +136,10 @@ fun MainScreen(vm: MainViewModel, onOpenUrl: (String) -> Unit) {
     }
     if (showWallet) {
         WalletScreen(vm, onBack = { showWallet = false })
+        return
+    }
+    if (showMiniApps) {
+        MiniAppsScreen(vm, onBack = { showMiniApps = false })
         return
     }
 
@@ -244,6 +250,7 @@ fun MainScreen(vm: MainViewModel, onOpenUrl: (String) -> Unit) {
                         vm = vm,
                         onPersonalCenter = { showPersonalCenter = true },
                         onWallet = { showWallet = true },
+                        onMiniApps = { showMiniApps = true },
                         onSettings = { showSettings = true },
                         onAbout = { showAbout = true },
                         onBrowser = { onOpenUrl("https://mm.zmvip.cn/") }
@@ -287,6 +294,7 @@ fun MainScreen(vm: MainViewModel, onOpenUrl: (String) -> Unit) {
                 onManageBindings = { showBindingsManager = true },
                 onPersonalCenter = { drawerOpen = false; showPersonalCenter = true },
                 onWallet = { drawerOpen = false; showWallet = true },
+                onMiniApps = { drawerOpen = false; showMiniApps = true },
                 onSettings = { drawerOpen = false; showSettings = true },
                 onAbout = { drawerOpen = false; showAbout = true },
                 onLogout = { drawerOpen = false; vm.logout() }
@@ -425,6 +433,7 @@ private fun AccountDrawer(
     onManageBindings: () -> Unit,
     onPersonalCenter: () -> Unit,
     onWallet: () -> Unit,
+    onMiniApps: () -> Unit,
     onSettings: () -> Unit,
     onAbout: () -> Unit,
     onLogout: () -> Unit
@@ -523,6 +532,7 @@ private fun AccountDrawer(
                 HorizontalDivider(modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp))
                 DrawerNavRow(Icons.Rounded.Person, "个人中心", onPersonalCenter)
                 DrawerNavRow(Icons.Rounded.AccountBalanceWallet, "我的钱包", onWallet)
+                DrawerNavRow(Icons.Rounded.Apps, "小程序", onMiniApps)
                 DrawerNavRow(Icons.Rounded.Settings, "设置", onSettings)
                 DrawerNavRow(Icons.Rounded.Info, "关于我们", onAbout)
             }
@@ -1173,6 +1183,7 @@ private fun ProfileTab(
     vm: MainViewModel,
     onPersonalCenter: () -> Unit,
     onWallet: () -> Unit,
+    onMiniApps: () -> Unit,
     onSettings: () -> Unit,
     onAbout: () -> Unit,
     onBrowser: () -> Unit
@@ -1279,6 +1290,13 @@ private fun ProfileTab(
                 )
                 ProfileItem(Icons.Rounded.Settings, "设置", "账号、切换账号与退出") {
                     onSettings()
+                }
+                HorizontalDivider(
+                    modifier = Modifier.padding(start = 52.dp),
+                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                )
+                ProfileItem(Icons.Rounded.Apps, "小程序", "H5 应用与轻量服务") {
+                    onMiniApps()
                 }
                 HorizontalDivider(
                     modifier = Modifier.padding(start = 52.dp),

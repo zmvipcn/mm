@@ -44,6 +44,11 @@ const (
 	PermAppsOffline = "apps.offline"
 	PermAppsDelete  = "apps.delete"
 
+	PermMiniAppsView   = "miniapps.view"
+	PermMiniAppsCreate = "miniapps.create"
+	PermMiniAppsEdit   = "miniapps.edit"
+	PermMiniAppsDelete = "miniapps.delete"
+
 	PermFilesView     = "files.view"
 	PermFilesUpload   = "files.upload"
 	PermFilesDownload = "files.download"
@@ -123,6 +128,16 @@ var permissionCatalog = []PermissionGroup{
 			{Key: PermAppsPublish, Label: "推送版本", Description: "向测试分组或全量用户发布版本"},
 			{Key: PermAppsOffline, Label: "下线版本", Description: "下线已发布版本"},
 			{Key: PermAppsDelete, Label: "删除版本", Description: "删除客户端版本和安装包"},
+		},
+	},
+	{
+		Key:   "miniapps",
+		Label: "小程序",
+		Permissions: []PermissionDef{
+			{Key: PermMiniAppsView, Label: "查看小程序", Description: "查看 H5/WebView 小程序列表和配置"},
+			{Key: PermMiniAppsCreate, Label: "新建小程序", Description: "创建新的 H5 小程序入口"},
+			{Key: PermMiniAppsEdit, Label: "编辑小程序", Description: "修改小程序入口、版本、权限和发布分组"},
+			{Key: PermMiniAppsDelete, Label: "删除小程序", Description: "删除小程序配置"},
 		},
 	},
 	{
@@ -258,6 +273,9 @@ var defaultAdminPermissionKeys = []string{
 	PermAppsEdit,
 	PermAppsPublish,
 	PermAppsOffline,
+	PermMiniAppsView,
+	PermMiniAppsCreate,
+	PermMiniAppsEdit,
 	PermFilesView,
 	PermFilesUpload,
 	PermFilesDownload,
@@ -567,9 +585,17 @@ func SeedAdminPermissions(db *mmdb.DB) error {
 	if err := seedPermissionRows(db, "admin_permissions_seeded_v1", nonSuperPermissionKeys); err != nil {
 		return err
 	}
-	return seedPermissionRows(db, "admin_permissions_seeded_v2", []string{
+	if err := seedPermissionRows(db, "admin_permissions_seeded_v2", []string{
 		PermSystemMessagesView,
 		PermSystemMessagesEdit,
 		PermSystemMessagesPush,
+	}); err != nil {
+		return err
+	}
+	return seedPermissionRows(db, "admin_permissions_seeded_v3", []string{
+		PermMiniAppsView,
+		PermMiniAppsCreate,
+		PermMiniAppsEdit,
+		PermMiniAppsDelete,
 	})
 }

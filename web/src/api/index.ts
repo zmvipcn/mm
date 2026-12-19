@@ -12,6 +12,7 @@ import type {
   FileEntry,
   FriendRequest,
   Message,
+  MiniApp,
   SiteConfig,
   SubscriptionAccount,
   SubscriptionModule,
@@ -197,6 +198,14 @@ export const adminApi = {
     http.post<any, AppRelease>(`/admin/apps/${id}/push`, { target_group, target_site }),
   offlineApp: (id: number) => http.post<any, AppRelease>(`/admin/apps/${id}/offline`),
   deleteApp: (id: number) => http.delete(`/admin/apps/${id}`),
+  miniApps: (params: Record<string, any> = {}) =>
+    http.get<any, { list: MiniApp[]; total: number }>('/admin/miniapps', { params }),
+  createMiniApp: (payload: Record<string, any>) =>
+    http.post<any, MiniApp>('/admin/miniapps', payload),
+  updateMiniApp: (id: number, payload: Record<string, any>) =>
+    http.put<any, MiniApp>(`/admin/miniapps/${id}`, payload),
+  deleteMiniApp: (id: number) => http.delete(`/admin/miniapps/${id}`),
+  myMiniApps: () => http.get<any, { list: MiniApp[] }>('/miniapps'),
   pushSettings: () => http.get<any, Record<string, string>>('/admin/push/settings'),
   savePushSettings: (payload: Record<string, string>) =>
     http.put<any, Record<string, string>>('/admin/push/settings', payload),

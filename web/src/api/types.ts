@@ -346,3 +346,19 @@ export interface SystemMessageConfig {
   open_path: string
   open_scope: string
 }
+
+export interface MiniApp {
+  id: number
+  app_id: string
+  name: string
+  description: string
+  icon: string
+  entry_url: string
+  version: string
+  permissions: string[]
+  target_group: 'all' | 'test' | 'formal'
+  sort: number
+  enabled: boolean
+  created_at: string
+  updated_at: string
+}

@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta name="theme-color" content="#6366f1" />
+    <title>示例小程序 · MM</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <div class="page">
+      <header class="hero">
+        <div class="hero-mark">M</div>
+        <div class="hero-text">
+          <h1>示例小程序</h1>
+          <p>H5 + WebView + JSBridge 能力演示</p>
+        </div>
+        <span id="bridge-badge" class="badge">检测中</span>
+      </header>
+
+      <section class="card">
+        <div class="card-title">当前用户</div>
+        <div class="user">
+          <div id="avatar" class="avatar">M</div>
+          <div class="user-meta">
+            <b id="user-name">未获取</b>
+            <span id="user-sub">点击下方按钮通过原生桥获取</span>
+          </div>
+        </div>
+        <div id="app-info" class="hint">小程序版本：-</div>
+      </section>
+
+      <section class="card">
+        <div class="card-title">能力演示</div>
+        <div class="grid">
+          <button class="btn primary" data-action="user">获取用户信息</button>
+          <button class="btn" data-action="me">请求后端 /auth/me</button>
+          <button class="btn" data-action="toast">显示原生 Toast</button>
+          <button class="btn" data-action="open">打开官网</button>
+          <button class="btn" data-action="close">关闭小程序</button>
+        </div>
+        <div class="field">
+          <input id="note" type="text" maxlength="40" placeholder="输入一段文字存入原生本地存储" />
+          <div class="field-actions">
+            <button class="btn small" data-action="save">写入存储</button>
+            <button class="btn small" data-action="load">读取存储</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-title">调用日志</div>
+        <pre id="log" class="log">等待操作…</pre>
+      </section>
+
+      <footer class="foot">
+        提示：该页面同时支持浏览器预览（无原生桥时使用 Mock 数据）。<br />
+        目录：<code>/mini/demo/</code> · 后台可在「小程序」中修改入口与版本。
+      </footer>
+    </div>
+    <script src="./app.js"></script>
+  </body>
+</html>

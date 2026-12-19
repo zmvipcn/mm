@@ -57,6 +57,10 @@ class MmRepository(private val store: SessionStore) {
         }
     }
 
+    suspend fun miniApps(): MiniAppListResult = io {
+        ApiClient.get<MiniAppListResult>("/miniapps")
+    }
+
     suspend fun logout() {
         runCatching { io { ApiClient.post<Unit>("/auth/logout") } }
         ApiClient.token = null

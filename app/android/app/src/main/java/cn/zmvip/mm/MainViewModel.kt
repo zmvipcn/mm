@@ -22,6 +22,7 @@ import cn.zmvip.mm.data.Conversation
 import cn.zmvip.mm.data.FriendRequest
 import cn.zmvip.mm.data.LocalCache
 import cn.zmvip.mm.data.Message
+import cn.zmvip.mm.data.MiniApp
 import cn.zmvip.mm.data.MmRepository
 import cn.zmvip.mm.data.SavedAccount
 import cn.zmvip.mm.data.SessionStore
@@ -132,6 +133,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var bindError by mutableStateOf<String?>(null)
         private set
+    var miniApps by mutableStateOf<List<MiniApp>>(emptyList())
+        private set
+    var miniAppsLoading by mutableStateOf(false)
+        private set
+    var miniAppsError by mutableStateOf<String?>(null)
+        private set
     var showLoginScreen by mutableStateOf(false)
         private set
     var addingAccount by mutableStateOf(false)
@@ -231,6 +238,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         refreshSubscriptions()
         refreshRequests()
         refreshAccountBindings()
+        refreshMiniApps()
         viewModelScope.launch { verifySession() }
     }
 
@@ -347,6 +355,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 refreshFriends()
                 refreshRequests()
                 refreshAccountBindings()
+                refreshMiniApps()
                 connectWs()
                 startConversationPolling()
             } catch (e: Exception) {
@@ -377,6 +386,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 refreshFriends()
                 refreshRequests()
                 refreshAccountBindings()
+                refreshMiniApps()
                 connectWs()
                 startConversationPolling()
             } catch (e: Exception) {
@@ -399,6 +409,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             showLoginScreen = false
             addingAccount = false
             accountBindings = emptyList()
+            miniApps = emptyList()
             resetChatData()
             resetUpdateState()
             refreshAccounts()
@@ -449,6 +460,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 refreshFriends()
                 refreshRequests()
                 refreshAccountBindings()
+                refreshMiniApps()
                 connectWs()
                 startConversationPolling()
             } catch (e: Exception) {
@@ -484,6 +496,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 accountBindings = repo.accountBindings().list
             } catch (_: Exception) {
+            }
+        }
+    }
+
+    fun refreshMiniApps(force: Boolean = false) {
+        if (user == null) return
+        if (miniAppsLoading && !force) return
+        viewModelScope.launch {
+            miniAppsLoading = true
+            miniAppsError = null
+            try {
+                miniApps = repo.miniApps().list
+            } catch (e: Exception) {
+                miniAppsError = friendly(e)
+            } finally {
+                miniAppsLoading = false
             }
         }
     }
@@ -720,6 +748,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         showLoginScreen = false
         addingAccount = false
         accountBindings = emptyList()
+        miniApps = emptyList()
         resetChatData()
         resetUpdateState()
         refreshAccounts()

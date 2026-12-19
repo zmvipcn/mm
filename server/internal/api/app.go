@@ -156,6 +156,8 @@ func (a *App) Router() *gin.Engine {
 			auth.DELETE("/conversations/:id/members/:uid", a.RemoveGroupMember)
 			auth.POST("/conversations/:id/leave", a.LeaveGroup)
 
+			auth.GET("/miniapps", a.ListMiniApps)
+
 			auth.POST("/upload", a.Upload)
 			auth.POST("/devices", a.RegisterDevice)
 			auth.POST("/feedback", a.SubmitFeedback)
@@ -187,6 +189,10 @@ func (a *App) Router() *gin.Engine {
 				admin.POST("/apps/:id/push", a.RequirePermission(PermAppsPublish), a.AdminPushApp)
 				admin.POST("/apps/:id/offline", a.RequirePermission(PermAppsOffline), a.AdminOfflineApp)
 				admin.DELETE("/apps/:id", a.RequirePermission(PermAppsDelete), a.AdminDeleteApp)
+				admin.GET("/miniapps", a.RequirePermission(PermMiniAppsView), a.AdminListMiniApps)
+				admin.POST("/miniapps", a.RequirePermission(PermMiniAppsCreate), a.AdminCreateMiniApp)
+				admin.PUT("/miniapps/:id", a.RequirePermission(PermMiniAppsEdit), a.AdminUpdateMiniApp)
+				admin.DELETE("/miniapps/:id", a.RequirePermission(PermMiniAppsDelete), a.AdminDeleteMiniApp)
 				admin.GET("/notices", a.RequirePermission(PermNoticesView), a.AdminListNotices)
 				admin.POST("/notices", a.RequirePermission(PermNoticesCreate), a.AdminCreateNotice)
 				admin.DELETE("/notices/:id", a.RequirePermission(PermNoticesDelete), a.AdminDeleteNotice)
