@@ -176,7 +176,10 @@ ssh 服务器 'chown -R www:www /www/wwwroot/mm.zmvip.cn/web/dist'</pre>
         </label>
         <label class="form-item full">
           <span>入口地址</span>
-          <el-input v-model="form.entry_url" placeholder="https://mm.zmvip.cn/mini/demo/index.html" />
+          <el-input v-model="form.entry_url" :placeholder="entryPlaceholder" />
+          <small class="form-hint">
+            每个小程序必须使用自己的 <code>/mini/&lt;app_id&gt;/</code> 目录，不能借用其它小程序目录。
+          </small>
         </label>
         <label class="form-item full">
           <span>描述</span>
@@ -224,7 +227,7 @@ ssh 服务器 'chown -R www:www /www/wwwroot/mm.zmvip.cn/web/dist'</pre>
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Delete, Edit, Plus, Refresh, Search } from '@element-plus/icons-vue'
 import { adminApi } from '../../api'
@@ -257,6 +260,11 @@ const emptyForm = () => ({
 })
 
 const form = reactive(emptyForm())
+
+const entryPlaceholder = computed(() => {
+  const appId = form.app_id.trim() || 'your-app'
+  return `https://mm.zmvip.cn/mini/${appId}/index.html`
+})
 
 const bridgeDocs = [
   { api: 'getUserInfo', params: '无', result: '{ uid, username, nickname, avatar, bio }' },
@@ -521,5 +529,15 @@ onMounted(load)
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
+}
+
+.form-hint {
+  font-size: 11px;
+  color: #94a3b8;
+  line-height: 1.5;
+}
+
+.form-hint code {
+  color: #4f46e5;
 }
 </style>

@@ -97,6 +97,12 @@ func normalizeMiniAppReq(req *miniAppReq) (bool, string) {
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
 		return false, "入口地址必须是 http(s) 链接"
 	}
+	if strings.HasPrefix(u.Path, "/mini/") {
+		prefix := "/mini/" + req.AppID + "/"
+		if u.Path != "/mini/"+req.AppID && !strings.HasPrefix(u.Path, prefix) {
+			return false, "小程序入口必须放在自己的 /mini/" + req.AppID + "/ 目录下"
+		}
+	}
 	return true, ""
 }
 
