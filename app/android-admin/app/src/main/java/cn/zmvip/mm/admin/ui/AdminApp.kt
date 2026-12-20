@@ -352,7 +352,7 @@ private val tabs = listOf(
 )
 
 private val moreSections = listOf(
-    MoreSpec("mini", "H5后台", Icons.Rounded.Apps, listOf(Perm.MINIAPPS_VIEW)),
+    MoreSpec("mini", "小程序", Icons.Rounded.Apps, listOf(Perm.MINIAPPS_VIEW)),
     MoreSpec("push", "推送配置", Icons.Rounded.Notifications, listOf(Perm.PUSH_VIEW)),
     MoreSpec("sites", "网站授权", Icons.Rounded.VerifiedUser, listOf(Perm.SITES_VIEW)),
     MoreSpec("api", "API", Icons.Rounded.Lock, listOf(Perm.API_KEYS_VIEW)),
@@ -507,7 +507,7 @@ private fun MessageTab(vm: MainViewModel) {
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                if (hasH5Admin) FilterChip("H5后台", false, { vm.openBrowser("$WEB_ADMIN_URL?menu=signup") })
+                if (hasH5Admin) FilterChip("小程序后台", false, { vm.openBrowser("$WEB_ADMIN_URL?menu=minibackends") })
                 if ("notices" in pages) FilterChip("通知消息", current == "notices", { vm.selectMessagePage("notices") })
                 if ("feedback" in pages) FilterChip("用户反馈", current == "feedback", { vm.selectMessagePage("feedback") })
                 if ("subscriptions" in pages) FilterChip("订阅号", current == "subscriptions", { vm.selectMessagePage("subscriptions") })
@@ -579,9 +579,9 @@ private fun MiniAppsFrontendScreen(vm: MainViewModel) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("H5 小程序总后台", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text("小程序前台", fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    "预览各小程序前台；管理统一进入 Web 总后台",
+                    "所有小程序的前台入口，点卡片直接打开",
                     fontSize = 10.sp,
                     color = Color(0xFF9CA3AF)
                 )
@@ -601,16 +601,16 @@ private fun MiniAppsFrontendScreen(vm: MainViewModel) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("H5 总后台", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF4338CA))
+                    Text("小程序后台", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF4338CA))
                     Text(
-                        "统一管理全部小程序的基础信息与各自业务后台",
+                        "带后台的小程序独立列在一个页面，进入各自后台",
                         fontSize = 10.sp,
                         color = Color(0xFF6366F1)
                     )
                 }
                 Spacer(Modifier.width(8.dp))
                 Button(
-                    onClick = { vm.openBrowser("$WEB_ADMIN_URL?menu=signup") },
+                    onClick = { vm.openBrowser("$WEB_ADMIN_URL?menu=minibackends") },
                     shape = RoundedCornerShape(10.dp),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                 ) { Text("进入", fontSize = 12.sp) }

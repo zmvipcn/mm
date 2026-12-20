@@ -269,7 +269,8 @@
 
       <AdminMessages v-else-if="menu === 'messages'" :tab="messagesTab" />
       <AdminSubscriptions v-else-if="menu === 'subscriptions'" />
-      <AdminH5 v-else-if="menu === 'signup'" />
+      <AdminMiniFronts v-else-if="menu === 'minifronts'" />
+      <AdminMiniBackends v-else-if="menu === 'minibackends'" />
       <AdminFilesHub v-else-if="menu === 'files'" :tab="filesTab" />
       <AdminSiteAuth v-else-if="menu === 'sites'" />
       <AdminSettings v-else-if="menu === 'settings'" />
@@ -446,7 +447,8 @@ import AdminSiteAuth from './admin/AdminSiteAuth.vue'
 import AdminSubscriptions from './admin/AdminSubscriptions.vue'
 import AdminPush from './admin/AdminPush.vue'
 import AdminPermissions from './admin/AdminPermissions.vue'
-import AdminH5 from './admin/AdminH5.vue'
+import AdminMiniFronts from './admin/AdminMiniFronts.vue'
+import AdminMiniBackends from './admin/AdminMiniBackends.vue'
 
 const router = useRouter()
 const route = useRoute()
@@ -471,7 +473,8 @@ type MenuKey =
   | 'users'
   | 'messages'
   | 'subscriptions'
-  | 'signup'
+  | 'minifronts'
+  | 'minibackends'
   | 'files'
   | 'sites'
   | 'api'
@@ -498,9 +501,15 @@ const allMenus: MenuItem[] = [
   },
   { key: 'subscriptions', label: '订阅号', icon: Promotion, permission: 'subscriptions.view' },
   {
-    key: 'signup',
-    label: 'H5后台',
+    key: 'minifronts',
+    label: '小程序前台',
     icon: Grid,
+    permission: 'miniapps.view'
+  },
+  {
+    key: 'minibackends',
+    label: '小程序后台',
+    icon: Setting,
     permission: ['miniapps.view', 'miniapps.signup.view']
   },
   {
@@ -523,7 +532,8 @@ const menus = computed(() =>
 )
 
 function menuFromQuery(): MenuKey {
-  const key = typeof route.query.menu === 'string' ? route.query.menu : ''
+  let key = typeof route.query.menu === 'string' ? route.query.menu : ''
+  if (key === 'signup' || key === 'h5' || key === 'miniapps') key = 'minibackends'
   return allMenus.some((item) => item.key === key) ? (key as MenuKey) : 'home'
 }
 

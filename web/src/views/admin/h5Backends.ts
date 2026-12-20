@@ -9,7 +9,7 @@ export interface H5BackendModule {
   component: Component
 }
 
-// H5 小程序后台注册表：新增小程序后台时在这里追加一项即可自动出现在「H5后台」总入口。
+// H5 小程序后台注册表：新增一个小程序后台时在这里追加一项，就会出现在「小程序后台」列表里。
 export const h5BackendModules: H5BackendModule[] = [
   {
     key: 'signup',
