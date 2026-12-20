@@ -5,6 +5,7 @@
 ```
 web/public/mini/
 ├── demo/         示例小程序（仅前台）
+├── gomoku/       五子棋（仅前台）
 ├── signup/       活动报名（带独立后台）
 └── <app_id>/     以后新增的小程序
 ```

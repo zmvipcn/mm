@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#f5efe2" />
+    <title>五子棋</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <main class="app">
+      <header class="top">
+        <div class="brand">
+          <span class="logo" aria-hidden="true"><i></i></span>
+          <div class="brand-text">
+            <h1>五子棋</h1>
+            <p id="status">黑棋先行</p>
+          </div>
+        </div>
+        <button id="mode-btn" class="chip" type="button">人机对战</button>
+      </header>
+
+      <section class="scoreboard" id="scoreboard">
+        <div class="score">
+          <b id="score-win">0</b>
+          <span>胜</span>
+        </div>
+        <div class="score">
+          <b id="score-lose">0</b>
+          <span>负</span>
+        </div>
+        <div class="score">
+          <b id="score-draw">0</b>
+          <span>平</span>
+        </div>
+        <div class="meta">
+          <span id="move-count">第 0 手</span>
+          <span id="turn-dot" class="turn-dot black"></span>
+        </div>
+      </section>
+
+      <section class="board-wrap">
+        <canvas id="board" aria-label="五子棋棋盘"></canvas>
+        <div id="result" class="result" hidden>
+          <div class="result-card">
+            <h2 id="result-title">黑棋胜</h2>
+            <p id="result-desc">再来一局？</p>
+            <button id="again" class="primary" type="button">再来一局</button>
+          </div>
+        </div>
+      </section>
+
+      <footer class="controls">
+        <button id="undo" type="button">悔棋</button>
+        <button id="restart" class="primary" type="button">重新开始</button>
+      </footer>
+
+      <p class="hint" id="hint">人机模式你执黑先行 · 五子连珠即胜</p>
+    </main>
+
+    <script src="./app.js"></script>
+  </body>
+</html>
