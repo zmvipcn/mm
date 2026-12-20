@@ -61,7 +61,7 @@ ssh 服务器 'chown -R www:www /www/wwwroot/mm.zmvip.cn/web/dist'</pre>
 
             <article class="step-card">
               <h4>5. APP 端验证</h4>
-              <p>打开 APP → 左侧抽屉 →「小程序」→ 点击示例进入 WebView。</p>
+              <p>打开 APP → 底部「发现」→ 点击小程序进入 WebView（也可从「我的」或左侧抽屉进入）。</p>
               <p>验证「获取用户信息」「Toast」「存储」「打开官网」「关闭」。Android 可用 Chrome <code>chrome://inspect</code> 调试 WebView。</p>
             </article>
 
