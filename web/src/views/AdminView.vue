@@ -269,8 +269,7 @@
 
       <AdminMessages v-else-if="menu === 'messages'" :tab="messagesTab" />
       <AdminSubscriptions v-else-if="menu === 'subscriptions'" />
-      <AdminMiniPrograms v-else-if="menu === 'mini'" />
-      <AdminMiniSignup v-else-if="menu === 'signup'" />
+      <AdminH5 v-else-if="menu === 'signup'" />
       <AdminFilesHub v-else-if="menu === 'files'" :tab="filesTab" />
       <AdminSiteAuth v-else-if="menu === 'sites'" />
       <AdminSettings v-else-if="menu === 'settings'" />
@@ -412,7 +411,6 @@ import {
   ArrowLeft,
   ArrowRight,
   Bell,
-  Calendar,
   Cellphone,
   ChatDotRound,
   ChatLineSquare,
@@ -448,8 +446,7 @@ import AdminSiteAuth from './admin/AdminSiteAuth.vue'
 import AdminSubscriptions from './admin/AdminSubscriptions.vue'
 import AdminPush from './admin/AdminPush.vue'
 import AdminPermissions from './admin/AdminPermissions.vue'
-import AdminMiniPrograms from './admin/AdminMiniPrograms.vue'
-import AdminMiniSignup from './admin/AdminMiniSignup.vue'
+import AdminH5 from './admin/AdminH5.vue'
 
 const router = useRouter()
 const route = useRoute()
@@ -474,7 +471,6 @@ type MenuKey =
   | 'users'
   | 'messages'
   | 'subscriptions'
-  | 'mini'
   | 'signup'
   | 'files'
   | 'sites'
@@ -501,8 +497,12 @@ const allMenus: MenuItem[] = [
     permission: ['notices.view', 'feedback.view']
   },
   { key: 'subscriptions', label: '订阅号', icon: Promotion, permission: 'subscriptions.view' },
-  { key: 'mini', label: '小程序', icon: Grid, permission: 'miniapps.view' },
-  { key: 'signup', label: 'H5后台', icon: Calendar, permission: 'miniapps.signup.view' },
+  {
+    key: 'signup',
+    label: 'H5后台',
+    icon: Grid,
+    permission: ['miniapps.view', 'miniapps.signup.view']
+  },
   {
     key: 'files',
     label: '文件',
