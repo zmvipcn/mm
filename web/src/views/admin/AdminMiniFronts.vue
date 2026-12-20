@@ -7,6 +7,7 @@
           <p>所有小程序的前台入口，点击卡片直接打开对应小程序。</p>
         </div>
         <div class="page-actions">
+          <el-button :icon="Document" @click="docsVisible = true">接入文档</el-button>
           <el-button :icon="Refresh" @click="load">刷新</el-button>
           <el-button v-if="can('miniapps.view')" type="primary" :icon="Setting" @click="managing = true">
             管理小程序
@@ -47,13 +48,18 @@
       </div>
       <AdminMiniPrograms />
     </template>
+
+    <el-drawer v-model="docsVisible" title="小程序接入与部署文档" :size="docsSize">
+      <AdminMiniDocs />
+    </el-drawer>
   </section>
 </template>
 
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { ArrowLeft, ArrowRight, Refresh, Setting } from '@element-plus/icons-vue'
+import { ArrowLeft, ArrowRight, Document, Refresh, Setting } from '@element-plus/icons-vue'
 import AdminMiniPrograms from './AdminMiniPrograms.vue'
+import AdminMiniDocs from './AdminMiniDocs.vue'
 import { adminApi } from '../../api'
 import type { MiniApp } from '../../api/types'
 import { can } from '../../utils/permission'
@@ -61,6 +67,8 @@ import { can } from '../../utils/permission'
 const apps = ref<MiniApp[]>([])
 const loading = ref(false)
 const managing = ref(false)
+const docsVisible = ref(false)
+const docsSize = window.innerWidth < 768 ? '100%' : '72%'
 
 function initial(name: string) {
   return (name || '小').slice(0, 1)

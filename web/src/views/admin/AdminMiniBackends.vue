@@ -6,6 +6,7 @@
           <h2>小程序后台</h2>
           <p>只有带后台的小程序会出现在这里；每个小程序后台相互独立，进入后只管理该小程序自己。</p>
         </div>
+        <el-button :icon="Document" @click="docsVisible = true">接入文档</el-button>
       </div>
 
       <div v-if="!modules.length" class="page-state">暂无带后台的小程序</div>
@@ -37,12 +38,17 @@
       </div>
       <component :is="activeModule.component" />
     </template>
+
+    <el-drawer v-model="docsVisible" title="小程序接入与部署文档" :size="docsSize">
+      <AdminMiniDocs />
+    </el-drawer>
   </section>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { ArrowLeft, ArrowRight, Promotion, Setting } from '@element-plus/icons-vue'
+import { ArrowLeft, ArrowRight, Document, Promotion, Setting } from '@element-plus/icons-vue'
+import AdminMiniDocs from './AdminMiniDocs.vue'
 import { h5BackendModules, type H5BackendModule } from './h5Backends'
 import { adminApi } from '../../api'
 import type { MiniApp } from '../../api/types'
@@ -50,6 +56,8 @@ import { can } from '../../utils/permission'
 
 const apps = ref<MiniApp[]>([])
 const active = ref('')
+const docsVisible = ref(false)
+const docsSize = window.innerWidth < 768 ? '100%' : '72%'
 
 const modules = computed(() =>
   h5BackendModules.filter(

@@ -6,7 +6,10 @@
           <b>H5/WebView 小程序 · 部署教程</b>
           <span>从静态页面、JSBridge 到管理后台发布的完整流程</span>
         </div>
-        <el-button text type="primary">{{ showTutorial ? '收起' : '展开' }}</el-button>
+        <div class="tutorial-actions">
+          <el-button text type="primary" @click.stop="docsVisible = true">完整文档</el-button>
+          <el-button text type="primary">{{ showTutorial ? '收起' : '展开' }}</el-button>
+        </div>
       </div>
 
       <el-collapse-transition>
@@ -223,6 +226,10 @@ ssh 服务器 'chown -R www:www /www/wwwroot/mm.zmvip.cn/web/dist'</pre>
         <el-button type="primary" :loading="saving" @click="save">保存</el-button>
       </template>
     </el-dialog>
+
+    <el-drawer v-model="docsVisible" title="小程序接入与部署文档" :size="docsSize">
+      <AdminMiniDocs />
+    </el-drawer>
   </section>
 </template>
 
@@ -230,6 +237,7 @@ ssh 服务器 'chown -R www:www /www/wwwroot/mm.zmvip.cn/web/dist'</pre>
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Delete, Edit, Plus, Refresh, Search } from '@element-plus/icons-vue'
+import AdminMiniDocs from './AdminMiniDocs.vue'
 import { adminApi } from '../../api'
 import type { MiniApp } from '../../api/types'
 import { can } from '../../utils/permission'
@@ -243,6 +251,8 @@ const dialogVisible = ref(false)
 const editing = ref(false)
 const editingId = ref(0)
 const showTutorial = ref(true)
+const docsVisible = ref(false)
+const docsSize = window.innerWidth < 768 ? '100%' : '72%'
 
 const capabilities = ['getUserInfo', 'getToken', 'toast', 'storage', 'openPage', 'close']
 
@@ -401,6 +411,13 @@ onMounted(load)
   padding: 16px 18px;
   cursor: pointer;
   background: linear-gradient(135deg, #eef2ff, #f5f3ff);
+}
+
+.tutorial-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
 }
 
 .tutorial-head b {
