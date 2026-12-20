@@ -89,6 +89,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { ArrowLeft, ArrowRight, Grid, Promotion, Setting } from '@element-plus/icons-vue'
 import AdminMiniPrograms from './AdminMiniPrograms.vue'
 import { h5BackendModules } from './h5Backends'
@@ -96,12 +97,20 @@ import { adminApi } from '../../api'
 import type { MiniApp } from '../../api/types'
 import { can } from '../../utils/permission'
 
-const view = ref('hub')
+const route = useRoute()
 const apps = ref<MiniApp[]>([])
 
 const backends = computed(() =>
   h5BackendModules.filter((item) => can(backendPermission(item.key)))
 )
+
+const initialBackend = typeof route.query.backend === 'string' ? route.query.backend : ''
+const initialModule = h5BackendModules.find(
+  (item) =>
+    (item.key === initialBackend || item.appId === initialBackend) &&
+    can(backendPermission(item.key))
+)
+const view = ref(initialModule?.key || 'hub')
 const currentBackend = computed(() => h5BackendModules.find((item) => item.key === view.value))
 
 const detailTitle = computed(() =>

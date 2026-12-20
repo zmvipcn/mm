@@ -641,10 +641,18 @@ private fun MiniAppsFrontendScreen(vm: MainViewModel) {
                                     modifier = Modifier.weight(1f)
                                 )
                                 Spacer(Modifier.width(8.dp))
+                                OutlinedButton(
+                                    onClick = {
+                                        vm.openBrowser("$WEB_ADMIN_URL?menu=signup&backend=${app.appId}")
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                ) { Text("管理", fontSize = 12.sp) }
+                                Spacer(Modifier.width(6.dp))
                                 Button(
                                     onClick = { if (app.entryUrl.isNotBlank()) vm.openBrowser(app.entryUrl) },
                                     shape = RoundedCornerShape(10.dp),
-                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                     enabled = app.entryUrl.isNotBlank()
                                 ) { Text("打开", fontSize = 12.sp) }
                             }
@@ -3953,6 +3961,11 @@ private fun InAppBrowserScreen(
                                         val visibility = obj?.optString("visibility").orEmpty()
                                         val display = obj?.optString("display").orEmpty()
                                         val textLen = obj?.optInt("text", 0) ?: 0
+                                        if (children < 0) {
+                                            verifyPending = false
+                                            failed = false
+                                            return@evaluateJavascript
+                                        }
                                         val visible = children > 0 && rootH > 8.0 && textLen > 0 &&
                                             opacity != "0" && visibility != "hidden" && display != "none"
                                         if (visible) {
