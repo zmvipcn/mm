@@ -6,76 +6,77 @@
           <el-icon><Grid /></el-icon>
         </div>
         <div class="h5-banner-text">
-          <h2>H5后台 · 小程序总管理</h2>
-          <p>统一进入各 H5 小程序的管理后台，并维护小程序前台的基础信息。</p>
+          <h2>H5 小程序总后台</h2>
+          <p>这里统一管理所有 H5 小程序：预览前台、进入各自的业务后台、维护基础信息。单个小程序的业务后台都在此之下，不会单独占用菜单。</p>
         </div>
       </div>
 
       <div class="hub-section">
         <div class="hub-section-head">
           <div>
-            <h3>应用后台</h3>
-            <span>每个 H5 小程序独立后台，总入口统一在这里</span>
+            <h3>小程序</h3>
+            <span>共 {{ programs.length }} 个 · 每个小程序的前台入口与业务后台</span>
           </div>
-          <el-tag size="small" effect="plain" round>{{ backends.length }} 个</el-tag>
+          <el-button v-if="can('miniapps.view')" size="small" :icon="Setting" @click="view = 'apps'">
+            管理小程序
+          </el-button>
         </div>
 
-        <div class="backend-grid">
-          <button
-            v-for="item in backends"
-            :key="item.key"
-            class="backend-card"
-            @click="view = item.key"
-          >
+        <div class="program-list">
+          <div v-for="item in programs" :key="item.appId" class="program-row">
             <span class="backend-icon">
-              <el-icon><component :is="backendIcon(item)" /></el-icon>
+              <el-icon><component :is="programIcon(item)" /></el-icon>
             </span>
-            <span class="backend-main">
-              <b>{{ item.name }}</b>
-              <span>{{ item.description }}</span>
-              <em v-if="appMeta(item.appId)">
-                v{{ appMeta(item.appId)?.version }} · {{ appMeta(item.appId)?.app_id }} ·
-                {{ appMeta(item.appId)?.enabled ? '已启用' : '已停用' }}
-              </em>
-            </span>
-            <span class="backend-enter">
-              进入后台
-              <el-icon><ArrowRight /></el-icon>
-            </span>
-          </button>
-
-          <div v-if="!backends.length" class="hub-empty">当前账号没有可管理的应用后台</div>
-        </div>
-        <p class="hub-note">更多 H5 小程序后台将陆续接入，统一从本页进入。</p>
-      </div>
-
-      <div v-if="can('miniapps.view')" class="hub-section">
-        <div class="hub-section-head">
-          <div>
-            <h3>小程序管理</h3>
-            <span>维护小程序前台：注册、入口地址、版本、分组与桥权限</span>
+            <div class="program-main">
+              <div class="program-title">
+                <b>{{ item.name }}</b>
+                <span class="program-appid">{{ item.appId }}</span>
+                <el-tag v-if="item.version" size="small" effect="plain" round>v{{ item.version }}</el-tag>
+                <el-tag
+                  v-if="item.enabled !== undefined"
+                  size="small"
+                  :type="item.enabled ? 'success' : 'info'"
+                  effect="plain"
+                  round
+                >{{ item.enabled ? '已启用' : '已停用' }}</el-tag>
+              </div>
+              <span class="program-desc">{{ item.description || '暂无描述' }}</span>
+              <span v-if="item.entryUrl" class="program-entry">{{ item.entryUrl }}</span>
+            </div>
+            <div class="program-actions">
+              <el-button
+                v-if="item.entryUrl"
+                size="small"
+                :icon="Promotion"
+                @click="openPreview(item.entryUrl)"
+              >前台预览</el-button>
+              <el-button
+                v-if="item.module && can(backendPermission(item.module.key))"
+                size="small"
+                type="primary"
+                @click="openBackend(item)"
+              >业务后台</el-button>
+              <el-button
+                v-if="can('miniapps.edit')"
+                size="small"
+                text
+                :icon="Setting"
+                @click="view = 'apps'"
+              >编辑</el-button>
+            </div>
           </div>
+
+          <div v-if="!programs.length" class="hub-empty">当前没有可管理的小程序</div>
         </div>
-        <button class="manage-card" @click="view = 'apps'">
-          <span class="backend-icon">
-            <el-icon><Grid /></el-icon>
-          </span>
-          <span class="backend-main">
-            <b>小程序前台管理</b>
-            <span>共 {{ apps.length }} 个小程序 · 新增或调整前端入口</span>
-          </span>
-          <span class="backend-enter">
-            管理
-            <el-icon><ArrowRight /></el-icon>
-          </span>
-        </button>
+        <p class="hub-note">新增小程序或调整前台入口，请点右上角「管理小程序」；新增业务后台会作为该小程序的子页面出现。</p>
       </div>
     </template>
 
     <template v-else>
       <div class="h5-detail-head">
-        <el-button :icon="ArrowLeft" @click="view = 'hub'">返回 H5后台</el-button>
-        <div>
+        <el-button :icon="ArrowLeft" @click="view = 'hub'">H5 总后台</el-button>
+        <div class="detail-crumb">
+          <span>H5 总后台 /</span>
           <b>{{ detailTitle }}</b>
           <span>{{ detailSubtitle }}</span>
         </div>
@@ -89,47 +90,83 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { useRoute } from 'vue-router'
-import { ArrowLeft, ArrowRight, Grid, Promotion, Setting } from '@element-plus/icons-vue'
+import { ArrowLeft, Grid, Promotion, Setting } from '@element-plus/icons-vue'
 import AdminMiniPrograms from './AdminMiniPrograms.vue'
-import { h5BackendModules } from './h5Backends'
+import { h5BackendModules, type H5BackendModule } from './h5Backends'
 import { adminApi } from '../../api'
 import type { MiniApp } from '../../api/types'
 import { can } from '../../utils/permission'
 
-const route = useRoute()
+interface ProgramItem {
+  appId: string
+  name: string
+  description: string
+  version: string
+  enabled?: boolean
+  entryUrl: string
+  module?: H5BackendModule
+}
+
 const apps = ref<MiniApp[]>([])
+const view = ref('hub')
 
-const backends = computed(() =>
-  h5BackendModules.filter((item) => can(backendPermission(item.key)))
-)
+const programs = computed<ProgramItem[]>(() => {
+  const list: ProgramItem[] = []
+  for (const app of apps.value) {
+    const module = h5BackendModules.find((item) => item.appId === app.app_id)
+    list.push({
+      appId: app.app_id,
+      name: app.name || module?.name || app.app_id,
+      description: app.description || module?.description || '',
+      version: app.version || '',
+      enabled: app.enabled,
+      entryUrl: app.entry_url || '',
+      module
+    })
+  }
+  for (const module of h5BackendModules) {
+    if (!list.some((item) => item.appId === module.appId)) {
+      list.push({
+        appId: module.appId,
+        name: module.name,
+        description: module.description,
+        version: '',
+        enabled: undefined,
+        entryUrl: '',
+        module
+      })
+    }
+  }
+  return list
+})
 
-const initialBackend = typeof route.query.backend === 'string' ? route.query.backend : ''
-const initialModule = h5BackendModules.find(
-  (item) =>
-    (item.key === initialBackend || item.appId === initialBackend) &&
-    can(backendPermission(item.key))
-)
-const view = ref(initialModule?.key || 'hub')
 const currentBackend = computed(() => h5BackendModules.find((item) => item.key === view.value))
 
 const detailTitle = computed(() =>
-  view.value === 'apps' ? '小程序前台管理' : currentBackend.value?.name || 'H5后台'
+  view.value === 'apps' ? '小程序基础信息' : `${currentBackend.value?.name || ''} · 业务后台`
 )
 const detailSubtitle = computed(() =>
-  view.value === 'apps' ? '注册与管理 H5 小程序入口' : currentBackend.value?.description || ''
+  view.value === 'apps'
+    ? '新增、编辑小程序的前台入口与版本'
+    : currentBackend.value?.description || ''
 )
 
 function backendPermission(key: string): string {
   return key === 'signup' ? 'miniapps.signup.view' : 'miniapps.view'
 }
 
-function backendIcon(item: { key: string }) {
-  return item.key === 'signup' ? Promotion : Setting
+function programIcon(item: ProgramItem) {
+  return item.module?.key === 'signup' ? Promotion : Grid
 }
 
-function appMeta(appId: string) {
-  return apps.value.find((item) => item.app_id === appId)
+function openPreview(url: string) {
+  window.open(url, '_blank', 'noopener')
+}
+
+function openBackend(item: ProgramItem) {
+  if (item.module) {
+    view.value = item.module.key
+  }
 }
 
 async function loadApps() {
@@ -213,31 +250,20 @@ onMounted(loadApps)
   color: #94a3b8;
 }
 
-.backend-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 12px;
+.program-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
-.backend-card,
-.manage-card {
+.program-row {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 14px;
+  padding: 12px 14px;
   border: 1px solid #eef2f7;
   border-radius: 14px;
   background: #fbfcff;
-  text-align: left;
-  cursor: pointer;
-  transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
-}
-
-.backend-card:hover,
-.manage-card:hover {
-  border-color: #c7d2fe;
-  box-shadow: 0 8px 20px rgba(99, 102, 241, 0.12);
-  transform: translateY(-1px);
 }
 
 .backend-icon {
@@ -252,37 +278,49 @@ onMounted(loadApps)
   flex-shrink: 0;
 }
 
-.backend-main {
+.program-main {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
   flex: 1;
   min-width: 0;
 }
 
-.backend-main b {
+.program-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.program-title b {
   font-size: 13.5px;
   color: #0f172a;
 }
 
-.backend-main span {
+.program-appid {
+  font-size: 11px;
+  color: #94a3b8;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.program-desc {
   font-size: 11.5px;
   color: #64748b;
 }
 
-.backend-main em {
-  font-style: normal;
+.program-entry {
   font-size: 10.5px;
   color: #94a3b8;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.backend-enter {
-  display: inline-flex;
+.program-actions {
+  display: flex;
   align-items: center;
-  gap: 2px;
-  font-size: 12px;
-  font-weight: 600;
-  color: #4f46e5;
+  gap: 6px;
   flex-shrink: 0;
 }
 
@@ -309,16 +347,20 @@ onMounted(loadApps)
   box-shadow: var(--mm-shadow);
 }
 
-.h5-detail-head b {
-  display: block;
-  font-size: 14px;
+.detail-crumb {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
-.h5-detail-head span {
-  display: block;
-  margin-top: 2px;
-  font-size: 11.5px;
+.detail-crumb span {
+  font-size: 11px;
   color: #94a3b8;
+}
+
+.detail-crumb b {
+  font-size: 14px;
+  color: #0f172a;
 }
 
 @media (max-width: 640px) {
@@ -331,8 +373,12 @@ onMounted(loadApps)
   .h5-banner-text p {
     font-size: 11px;
   }
-  .backend-grid {
-    grid-template-columns: 1fr;
+  .program-row {
+    flex-wrap: wrap;
+  }
+  .program-actions {
+    width: 100%;
+    justify-content: flex-end;
   }
 }
 </style>

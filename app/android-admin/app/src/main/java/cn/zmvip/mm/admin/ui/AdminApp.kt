@@ -352,7 +352,7 @@ private val tabs = listOf(
 )
 
 private val moreSections = listOf(
-    MoreSpec("mini", "轻应用", Icons.Rounded.Apps, listOf(Perm.MINIAPPS_VIEW)),
+    MoreSpec("mini", "H5后台", Icons.Rounded.Apps, listOf(Perm.MINIAPPS_VIEW)),
     MoreSpec("push", "推送配置", Icons.Rounded.Notifications, listOf(Perm.PUSH_VIEW)),
     MoreSpec("sites", "网站授权", Icons.Rounded.VerifiedUser, listOf(Perm.SITES_VIEW)),
     MoreSpec("api", "API", Icons.Rounded.Lock, listOf(Perm.API_KEYS_VIEW)),
@@ -579,14 +579,42 @@ private fun MiniAppsFrontendScreen(vm: MainViewModel) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("轻应用（小程序前台）", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text("H5 小程序总后台", fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    "以用户视角预览 H5 小程序，使用当前网页登录态访问",
+                    "预览各小程序前台；管理统一进入 Web 总后台",
                     fontSize = 10.sp,
                     color = Color(0xFF9CA3AF)
                 )
             }
             TextButton(onClick = { vm.refreshMiniApps() }) { Text("刷新", fontSize = 12.sp) }
+        }
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = Color(0xFFEEF2FF),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 8.dp)
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("H5 总后台", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF4338CA))
+                    Text(
+                        "统一管理全部小程序的基础信息与各自业务后台",
+                        fontSize = 10.sp,
+                        color = Color(0xFF6366F1)
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Button(
+                    onClick = { vm.openBrowser("$WEB_ADMIN_URL?menu=signup") },
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                ) { Text("进入", fontSize = 12.sp) }
+            }
         }
         if (vm.miniAppsLoading && vm.miniApps.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
@@ -641,14 +669,6 @@ private fun MiniAppsFrontendScreen(vm: MainViewModel) {
                                     modifier = Modifier.weight(1f)
                                 )
                                 Spacer(Modifier.width(8.dp))
-                                OutlinedButton(
-                                    onClick = {
-                                        vm.openBrowser("$WEB_ADMIN_URL?menu=signup&backend=${app.appId}")
-                                    },
-                                    shape = RoundedCornerShape(10.dp),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                                ) { Text("管理", fontSize = 12.sp) }
-                                Spacer(Modifier.width(6.dp))
                                 Button(
                                     onClick = { if (app.entryUrl.isNotBlank()) vm.openBrowser(app.entryUrl) },
                                     shape = RoundedCornerShape(10.dp),
