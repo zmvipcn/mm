@@ -17,6 +17,7 @@ import android.text.TextWatcher;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.RadioGroup;
 import android.widget.Spinner;
@@ -60,6 +61,7 @@ import cn.zmvip.z888.ui.adapter.HoldingAdapter;
 import cn.zmvip.z888.ui.adapter.InvestorAdapter;
 import cn.zmvip.z888.ui.adapter.TransferAdapter;
 import cn.zmvip.z888.ui.adapter.TTradingPlanAdapter;
+import cn.zmvip.z888.ui.home.HomeFundFragment;
 import cn.zmvip.z888.ui.home.InvestFundDetailActivity;
 import cn.zmvip.z888.utils.FormatUtils;
 import cn.zmvip.z888.model.Holding;
@@ -91,6 +93,11 @@ public class MoreFragment extends Fragment {
 
     private NestedScrollView nestedScrollView;
     private FloatingActionButton fabScrollTop;
+
+    private View moreMainContent;
+    private FrameLayout investFundContainer;
+    private HomeFundFragment homeFundFragment;
+    private int topTabPosition = 0;
 
     private InvestorAdapter investorAdapter;
     private FundAdapter fundAdapter;
@@ -192,6 +199,8 @@ public class MoreFragment extends Fragment {
 
         nestedScrollView = view.findViewById(R.id.nestedScrollView);
         fabScrollTop = view.findViewById(R.id.fabScrollTop);
+        moreMainContent = view.findViewById(R.id.moreMainContent);
+        investFundContainer = view.findViewById(R.id.investFundContainer);
 
         View menuFundProduct = view.findViewById(R.id.menuFundProduct);
         View menuMyInvestors = view.findViewById(R.id.menuMyInvestors);
@@ -254,7 +263,6 @@ public class MoreFragment extends Fragment {
 
         tabLayout.addTab(tabLayout.newTab().setText("投资记录"));
         tabLayout.addTab(tabLayout.newTab().setText("炒股笔记"));
-        tabLayout.addTab(tabLayout.newTab().setText("做T记录"));
         tabLayout.addTab(tabLayout.newTab().setText("资金记录"));
 
         android.util.Log.d("MoreFragment", "标签数量: " + tabLayout.getTabCount());
@@ -284,11 +292,6 @@ public class MoreFragment extends Fragment {
                         layoutHoldingsPlaceholder.setVisibility(View.VISIBLE);
                         break;
                     case 2:
-                        android.util.Log.d("MoreFragment", "=== 显示做T记录 ===");
-                        layoutTTrading.setVisibility(View.VISIBLE);
-                        loadTTradingNotes();
-                        break;
-                    case 3:
                         android.util.Log.d("MoreFragment", "显示我发起的资金记录");
                         rvMyTransfers.setVisibility(View.VISIBLE);
                         break;
@@ -375,6 +378,40 @@ public class MoreFragment extends Fragment {
     public void refreshData() {
         loadDividendData();
         loadAllData();
+        if (topTabPosition == 1 && homeFundFragment != null) {
+            homeFundFragment.refreshData();
+        }
+    }
+
+    public void switchTopTab(int position) {
+        topTabPosition = position;
+        if (position == 1) {
+            if (moreMainContent != null) {
+                moreMainContent.setVisibility(View.GONE);
+            }
+            if (investFundContainer != null) {
+                investFundContainer.setVisibility(View.VISIBLE);
+            }
+            ensureInvestFundFragment();
+        } else {
+            if (investFundContainer != null) {
+                investFundContainer.setVisibility(View.GONE);
+            }
+            if (moreMainContent != null) {
+                moreMainContent.setVisibility(View.VISIBLE);
+            }
+        }
+    }
+
+    private void ensureInvestFundFragment() {
+        if (homeFundFragment == null) {
+            homeFundFragment = new HomeFundFragment();
+            getChildFragmentManager().beginTransaction()
+                    .replace(R.id.investFundContainer, homeFundFragment)
+                    .commitAllowingStateLoss();
+        } else {
+            homeFundFragment.refreshData();
+        }
     }
 
     @SuppressWarnings("unchecked")

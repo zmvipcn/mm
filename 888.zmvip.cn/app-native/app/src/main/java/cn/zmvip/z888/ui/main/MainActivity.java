@@ -8,7 +8,6 @@ import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
-import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -16,11 +15,9 @@ import android.os.Environment;
 import android.text.TextUtils;
 import android.view.LayoutInflater;
 import android.view.View;
-import android.view.ViewGroup;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.PopupMenu;
-import android.widget.PopupWindow;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -28,6 +25,7 @@ import cn.zmvip.z888.BaseActivity;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.widget.Toolbar;
 import androidx.core.content.FileProvider;
+import androidx.drawerlayout.widget.DrawerLayout;
 import androidx.fragment.app.Fragment;
 import androidx.viewpager2.widget.ViewPager2;
 
@@ -57,7 +55,10 @@ import cn.zmvip.z888.ui.add.AddFragment;
 import cn.zmvip.z888.ui.add.AddTransferActivity;
 import cn.zmvip.z888.ui.login.LoginActivity;
 import cn.zmvip.z888.ui.more.MoreFragment;
+import cn.zmvip.z888.ui.profile.AboutActivity;
+import cn.zmvip.z888.ui.profile.AccountBindingActivity;
 import cn.zmvip.z888.ui.profile.ProfileFragment;
+import cn.zmvip.z888.ui.profile.SettingsNewActivity;
 import cn.zmvip.z888.ui.social.NotificationsActivity;
 import cn.zmvip.z888.utils.AccountSwitcher;
 import cn.zmvip.z888.utils.AvatarUrls;
@@ -66,10 +67,21 @@ import cn.zmvip.z888.utils.PreferenceManager;
 public class MainActivity extends BaseActivity {
     
     private Toolbar toolbar;
+    private DrawerLayout drawerLayout;
+    private View drawerPanel;
+    private ImageView drawerAvatar;
+    private TextView drawerName;
+    private TextView drawerAccount;
+    private LinearLayout llDrawerAccounts;
+    private TextView tvDrawerBind;
+    private TextView drawerVersion;
     private LinearLayout llTabs;
     private TextView tvTabMine;
     private TextView tvTabHoldings;
-    private TextView tvTabFund;
+    private TextView tvTabTrading;
+    private LinearLayout llMoreTabs;
+    private TextView tvTabFundManage;
+    private TextView tvTabOutbound;
     private LinearLayout llAddTabs;
     private TextView tvTabAddAsset;
     private TextView tvTabAddTransfer;
@@ -77,16 +89,16 @@ public class MainActivity extends BaseActivity {
     private View tvMmEntry;
     private ImageView ivAdd;
     private ImageView ivAccountAvatar;
-    private PopupWindow accountPopup;
     private static final int MAX_ACCOUNT_BINDINGS = 2;
     private BottomNavigationView bottomNavigation;
     private Fragment homeFragment;
-    private Fragment moreFragment;
+    private MoreFragment moreFragment;
     private cn.zmvip.z888.ui.add.AddFragment addFragment;
     private Fragment profileFragment;
     private Fragment currentFragment;
     private ViewPager2 homeViewPager;
     private int currentTabPosition = 0;
+    private int currentMoreTabPosition = 0;
     private int currentAddTabPosition = 0;
     
     private AppVersion latestVersion;
@@ -183,65 +195,115 @@ public class MainActivity extends BaseActivity {
     }
 
     private void refreshToolbarAvatar() {
-        if (ivAccountAvatar == null) {
+        if (ivAccountAvatar != null) {
+            applyAvatar(ivAccountAvatar, PreferenceManager.getAvatar(), dp(7));
+        }
+        if (drawerAvatar != null) {
+            applyAvatar(drawerAvatar, PreferenceManager.getAvatar(), 0);
+        }
+        if (drawerName != null) {
+            String realName = PreferenceManager.getRealName();
+            String username = PreferenceManager.getUsername();
+            String display = !TextUtils.isEmpty(realName) ? realName
+                    : (!TextUtils.isEmpty(username) ? username : "用户");
+            drawerName.setText(display);
+        }
+        if (drawerAccount != null) {
+            String username = PreferenceManager.getUsername();
+            int uid = PreferenceManager.getUserId();
+            StringBuilder sb = new StringBuilder();
+            if (uid > 0) {
+                sb.append("UID ").append(uid);
+            }
+            if (!TextUtils.isEmpty(username)) {
+                if (sb.length() > 0) {
+                    sb.append(" · ");
+                }
+                sb.append("@").append(username);
+            }
+            drawerAccount.setText(sb.toString());
+        }
+        if (drawerVersion != null) {
+            try {
+                String version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+                drawerVersion.setText("888 v" + version);
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    private void applyAvatar(ImageView view, String avatar, int emptyPadding) {
+        String url = AvatarUrls.resolve(avatar);
+        if (TextUtils.isEmpty(url)) {
+            view.setPadding(emptyPadding, emptyPadding, emptyPadding, emptyPadding);
+            view.setImageTintList(ColorStateList.valueOf(Color.WHITE));
+            view.setImageResource(R.drawable.ic_profile);
             return;
         }
-        String avatar = AvatarUrls.resolve(PreferenceManager.getAvatar());
-        if (TextUtils.isEmpty(avatar)) {
-            ivAccountAvatar.setPadding(dp(7), dp(7), dp(7), dp(7));
-            ivAccountAvatar.setImageTintList(ColorStateList.valueOf(Color.WHITE));
-            ivAccountAvatar.setImageResource(R.drawable.ic_profile);
-            return;
-        }
-        ivAccountAvatar.setPadding(0, 0, 0, 0);
-        ivAccountAvatar.setImageTintList(null);
+        view.setPadding(0, 0, 0, 0);
+        view.setImageTintList(null);
         Glide.with(this)
-                .load(avatar)
+                .load(url)
                 .placeholder(R.drawable.ic_profile)
                 .error(R.drawable.ic_profile)
                 .circleCrop()
-                .into(ivAccountAvatar);
+                .into(view);
     }
 
-    private void showAccountPopup() {
-        if (isFinishing() || isDestroyed()) {
-            return;
+    private void openDrawer() {
+        if (drawerLayout != null && drawerPanel != null) {
+            drawerLayout.openDrawer(drawerPanel);
         }
-        View content = LayoutInflater.from(this).inflate(R.layout.popup_account_switch, null);
-        accountPopup = new PopupWindow(content,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                true);
-        accountPopup.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-        accountPopup.setOutsideTouchable(true);
-        accountPopup.setElevation(dp(8));
-        renderAccountItems(content, parseBoundAccounts(PreferenceManager.getAccountBindings()));
-        accountPopup.showAsDropDown(ivAccountAvatar, -dp(24), dp(6));
-        loadAccountBindings(content);
     }
 
-    private void renderAccountItems(View content, List<BoundAccount> accounts) {
-        LinearLayout container = content.findViewById(R.id.llAccountItems);
-        if (container == null) {
+    private void closeDrawer() {
+        if (drawerLayout != null && drawerPanel != null && drawerLayout.isDrawerOpen(drawerPanel)) {
+            drawerLayout.closeDrawer(drawerPanel);
+        }
+    }
+
+    private void refreshDrawer() {
+        refreshToolbarAvatar();
+        renderDrawerAccounts(parseBoundAccounts(PreferenceManager.getAccountBindings()));
+        loadAccountBindings();
+    }
+
+    private void renderDrawerAccounts(List<BoundAccount> accounts) {
+        if (llDrawerAccounts == null) {
             return;
         }
-        container.removeAllViews();
+        llDrawerAccounts.removeAllViews();
+        int currentUid = PreferenceManager.getUserId();
         for (BoundAccount account : accounts) {
-            View item = LayoutInflater.from(this).inflate(R.layout.item_account_switch, container, false);
+            View item = LayoutInflater.from(this).inflate(R.layout.item_drawer_account, llDrawerAccounts, false);
             ImageView avatar = item.findViewById(R.id.ivAvatar);
             TextView name = item.findViewById(R.id.tvName);
+            TextView sub = item.findViewById(R.id.tvSub);
+            TextView current = item.findViewById(R.id.tvCurrent);
             name.setText(account.displayName());
+            sub.setText("UID " + account.getUid());
             loadAccountAvatar(avatar, account.getAvatar());
+            current.setVisibility(account.getUid() == currentUid ? View.VISIBLE : View.GONE);
             item.setOnClickListener(v -> {
-                dismissAccountPopup();
+                closeDrawer();
+                if (account.getUid() == currentUid) {
+                    return;
+                }
                 AccountSwitcher.switchAccount(this, account.getUid(), account.getUsername());
             });
-            container.addView(item);
+            llDrawerAccounts.addView(item);
         }
-        if (accounts.size() < MAX_ACCOUNT_BINDINGS) {
-            View addItem = LayoutInflater.from(this).inflate(R.layout.item_account_add, container, false);
-            addItem.setOnClickListener(v -> showBindAccountDialog(accounts));
-            container.addView(addItem);
+        if (accounts.isEmpty()) {
+            TextView empty = new TextView(this);
+            empty.setText("暂无绑定账号，可在下方绑定");
+            empty.setTextColor(getResources().getColor(R.color.text_secondary));
+            empty.setTextSize(12);
+            int pad = dp(16);
+            empty.setPadding(pad, pad / 2, pad, pad / 2);
+            llDrawerAccounts.addView(empty);
+        }
+        if (tvDrawerBind != null) {
+            tvDrawerBind.setVisibility(accounts.size() < MAX_ACCOUNT_BINDINGS ? View.VISIBLE : View.GONE);
         }
     }
 
@@ -261,7 +323,7 @@ public class MainActivity extends BaseActivity {
                 .into(view);
     }
 
-    private void loadAccountBindings(final View content) {
+    private void loadAccountBindings() {
         new Thread(() -> {
             try {
                 ApiResponse<List<BoundAccount>> response = ApiService.getAccountBindings();
@@ -269,8 +331,9 @@ public class MainActivity extends BaseActivity {
                     final List<BoundAccount> data = response.getData();
                     PreferenceManager.setAccountBindings(boundAccountsToJson(data));
                     runOnUiThread(() -> {
-                        if (accountPopup != null && accountPopup.isShowing()) {
-                            renderAccountItems(content, data);
+                        if (drawerLayout != null && drawerPanel != null
+                                && drawerLayout.isDrawerOpen(drawerPanel)) {
+                            renderDrawerAccounts(data);
                         }
                     });
                 }
@@ -316,7 +379,6 @@ public class MainActivity extends BaseActivity {
     }
 
     private void showBindAccountDialog(final List<BoundAccount> currentBindings) {
-        dismissAccountPopup();
         int currentUid = PreferenceManager.getUserId();
         Set<Integer> boundUids = new HashSet<>();
         for (BoundAccount account : currentBindings) {
@@ -368,7 +430,7 @@ public class MainActivity extends BaseActivity {
                 runOnUiThread(() -> {
                     Toast.makeText(MainActivity.this, message, Toast.LENGTH_SHORT).show();
                     if (success) {
-                        showAccountPopup();
+                        refreshDrawer();
                     }
                 });
             } catch (Exception e) {
@@ -380,12 +442,6 @@ public class MainActivity extends BaseActivity {
         }).start();
     }
 
-    private void dismissAccountPopup() {
-        if (accountPopup != null && accountPopup.isShowing()) {
-            accountPopup.dismiss();
-        }
-    }
-    
     private void handleNotificationIntent(Intent intent) {
         try {
             if (intent != null && intent.getBooleanExtra("open_notifications", false)) {
@@ -399,10 +455,21 @@ public class MainActivity extends BaseActivity {
     private void initViews() {
         try {
             toolbar = findViewById(R.id.toolbar);
+            drawerLayout = findViewById(R.id.drawerLayout);
+            drawerPanel = findViewById(R.id.drawerPanel);
+            drawerAvatar = findViewById(R.id.drawerAvatar);
+            drawerName = findViewById(R.id.drawerName);
+            drawerAccount = findViewById(R.id.drawerAccount);
+            llDrawerAccounts = findViewById(R.id.llDrawerAccounts);
+            tvDrawerBind = findViewById(R.id.tvDrawerBind);
+            drawerVersion = findViewById(R.id.drawerVersion);
             llTabs = findViewById(R.id.llTabs);
             tvTabMine = findViewById(R.id.tvTabMine);
             tvTabHoldings = findViewById(R.id.tvTabHoldings);
-            tvTabFund = findViewById(R.id.tvTabFund);
+            tvTabTrading = findViewById(R.id.tvTabTrading);
+            llMoreTabs = findViewById(R.id.llMoreTabs);
+            tvTabFundManage = findViewById(R.id.tvTabFundManage);
+            tvTabOutbound = findViewById(R.id.tvTabOutbound);
             llAddTabs = findViewById(R.id.llAddTabs);
             tvTabAddAsset = findViewById(R.id.tvTabAddAsset);
             tvTabAddTransfer = findViewById(R.id.tvTabAddTransfer);
@@ -413,7 +480,62 @@ public class MainActivity extends BaseActivity {
             bottomNavigation = findViewById(R.id.bottomNavigation);
 
             if (ivAccountAvatar != null) {
-                ivAccountAvatar.setOnClickListener(v -> showAccountPopup());
+                ivAccountAvatar.setOnClickListener(v -> openDrawer());
+            }
+
+            if (drawerLayout != null) {
+                drawerLayout.setScrimColor(0x99000000);
+                drawerLayout.addDrawerListener(new DrawerLayout.SimpleDrawerListener() {
+                    @Override
+                    public void onDrawerOpened(View drawerView) {
+                        refreshDrawer();
+                    }
+                });
+            }
+
+            View drawerHeader = findViewById(R.id.drawerHeader);
+            if (drawerHeader != null) {
+                drawerHeader.setOnClickListener(v -> {
+                    closeDrawer();
+                    selectNavigationItem(R.id.nav_profile);
+                });
+            }
+
+            if (tvDrawerBind != null) {
+                tvDrawerBind.setOnClickListener(v ->
+                        showBindAccountDialog(parseBoundAccounts(PreferenceManager.getAccountBindings())));
+            }
+
+            View drawerProfile = findViewById(R.id.drawerProfile);
+            if (drawerProfile != null) {
+                drawerProfile.setOnClickListener(v -> {
+                    closeDrawer();
+                    selectNavigationItem(R.id.nav_profile);
+                });
+            }
+
+            View drawerAccountSettings = findViewById(R.id.drawerAccountSettings);
+            if (drawerAccountSettings != null) {
+                drawerAccountSettings.setOnClickListener(v -> {
+                    closeDrawer();
+                    startActivity(new Intent(this, AccountBindingActivity.class));
+                });
+            }
+
+            View drawerSettings = findViewById(R.id.drawerSettings);
+            if (drawerSettings != null) {
+                drawerSettings.setOnClickListener(v -> {
+                    closeDrawer();
+                    startActivity(new Intent(this, SettingsNewActivity.class));
+                });
+            }
+
+            View drawerAbout = findViewById(R.id.drawerAbout);
+            if (drawerAbout != null) {
+                drawerAbout.setOnClickListener(v -> {
+                    closeDrawer();
+                    startActivity(new Intent(this, AboutActivity.class));
+                });
             }
             
             if (toolbar != null) {
@@ -439,8 +561,16 @@ public class MainActivity extends BaseActivity {
                 tvTabHoldings.setOnClickListener(v -> switchTab(1));
             }
 
-            if (tvTabFund != null) {
-                tvTabFund.setOnClickListener(v -> switchTab(2));
+            if (tvTabTrading != null) {
+                tvTabTrading.setOnClickListener(v -> switchTab(2));
+            }
+
+            if (tvTabFundManage != null) {
+                tvTabFundManage.setOnClickListener(v -> switchMoreTopTab(0));
+            }
+
+            if (tvTabOutbound != null) {
+                tvTabOutbound.setOnClickListener(v -> switchMoreTopTab(1));
             }
             
             if (tvTabAddAsset != null) {
@@ -491,9 +621,18 @@ public class MainActivity extends BaseActivity {
         if (position == 1) {
             selectedTab = "holdings";
         } else if (position == 2) {
-            selectedTab = "fund";
+            selectedTab = "trading";
         }
         PreferenceManager.setHomeTab(selectedTab);
+    }
+
+    private void switchMoreTopTab(int position) {
+        currentMoreTabPosition = position;
+        updateMoreTabUI(position);
+        PreferenceManager.setMoreTopTab(position == 1 ? "outbound" : "fund");
+        if (moreFragment != null) {
+            moreFragment.switchTopTab(position);
+        }
     }
     
     private void switchAddTab(int position) {
@@ -510,7 +649,7 @@ public class MainActivity extends BaseActivity {
         if ("holdings".equals(homeTab)) {
             return 1;
         }
-        if ("fund".equals(homeTab)) {
+        if ("trading".equals(homeTab) || "fund".equals(homeTab)) {
             return 2;
         }
         return 0;
@@ -521,7 +660,7 @@ public class MainActivity extends BaseActivity {
             return "holdings";
         }
         if (position == 2) {
-            return "fund";
+            return "trading";
         }
         return "mine";
     }
@@ -529,15 +668,26 @@ public class MainActivity extends BaseActivity {
     private void updateTabUI(int position) {
         if (tvTabMine != null) {
             tvTabMine.setAlpha(position == 0 ? 1.0f : 0.6f);
-            tvTabMine.setTextColor(position == 0 ? getResources().getColor(R.color.white) : getResources().getColor(R.color.white));
+            tvTabMine.setTextColor(getResources().getColor(R.color.white));
         }
         if (tvTabHoldings != null) {
             tvTabHoldings.setAlpha(position == 1 ? 1.0f : 0.6f);
             tvTabHoldings.setTextColor(getResources().getColor(R.color.white));
         }
-        if (tvTabFund != null) {
-            tvTabFund.setAlpha(position == 2 ? 1.0f : 0.6f);
-            tvTabFund.setTextColor(getResources().getColor(R.color.white));
+        if (tvTabTrading != null) {
+            tvTabTrading.setAlpha(position == 2 ? 1.0f : 0.6f);
+            tvTabTrading.setTextColor(getResources().getColor(R.color.white));
+        }
+    }
+
+    private void updateMoreTabUI(int position) {
+        if (tvTabFundManage != null) {
+            tvTabFundManage.setAlpha(position == 0 ? 1.0f : 0.6f);
+            tvTabFundManage.setTextColor(getResources().getColor(R.color.white));
+        }
+        if (tvTabOutbound != null) {
+            tvTabOutbound.setAlpha(position == 1 ? 1.0f : 0.6f);
+            tvTabOutbound.setTextColor(getResources().getColor(R.color.white));
         }
     }
     
@@ -560,7 +710,9 @@ public class MainActivity extends BaseActivity {
             addFragment = new cn.zmvip.z888.ui.add.AddFragment();
             profileFragment = new ProfileFragment();
             android.util.Log.d("MainActivity", "Fragment实例创建完成");
-            
+
+            currentMoreTabPosition = "outbound".equals(PreferenceManager.getMoreTopTab()) ? 1 : 0;
+
             try {
                 ((HomeFragment) homeFragment).setOnViewPagerReadyListener(viewPager -> {
                     try {
@@ -574,12 +726,14 @@ public class MainActivity extends BaseActivity {
                                     updateTabUI(position);
                                     if (position == 1 && homeFragment instanceof HomeFragment) {
                                         ((HomeFragment) homeFragment).refreshHoldings();
+                                    } else if (position == 2 && homeFragment instanceof HomeFragment) {
+                                        ((HomeFragment) homeFragment).refreshTrading();
                                     }
                                     String selectedTab = "mine";
                                     if (position == 1) {
                                         selectedTab = "holdings";
                                     } else if (position == 2) {
-                                        selectedTab = "fund";
+                                        selectedTab = "trading";
                                     }
                                     PreferenceManager.setHomeTab(selectedTab);
                                 } catch (Exception e) {
@@ -665,9 +819,15 @@ public class MainActivity extends BaseActivity {
                         if (selectedFragment == addFragment && addFragment != null) {
                             addFragment.switchTab(currentAddTabPosition);
                         }
-                        if (selectedFragment == homeFragment && currentTabPosition == 1
-                                && homeFragment instanceof HomeFragment) {
-                            ((HomeFragment) homeFragment).refreshHoldings();
+                        if (selectedFragment == moreFragment && moreFragment != null) {
+                            moreFragment.switchTopTab(currentMoreTabPosition);
+                        }
+                        if (selectedFragment == homeFragment && homeFragment instanceof HomeFragment) {
+                            if (currentTabPosition == 1) {
+                                ((HomeFragment) homeFragment).refreshHoldings();
+                            } else if (currentTabPosition == 2) {
+                                ((HomeFragment) homeFragment).refreshTrading();
+                            }
                         }
                         return true;
                     }
@@ -709,34 +869,29 @@ public class MainActivity extends BaseActivity {
     }
     
     private void updateToolbarForFragment(Fragment fragment) {
-        if (llTabs == null || llAddTabs == null || toolbarTitle == null || tvMmEntry == null || ivAdd == null) return;
-        
+        if (llTabs == null || llAddTabs == null || llMoreTabs == null
+                || toolbarTitle == null || tvMmEntry == null || ivAdd == null) return;
+
+        llTabs.setVisibility(View.GONE);
+        llMoreTabs.setVisibility(View.GONE);
+        llAddTabs.setVisibility(View.GONE);
+        toolbarTitle.setVisibility(View.GONE);
+        tvMmEntry.setVisibility(View.GONE);
+        ivAdd.setVisibility(View.GONE);
+
         if (fragment == homeFragment) {
             llTabs.setVisibility(View.VISIBLE);
-            llAddTabs.setVisibility(View.GONE);
-            toolbarTitle.setVisibility(View.GONE);
-            tvMmEntry.setVisibility(View.GONE);
             ivAdd.setVisibility(View.VISIBLE);
             updateTabUI(currentTabPosition);
         } else if (fragment == addFragment) {
-            llTabs.setVisibility(View.GONE);
             llAddTabs.setVisibility(View.VISIBLE);
-            toolbarTitle.setVisibility(View.GONE);
-            tvMmEntry.setVisibility(View.GONE);
-            ivAdd.setVisibility(View.GONE);
             updateAddTabUI(currentAddTabPosition);
-        } else {
-            llTabs.setVisibility(View.GONE);
-            llAddTabs.setVisibility(View.GONE);
+        } else if (fragment == moreFragment) {
+            llMoreTabs.setVisibility(View.VISIBLE);
+            updateMoreTabUI(currentMoreTabPosition);
+        } else if (fragment == profileFragment) {
             toolbarTitle.setVisibility(View.VISIBLE);
-            tvMmEntry.setVisibility(View.GONE);
-            ivAdd.setVisibility(View.GONE);
-            
-            if (fragment == moreFragment) {
-                toolbarTitle.setText("更多");
-            } else if (fragment == profileFragment) {
-                toolbarTitle.setText("我");
-            }
+            toolbarTitle.setText("我");
         }
     }
     
@@ -760,6 +915,11 @@ public class MainActivity extends BaseActivity {
     
     @Override
     public void onBackPressed() {
+        if (drawerLayout != null && drawerPanel != null
+                && drawerLayout.isDrawerOpen(drawerPanel)) {
+            drawerLayout.closeDrawer(drawerPanel);
+            return;
+        }
         new MaterialAlertDialogBuilder(this)
                 .setTitle("退出应用")
                 .setMessage("确定要退出应用吗？")
@@ -773,6 +933,7 @@ public class MainActivity extends BaseActivity {
         try {
             PreferenceManager.setHomeTab(homeTabName(currentTabPosition));
             PreferenceManager.setAddTab(currentAddTabPosition);
+            PreferenceManager.setMoreTopTab(currentMoreTabPosition == 1 ? "outbound" : "fund");
         } catch (Exception e) {
             e.printStackTrace();
         }
@@ -782,7 +943,6 @@ public class MainActivity extends BaseActivity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
-        dismissAccountPopup();
         // 不再停止消息轮询服务，让服务继续在后台运行
         // 用户退出应用时服务仍然可以接收新消息通知
         

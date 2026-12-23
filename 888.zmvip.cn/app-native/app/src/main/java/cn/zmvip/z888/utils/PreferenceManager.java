@@ -419,6 +419,29 @@ public class PreferenceManager {
         }
         return "mine";
     }
+
+    public static void setMoreTopTab(String tab) {
+        try {
+            SharedPreferences prefs = getPreferences();
+            if (prefs != null) {
+                prefs.edit().putString("more_top_tab", tab).apply();
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "setMoreTopTab失败", e);
+        }
+    }
+
+    public static String getMoreTopTab() {
+        try {
+            SharedPreferences prefs = getPreferences();
+            if (prefs != null) {
+                return prefs.getString("more_top_tab", "fund");
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "getMoreTopTab失败", e);
+        }
+        return "fund";
+    }
     
     public static void setMainNav(String nav) {
         try {

@@ -14,7 +14,7 @@ import com.google.android.material.tabs.TabLayout;
 import com.google.android.material.tabs.TabLayoutMediator;
 
 import cn.zmvip.z888.R;
-import cn.zmvip.z888.ui.home.HomeFundFragment;
+import cn.zmvip.z888.ui.home.HomeTradingFragment;
 import cn.zmvip.z888.ui.home.HomeHoldingsFragment;
 import cn.zmvip.z888.ui.home.HomeMineFragment;
 
@@ -24,7 +24,7 @@ public class HomeFragment extends Fragment {
     private FragmentStateAdapter viewPagerAdapter;
     private HomeMineFragment homeMineFragment;
     private HomeHoldingsFragment homeHoldingsFragment;
-    private HomeFundFragment homeFundFragment;
+    private HomeTradingFragment homeTradingFragment;
     
     public interface OnViewPagerReadyListener {
         void onViewPagerReady(androidx.viewpager2.widget.ViewPager2 viewPager);
@@ -42,6 +42,12 @@ public class HomeFragment extends Fragment {
         }
     }
 
+    public void refreshTrading() {
+        if (homeTradingFragment != null) {
+            homeTradingFragment.refreshData();
+        }
+    }
+
     public void refreshData() {
         try {
             if (viewPager != null) {
@@ -50,8 +56,8 @@ public class HomeFragment extends Fragment {
                     homeMineFragment.refreshData();
                 } else if (currentPosition == 1 && homeHoldingsFragment != null) {
                     homeHoldingsFragment.refreshData();
-                } else if (currentPosition == 2 && homeFundFragment != null) {
-                    homeFundFragment.refreshData();
+                } else if (currentPosition == 2 && homeTradingFragment != null) {
+                    homeTradingFragment.refreshData();
                 }
             }
         } catch (Exception e) {
@@ -96,7 +102,7 @@ public class HomeFragment extends Fragment {
             android.util.Log.d("HomeFragment", "开始设置ViewPager...");
             homeMineFragment = new HomeMineFragment();
             homeHoldingsFragment = new HomeHoldingsFragment();
-            homeFundFragment = new HomeFundFragment();
+            homeTradingFragment = new HomeTradingFragment();
             
             viewPagerAdapter = new FragmentStateAdapter(getChildFragmentManager(), getLifecycle()) {
                 @NonNull
@@ -110,7 +116,7 @@ public class HomeFragment extends Fragment {
                         if (position == 1) {
                             return homeHoldingsFragment;
                         }
-                        return homeFundFragment;
+                        return homeTradingFragment;
                     } catch (Exception e) {
                         android.util.Log.e("HomeFragment", "创建Fragment失败", e);
                         // 如果创建失败，返回一个空的Fragment

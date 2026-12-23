@@ -47,6 +47,7 @@ import cn.zmvip.z888.model.StockSuggestion;
 import cn.zmvip.z888.model.TTradingPlan;
 import cn.zmvip.z888.model.TTradingPlansResult;
 import cn.zmvip.z888.ui.home.HomeHoldingsFragment;
+import cn.zmvip.z888.ui.home.HomeTradingFragment;
 import cn.zmvip.z888.ui.more.MoreFragment;
 
 public class AddFragment extends Fragment {
@@ -737,6 +738,7 @@ public class AddFragment extends Fragment {
                             HomeHoldingsFragment.notifyHoldingsChanged();
                         }
                         MoreFragment.notifyTTradingChanged();
+                        HomeTradingFragment.notifyChanged();
                         Toast.makeText(requireContext(), stockTradeType.equals("sell")
                                 ? "卖出成功，持仓已更新"
                                 : stockTradeType.equals("dividend") ? "股息红利已记录" : "买入成功，持仓已更新",
