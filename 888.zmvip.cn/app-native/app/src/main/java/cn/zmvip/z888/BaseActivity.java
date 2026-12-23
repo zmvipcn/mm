@@ -35,16 +35,19 @@ public class BaseActivity extends AppCompatActivity {
     protected void applyScreenOrientation() {
         try {
             String orientation = PreferenceManager.getScreenOrientation();
+            int target;
             if ("portrait".equals(orientation)) {
-                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+                target = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT;
             } else if ("landscape".equals(orientation)) {
-                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
+                target = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE;
             } else {
-                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+                target = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
+            }
+            if (getRequestedOrientation() != target) {
+                setRequestedOrientation(target);
             }
         } catch (Exception e) {
             Log.e(TAG, "获取或设置屏幕方向失败", e);
-            setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
         }
     }
 }

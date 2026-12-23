@@ -105,6 +105,8 @@ public class MainActivity extends BaseActivity {
     private int currentTabPosition = 0;
     private int currentMoreTabPosition = 0;
     private int currentAddTabPosition = 0;
+    private boolean reopenDrawerOnResume = false;
+    private long lastDrawerNavigationAt = 0;
     
     private AppVersion latestVersion;
     private long downloadId = -1;
@@ -187,6 +189,21 @@ public class MainActivity extends BaseActivity {
     protected void onResume() {
         super.onResume();
         refreshToolbarAvatar();
+        if (reopenDrawerOnResume && drawerLayout != null && drawerPanel != null) {
+            reopenDrawerOnResume = false;
+            drawerLayout.postDelayed(this::openDrawer, 120);
+        }
+    }
+
+    private void navigateFromDrawer(Intent intent) {
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (now - lastDrawerNavigationAt < 600) {
+            return;
+        }
+        lastDrawerNavigationAt = now;
+        reopenDrawerOnResume = true;
+        closeDrawer();
+        startActivity(intent);
     }
 
     @Override
@@ -300,6 +317,7 @@ public class MainActivity extends BaseActivity {
             stopService(new Intent(this, MessagePollingService.class));
             PreferenceManager.markAccountLoggedOut(userId);
             runOnUiThread(() -> {
+                reopenDrawerOnResume = false;
                 PreferenceManager.clearUserData();
                 Intent intent = new Intent(this, LoginActivity.class);
                 intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
@@ -536,10 +554,8 @@ public class MainActivity extends BaseActivity {
 
             View drawerHeader = findViewById(R.id.drawerHeader);
             if (drawerHeader != null) {
-                drawerHeader.setOnClickListener(v -> {
-                    closeDrawer();
-                    startActivity(new Intent(this, ProfileActivity.class));
-                });
+                drawerHeader.setOnClickListener(v ->
+                        navigateFromDrawer(new Intent(this, ProfileActivity.class)));
             }
 
             if (tvDrawerBind != null) {
@@ -549,26 +565,20 @@ public class MainActivity extends BaseActivity {
 
             View drawerProfile = findViewById(R.id.drawerProfile);
             if (drawerProfile != null) {
-                drawerProfile.setOnClickListener(v -> {
-                    closeDrawer();
-                    startActivity(new Intent(this, ProfileActivity.class));
-                });
+                drawerProfile.setOnClickListener(v ->
+                        navigateFromDrawer(new Intent(this, ProfileActivity.class)));
             }
 
             View drawerQrCode = findViewById(R.id.drawerQrCode);
             if (drawerQrCode != null) {
-                drawerQrCode.setOnClickListener(v -> {
-                    closeDrawer();
-                    startActivity(new Intent(this, QRCodeActivity.class));
-                });
+                drawerQrCode.setOnClickListener(v ->
+                        navigateFromDrawer(new Intent(this, QRCodeActivity.class)));
             }
 
             View drawerFeedback = findViewById(R.id.drawerFeedback);
             if (drawerFeedback != null) {
-                drawerFeedback.setOnClickListener(v -> {
-                    closeDrawer();
-                    startActivity(new Intent(this, FeedbackActivity.class));
-                });
+                drawerFeedback.setOnClickListener(v ->
+                        navigateFromDrawer(new Intent(this, FeedbackActivity.class)));
             }
 
             View drawerClearCache = findViewById(R.id.drawerClearCache);
@@ -594,21 +604,20 @@ public class MainActivity extends BaseActivity {
 
             View drawerDonate = findViewById(R.id.drawerDonate);
             if (drawerDonate != null) {
-                drawerDonate.setOnClickListener(v -> {
-                    closeDrawer();
-                    startActivity(new Intent(this, DonateActivity.class));
-                });
+                drawerDonate.setOnClickListener(v ->
+                        navigateFromDrawer(new Intent(this, DonateActivity.class)));
             }
 
             View drawerAdmin = findViewById(R.id.drawerAdmin);
             if (drawerAdmin != null) {
                 drawerAdmin.setVisibility(PreferenceManager.isAdmin() ? View.VISIBLE : View.GONE);
                 drawerAdmin.setOnClickListener(v -> {
-                    closeDrawer();
                     Intent intent = new Intent(this, cn.zmvip.z888.ui.main.WebViewActivity.class);
                     intent.putExtra("url", "https://888.zmvip.cn/admin");
                     intent.putExtra("title", "管理后台");
-                    startActivity(intent);
+                    intent.putExtra("inject_storage_key", "mm888_token");
+                    intent.putExtra("inject_storage_value", PreferenceManager.getToken());
+                    navigateFromDrawer(intent);
                 });
             }
 
@@ -622,26 +631,20 @@ public class MainActivity extends BaseActivity {
 
             View drawerAccountSettings = findViewById(R.id.drawerAccountSettings);
             if (drawerAccountSettings != null) {
-                drawerAccountSettings.setOnClickListener(v -> {
-                    closeDrawer();
-                    startActivity(new Intent(this, AccountBindingActivity.class));
-                });
+                drawerAccountSettings.setOnClickListener(v ->
+                        navigateFromDrawer(new Intent(this, AccountBindingActivity.class)));
             }
 
             View drawerSettings = findViewById(R.id.drawerSettings);
             if (drawerSettings != null) {
-                drawerSettings.setOnClickListener(v -> {
-                    closeDrawer();
-                    startActivity(new Intent(this, SettingsNewActivity.class));
-                });
+                drawerSettings.setOnClickListener(v ->
+                        navigateFromDrawer(new Intent(this, SettingsNewActivity.class)));
             }
 
             View drawerAbout = findViewById(R.id.drawerAbout);
             if (drawerAbout != null) {
-                drawerAbout.setOnClickListener(v -> {
-                    closeDrawer();
-                    startActivity(new Intent(this, AboutActivity.class));
-                });
+                drawerAbout.setOnClickListener(v ->
+                        navigateFromDrawer(new Intent(this, AboutActivity.class)));
             }
             
             if (toolbar != null) {

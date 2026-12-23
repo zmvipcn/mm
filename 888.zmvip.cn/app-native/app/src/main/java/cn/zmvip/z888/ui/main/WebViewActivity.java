@@ -45,6 +45,9 @@ public class WebViewActivity extends BaseActivity {
     private boolean isMmSso;
     private boolean mmInjected;
     private boolean mmCleared;
+    private String injectStorageKey;
+    private String injectStorageValue;
+    private boolean storageInjected;
     
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -58,6 +61,8 @@ public class WebViewActivity extends BaseActivity {
             currentUrl = url;
             mmToken = getIntent().getStringExtra("mm_token");
             mmUser = getIntent().getStringExtra("mm_user");
+            injectStorageKey = getIntent().getStringExtra("inject_storage_key");
+            injectStorageValue = getIntent().getStringExtra("inject_storage_value");
             isMmSso = url != null && url.startsWith("https://mm.zmvip.cn");
             
             android.util.Log.d("WebViewActivity", "标题: " + title + ", URL: " + url);
@@ -191,6 +196,10 @@ public class WebViewActivity extends BaseActivity {
                     if (isMmSso && !mmInjected && mmToken != null && !mmToken.isEmpty()) {
                         injectMmSession(view);
                     }
+                    if (!storageInjected && injectStorageKey != null && !injectStorageKey.isEmpty()
+                            && injectStorageValue != null && !injectStorageValue.isEmpty()) {
+                        injectStorageSession(view);
+                    }
                 }
 
                 @Override
@@ -226,6 +235,19 @@ public class WebViewActivity extends BaseActivity {
         }
     }
     
+    private void injectStorageSession(WebView view) {
+        try {
+            storageInjected = true;
+            String key = JSONObject.quote(injectStorageKey);
+            String value = JSONObject.quote(injectStorageValue);
+            String js = "(function(){try{localStorage.setItem(" + key + "," + value +
+                    ");window.location.reload();}catch(e){}})();";
+            view.evaluateJavascript(js, null);
+        } catch (Exception e) {
+            android.util.Log.e("WebViewActivity", "注入本地登录态失败", e);
+        }
+    }
+
     private void injectMmSession(WebView view) {
         try {
             mmInjected = true;
