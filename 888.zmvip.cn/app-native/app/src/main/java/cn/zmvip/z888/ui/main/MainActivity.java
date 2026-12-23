@@ -105,7 +105,6 @@ public class MainActivity extends BaseActivity {
     private int currentTabPosition = 0;
     private int currentMoreTabPosition = 0;
     private int currentAddTabPosition = 0;
-    private boolean reopenDrawerOnResume = false;
     private long lastDrawerNavigationAt = 0;
     
     private AppVersion latestVersion;
@@ -189,21 +188,17 @@ public class MainActivity extends BaseActivity {
     protected void onResume() {
         super.onResume();
         refreshToolbarAvatar();
-        if (reopenDrawerOnResume && drawerLayout != null && drawerPanel != null) {
-            reopenDrawerOnResume = false;
-            drawerLayout.postDelayed(this::openDrawer, 120);
-        }
     }
 
     private void navigateFromDrawer(Intent intent) {
         long now = android.os.SystemClock.elapsedRealtime();
-        if (now - lastDrawerNavigationAt < 600) {
+        if (now - lastDrawerNavigationAt < 700) {
             return;
         }
         lastDrawerNavigationAt = now;
-        reopenDrawerOnResume = true;
-        closeDrawer();
+        // 保持抽屉打开，页面返回后直接回到左侧菜单，避免关闭/重开造成二次闪烁
         startActivity(intent);
+        overridePendingTransition(0, 0);
     }
 
     @Override
@@ -317,7 +312,6 @@ public class MainActivity extends BaseActivity {
             stopService(new Intent(this, MessagePollingService.class));
             PreferenceManager.markAccountLoggedOut(userId);
             runOnUiThread(() -> {
-                reopenDrawerOnResume = false;
                 PreferenceManager.clearUserData();
                 Intent intent = new Intent(this, LoginActivity.class);
                 intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);

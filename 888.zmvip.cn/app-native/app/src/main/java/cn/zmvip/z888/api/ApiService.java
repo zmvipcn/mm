@@ -1614,13 +1614,58 @@ public class ApiService {
     }
 
     public static ApiResponse<Map<String, Object>> getHelpDocs(int categoryId) {
+        JsonArray categories = new JsonArray();
+        JsonArray docs = new JsonArray();
+        String today = LocalDate.now().toString();
+        addHelpDoc(categories, docs, 1, "基础使用", 1, "如何添加资产记录",
+                "<p>进入底部「添加」页，选择「添加资产记录」，填写日期、金额和备注后保存即可。</p>", today);
+        addHelpDoc(categories, docs, 1, "基础使用", 2, "如何添加投资记录",
+                "<p>在「添加」页切换到「投资记录」，选择基金经理、产品、类型和金额后提交，等待对方确认。</p>", today);
+        addHelpDoc(categories, docs, 1, "基础使用", 3, "如何查看看板与持仓",
+                "<p>首页顶部可切换「概览 / 持仓 / 做T」，点击卡片可查看详情。</p>", today);
+        addHelpDoc(categories, docs, 2, "账号与安全", 4, "如何切换绑定账号",
+                "<p>点击左上角头像打开菜单，在「快捷切换账号」中选择已绑定账号；也可点击「绑定新账号」。</p>", today);
+        addHelpDoc(categories, docs, 2, "账号与安全", 5, "忘记密码怎么办",
+                "<p>请前往 MM 用户中心找回密码，888 本地不保存密码。</p>", today);
+        addHelpDoc(categories, docs, 2, "账号与安全", 6, "如何进入管理后台",
+                "<p>管理员账号可在左侧菜单点击「管理后台」，普通账号不显示该入口。</p>", today);
+
+        JsonObject out = new JsonObject();
+        out.add("categories", categories);
+        out.add("docs", docs);
         Type type = new TypeToken<ApiResponse<Map<String, Object>>>() {
         }.getType();
-        return gson.fromJson(wrapData(new JsonObject(), envelope(new JsonObject())), type);
+        return gson.fromJson(wrapData(out, envelope(out)), type);
+    }
+
+    private static void addHelpDoc(JsonArray categories, JsonArray docs, int categoryId, String categoryName,
+                                   int docId, String title, String content, String date) {
+        if (categories.size() < categoryId) {
+            JsonObject category = new JsonObject();
+            category.addProperty("id", categoryId);
+            category.addProperty("name", categoryName);
+            category.addProperty("sort_order", categoryId);
+            categories.add(category);
+        }
+        JsonObject doc = new JsonObject();
+        doc.addProperty("id", docId);
+        doc.addProperty("category_id", categoryId);
+        doc.addProperty("category_name", categoryName);
+        doc.addProperty("title", title);
+        doc.addProperty("content", content);
+        doc.addProperty("created_at", date);
+        docs.add(doc);
     }
 
     public static ApiResponse<Object> getDonateInfo() {
-        return simple(failure("暂不支持"));
+        JsonObject data = new JsonObject();
+        data.addProperty("title", "支持逐梦股票复盘");
+        data.addProperty("content", "感谢您的支持！您的鼓励是我们持续维护和优化的动力。\n\n如需打赏，请联系作者或在 MM 用户中心查看相关说明。");
+        data.addProperty("wechat_qr", "");
+        data.addProperty("alipay_qr", "");
+        Type type = new TypeToken<ApiResponse<Object>>() {
+        }.getType();
+        return gson.fromJson(wrapData(data, envelope(data)), type);
     }
 
     // ---------------------------------------------------------------------
