@@ -51,7 +51,6 @@ public class HomeTradingFragment extends Fragment {
     private TTradingPlanAdapter tTradingPlanAdapter;
     private ExecutorService executor;
     private Handler handler;
-    private boolean loaded = false;
 
     @Nullable
     @Override

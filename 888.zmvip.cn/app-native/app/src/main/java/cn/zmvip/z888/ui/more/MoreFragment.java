@@ -148,6 +148,7 @@ public class MoreFragment extends Fragment {
         loadDividendData();
         android.util.Log.d("MoreFragment", "开始加载所有数据...");
         loadAllData();
+        switchTopTab(topTabPosition);
         android.util.Log.d("MoreFragment", "===== onViewCreated 结束 =====");
     }
 
@@ -385,6 +386,9 @@ public class MoreFragment extends Fragment {
 
     public void switchTopTab(int position) {
         topTabPosition = position;
+        if (moreMainContent == null || investFundContainer == null) {
+            return;
+        }
         if (position == 1) {
             if (moreMainContent != null) {
                 moreMainContent.setVisibility(View.GONE);
