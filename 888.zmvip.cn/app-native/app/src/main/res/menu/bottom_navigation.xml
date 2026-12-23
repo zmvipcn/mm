@@ -21,9 +21,4 @@
         android:icon="@drawable/ic_notification"
         android:title="@string/navigation_notifications" />
     
-    <item
-        android:id="@+id/nav_profile"
-        android:icon="@drawable/ic_profile"
-        android:title="@string/navigation_profile" />
-
 </menu>

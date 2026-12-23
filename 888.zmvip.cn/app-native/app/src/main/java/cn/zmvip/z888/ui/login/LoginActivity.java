@@ -339,7 +339,7 @@ public class LoginActivity extends BaseActivity {
                                 StringBuilder copyrightText = new StringBuilder();
                                 String copyrightOwner = finalSettings.get("copyright_owner");
                                 if (copyrightOwner == null || copyrightOwner.isEmpty()) {
-                                    copyrightOwner = "炒股记录管理系统";
+                                    copyrightOwner = "逐梦股票复盘管理系统";
                                 }
                                 copyrightText.append("Copyright © ").append(finalYearRange != null ? finalYearRange : "2024").append(" ").append(copyrightOwner).append(" All Rights Reserved.");
                                 

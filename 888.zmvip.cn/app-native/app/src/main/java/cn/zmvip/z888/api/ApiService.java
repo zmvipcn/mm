@@ -1004,83 +1004,83 @@ public class ApiService {
 
     public static ApiResponse<Map<String, Object>> getPersonalInvestTransfers(String filterDate, String filterProduct,
                                                                               String filterManager, String filterType, int page) throws IOException {
-        String response = get(ApiConfig.API_TRANSFERS + "?page=1&size=1000");
-        JsonObject data = dataOf(response);
-        JsonArray rows = data.has("list") && data.get("list").isJsonArray()
-                ? data.getAsJsonArray("list") : new JsonArray();
-        int myUid = PreferenceManager.getUserId();
-        java.util.LinkedHashSet<String> dates = new java.util.LinkedHashSet<>();
-        java.util.LinkedHashSet<String> products = new java.util.LinkedHashSet<>();
-        List<JsonObject> filtered = new ArrayList<>();
-        for (JsonElement el : rows) {
-            if (!el.isJsonObject()) {
-                continue;
-            }
-            JsonObject row = el.getAsJsonObject();
-            long fromUid = lng(row, "from_uid");
-            long toUid = lng(row, "to_uid");
-            String date = str(row, "transfer_date");
-            String productId = str(row, "product_id");
-            if (!TextUtils.isEmpty(date)) {
-                dates.add(date);
-            }
-            if (!TextUtils.isEmpty(productId)) {
-                products.add(productId);
-            }
-            if (!TextUtils.isEmpty(filterDate) && !filterDate.equals(date)) {
-                continue;
-            }
-            if (!TextUtils.isEmpty(filterProduct) && !filterProduct.equals(productId)) {
-                continue;
-            }
-            if (!TextUtils.isEmpty(filterManager)) {
-                String fm = filterManager.trim();
-                if (!fm.equals(String.valueOf(fromUid)) && !fm.equals(String.valueOf(toUid))) {
-                    continue;
-                }
-            }
-            if ("in".equals(filterType) && toUid != myUid) {
-                continue;
-            }
-            if ("out".equals(filterType) && fromUid != myUid) {
-                continue;
-            }
-            filtered.add(row);
+        StringBuilder url = new StringBuilder(ApiConfig.API_INVEST_SUMMARY);
+        url.append("?page=").append(Math.max(1, page)).append("&size=20");
+        if (!TextUtils.isEmpty(filterDate)) {
+            url.append("&date=").append(URLEncoder.encode(filterDate, "UTF-8"));
         }
-        int pageSize = 20;
-        int total = filtered.size();
+        if (!TextUtils.isEmpty(filterProduct)) {
+            url.append("&product=").append(URLEncoder.encode(filterProduct, "UTF-8"));
+        }
+        if (!TextUtils.isEmpty(filterManager)) {
+            url.append("&manager=").append(URLEncoder.encode(filterManager, "UTF-8"));
+        }
+        if (!TextUtils.isEmpty(filterType)) {
+            url.append("&type=").append(URLEncoder.encode(filterType, "UTF-8"));
+        }
+        String response = get(url.toString());
+        JsonObject data = dataOf(response);
+        JsonArray rows = data.has("transfers") && data.get("transfers").isJsonArray()
+                ? data.getAsJsonArray("transfers") : new JsonArray();
+        JsonArray list = new JsonArray();
+        for (JsonElement el : rows) {
+            if (el.isJsonObject()) {
+                list.add(transferToOld(el.getAsJsonObject()));
+            }
+        }
+
+        int total = (int) lng(data, "total");
+        int pageSize = (int) lng(data, "size");
+        if (pageSize < 1) {
+            pageSize = 20;
+        }
+        int currentPage = (int) lng(data, "page");
+        if (currentPage < 1) {
+            currentPage = Math.max(1, page);
+        }
         int totalPages = (int) Math.ceil(total / (double) pageSize);
         if (totalPages < 1) {
             totalPages = 1;
         }
-        int from = Math.max(0, (page - 1) * pageSize);
-        int to = Math.min(total, from + pageSize);
-        JsonArray list = new JsonArray();
-        for (int i = from; i < to; i++) {
-            list.add(transferToOld(filtered.get(i)));
-        }
 
         JsonObject pagination = new JsonObject();
-        pagination.addProperty("page", page);
-        pagination.addProperty("currentPage", page);
+        pagination.addProperty("page", currentPage);
+        pagination.addProperty("currentPage", currentPage);
         pagination.addProperty("total_pages", totalPages);
         pagination.addProperty("totalPages", totalPages);
         pagination.addProperty("total", total);
-        pagination.addProperty("hasPrev", page > 1);
-        pagination.addProperty("hasNext", page < totalPages);
+        pagination.addProperty("hasPrev", currentPage > 1);
+        pagination.addProperty("hasNext", currentPage < totalPages);
 
-        JsonArray dateArr = new JsonArray();
-        for (String d : dates) {
-            dateArr.add(d);
-        }
         JsonArray productArr = new JsonArray();
-        for (String p : products) {
-            productArr.add(p);
+        if (data.has("all_products") && data.get("all_products").isJsonArray()) {
+            for (JsonElement el : data.getAsJsonArray("all_products")) {
+                if (!el.isJsonObject()) {
+                    continue;
+                }
+                JsonObject product = el.getAsJsonObject();
+                JsonObject item = new JsonObject();
+                item.addProperty("product_id", str(product, "product_id"));
+                productArr.add(item);
+            }
+        }
+        JsonArray managerArr = new JsonArray();
+        if (data.has("all_managers") && data.get("all_managers").isJsonArray()) {
+            for (JsonElement el : data.getAsJsonArray("all_managers")) {
+                if (!el.isJsonObject()) {
+                    continue;
+                }
+                JsonObject manager = el.getAsJsonObject();
+                JsonObject item = new JsonObject();
+                item.addProperty("id", lng(manager, "id"));
+                item.addProperty("real_name", str(manager, "real_name"));
+                managerArr.add(item);
+            }
         }
         JsonObject filterOptions = new JsonObject();
-        filterOptions.add("dates", dateArr);
+        filterOptions.add("dates", new JsonArray());
         filterOptions.add("products", productArr);
-        filterOptions.add("managers", new JsonArray());
+        filterOptions.add("managers", managerArr);
 
         JsonObject out = new JsonObject();
         out.add("transfers", list);

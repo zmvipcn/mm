@@ -572,7 +572,7 @@ func (a *App) investSummary(w http.ResponseWriter, r *http.Request) {
 		AND product_id <> '' ORDER BY product_id`, me)
 	allManagers, _ := a.queryMaps(ctx, `SELECT DISTINCT t.from_uid AS id, COALESCE(mp.real_name, '') AS real_name
 		FROM transfers t LEFT JOIN member_profiles mp ON mp.uid = t.from_uid
-		WHERE t.to_uid = $1 AND t.confirmed = 1 ORDER BY mp.real_name`, me)
+		WHERE t.to_uid = $1 AND t.confirmed = 1 ORDER BY real_name`, me)
 	pendingTransfers, _ := a.queryMaps(ctx, `SELECT t.id, t.from_uid, t.to_uid, t.amount::float8, t.transfer_type,
 		t.transfer_date::text, t.product_id, t.product_name, t.product_type, t.notes, t.confirmed,
 		t.delete_requested, t.delete_requester_id,

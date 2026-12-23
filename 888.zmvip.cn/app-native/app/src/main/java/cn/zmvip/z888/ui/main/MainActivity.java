@@ -47,6 +47,7 @@ import java.util.concurrent.Executors;
 import cn.zmvip.z888.R;
 import cn.zmvip.z888.api.ApiService;
 import cn.zmvip.z888.api.ApiConfig;
+import cn.zmvip.z888.api.ApiClient;
 import cn.zmvip.z888.model.ApiResponse;
 import cn.zmvip.z888.model.AppVersion;
 import cn.zmvip.z888.model.BoundAccount;
@@ -57,10 +58,15 @@ import cn.zmvip.z888.ui.login.LoginActivity;
 import cn.zmvip.z888.ui.more.MoreFragment;
 import cn.zmvip.z888.ui.profile.AboutActivity;
 import cn.zmvip.z888.ui.profile.AccountBindingActivity;
-import cn.zmvip.z888.ui.profile.ProfileFragment;
+import cn.zmvip.z888.ui.profile.DonateActivity;
+import cn.zmvip.z888.ui.profile.FeedbackActivity;
+import cn.zmvip.z888.ui.profile.ProfileActivity;
+import cn.zmvip.z888.ui.profile.QRCodeActivity;
 import cn.zmvip.z888.ui.profile.SettingsNewActivity;
 import cn.zmvip.z888.ui.social.NotificationsActivity;
+import cn.zmvip.z888.service.MessagePollingService;
 import cn.zmvip.z888.utils.AccountSwitcher;
+import cn.zmvip.z888.utils.CacheUtils;
 import cn.zmvip.z888.utils.AvatarUrls;
 import cn.zmvip.z888.utils.PreferenceManager;
 
@@ -94,7 +100,6 @@ public class MainActivity extends BaseActivity {
     private Fragment homeFragment;
     private MoreFragment moreFragment;
     private cn.zmvip.z888.ui.add.AddFragment addFragment;
-    private Fragment profileFragment;
     private Fragment currentFragment;
     private ViewPager2 homeViewPager;
     private int currentTabPosition = 0;
@@ -226,7 +231,7 @@ public class MainActivity extends BaseActivity {
         if (drawerVersion != null) {
             try {
                 String version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
-                drawerVersion.setText("888 v" + version);
+                drawerVersion.setText("逐梦股票复盘 v" + version);
             } catch (Exception ignored) {
             }
         }
@@ -264,8 +269,44 @@ public class MainActivity extends BaseActivity {
 
     private void refreshDrawer() {
         refreshToolbarAvatar();
+        View drawerAdmin = findViewById(R.id.drawerAdmin);
+        if (drawerAdmin != null) {
+            drawerAdmin.setVisibility(PreferenceManager.isAdmin() ? View.VISIBLE : View.GONE);
+        }
         renderDrawerAccounts(parseBoundAccounts(PreferenceManager.getAccountBindings()));
         loadAccountBindings();
+    }
+
+    private void confirmLogout() {
+        new MaterialAlertDialogBuilder(this)
+                .setTitle("退出登录")
+                .setMessage("确定要退出登录吗？")
+                .setPositiveButton("退出", (dialog, which) -> logout())
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
+    private void logout() {
+        final int userId = PreferenceManager.getUserId();
+        Toast.makeText(this, "正在退出…", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            try {
+                ApiService.logout();
+            } catch (Exception e) {
+                e.printStackTrace();
+            }
+            ApiClient.clearCookies();
+            cn.zmvip.z888.ui.main.WebViewActivity.clearMmWebStorage(this);
+            stopService(new Intent(this, MessagePollingService.class));
+            PreferenceManager.markAccountLoggedOut(userId);
+            runOnUiThread(() -> {
+                PreferenceManager.clearUserData();
+                Intent intent = new Intent(this, LoginActivity.class);
+                intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+                startActivity(intent);
+                finish();
+            });
+        }).start();
     }
 
     private void renderDrawerAccounts(List<BoundAccount> accounts) {
@@ -497,7 +538,7 @@ public class MainActivity extends BaseActivity {
             if (drawerHeader != null) {
                 drawerHeader.setOnClickListener(v -> {
                     closeDrawer();
-                    selectNavigationItem(R.id.nav_profile);
+                    startActivity(new Intent(this, ProfileActivity.class));
                 });
             }
 
@@ -510,7 +551,72 @@ public class MainActivity extends BaseActivity {
             if (drawerProfile != null) {
                 drawerProfile.setOnClickListener(v -> {
                     closeDrawer();
-                    selectNavigationItem(R.id.nav_profile);
+                    startActivity(new Intent(this, ProfileActivity.class));
+                });
+            }
+
+            View drawerQrCode = findViewById(R.id.drawerQrCode);
+            if (drawerQrCode != null) {
+                drawerQrCode.setOnClickListener(v -> {
+                    closeDrawer();
+                    startActivity(new Intent(this, QRCodeActivity.class));
+                });
+            }
+
+            View drawerFeedback = findViewById(R.id.drawerFeedback);
+            if (drawerFeedback != null) {
+                drawerFeedback.setOnClickListener(v -> {
+                    closeDrawer();
+                    startActivity(new Intent(this, FeedbackActivity.class));
+                });
+            }
+
+            View drawerClearCache = findViewById(R.id.drawerClearCache);
+            if (drawerClearCache != null) {
+                drawerClearCache.setOnClickListener(v -> {
+                    closeDrawer();
+                    try {
+                        String cacheSize = CacheUtils.getTotalCacheSize();
+                        new MaterialAlertDialogBuilder(this)
+                                .setTitle("清理缓存")
+                                .setMessage("当前缓存 " + cacheSize + "，确定清理吗？")
+                                .setPositiveButton("清理", (dialog, which) -> {
+                                    CacheUtils.clearAllCache();
+                                    Toast.makeText(this, "缓存已清理", Toast.LENGTH_SHORT).show();
+                                })
+                                .setNegativeButton("取消", null)
+                                .show();
+                    } catch (Exception e) {
+                        e.printStackTrace();
+                    }
+                });
+            }
+
+            View drawerDonate = findViewById(R.id.drawerDonate);
+            if (drawerDonate != null) {
+                drawerDonate.setOnClickListener(v -> {
+                    closeDrawer();
+                    startActivity(new Intent(this, DonateActivity.class));
+                });
+            }
+
+            View drawerAdmin = findViewById(R.id.drawerAdmin);
+            if (drawerAdmin != null) {
+                drawerAdmin.setVisibility(PreferenceManager.isAdmin() ? View.VISIBLE : View.GONE);
+                drawerAdmin.setOnClickListener(v -> {
+                    closeDrawer();
+                    Intent intent = new Intent(this, cn.zmvip.z888.ui.main.WebViewActivity.class);
+                    intent.putExtra("url", "https://888.zmvip.cn/admin");
+                    intent.putExtra("title", "管理后台");
+                    startActivity(intent);
+                });
+            }
+
+            View drawerLogout = findViewById(R.id.drawerLogout);
+            if (drawerLogout != null) {
+                drawerLogout.setOnClickListener(v -> {
+                    closeDrawer();
+                    confirmLogout();
                 });
             }
 
@@ -708,7 +814,6 @@ public class MainActivity extends BaseActivity {
             homeFragment = new HomeFragment();
             moreFragment = new MoreFragment();
             addFragment = new cn.zmvip.z888.ui.add.AddFragment();
-            profileFragment = new ProfileFragment();
             android.util.Log.d("MainActivity", "Fragment实例创建完成");
 
             currentMoreTabPosition = "outbound".equals(PreferenceManager.getMoreTopTab()) ? 1 : 0;
@@ -801,9 +906,6 @@ public class MainActivity extends BaseActivity {
                     } else if (itemId == R.id.nav_notifications) {
                         startActivity(new Intent(this, NotificationsActivity.class));
                         return false;
-                    } else if (itemId == R.id.nav_profile) {
-                        selectedFragment = profileFragment;
-                        navKey = "profile";
                     }
 
                     if (selectedFragment == null) {
@@ -841,8 +943,6 @@ public class MainActivity extends BaseActivity {
                     restoredItem = R.id.nav_more;
                 } else if ("add".equals(savedNav)) {
                     restoredItem = R.id.nav_add;
-                } else if ("profile".equals(savedNav)) {
-                    restoredItem = R.id.nav_profile;
                 }
                 if (restoredItem != R.id.nav_home) {
                     bottomNavigation.setSelectedItemId(restoredItem);
@@ -889,9 +989,6 @@ public class MainActivity extends BaseActivity {
         } else if (fragment == moreFragment) {
             llMoreTabs.setVisibility(View.VISIBLE);
             updateMoreTabUI(currentMoreTabPosition);
-        } else if (fragment == profileFragment) {
-            toolbarTitle.setVisibility(View.VISIBLE);
-            toolbarTitle.setText("我");
         }
     }
     

@@ -38,7 +38,7 @@
                     android:layout_height="wrap_content"
                     android:layout_gravity="center"
                     android:layout_marginTop="16dp"
-                    android:text="炒股记录"
+                    android:text="逐梦股票复盘"
                     android:textColor="@color/primary"
                     android:textSize="24sp"
                     android:textStyle="bold" />
@@ -144,7 +144,7 @@
                 android:id="@+id/tvCopyright"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Copyright © 2024-2026 炒股记录管理系统 All Rights Reserved."
+                android:text="Copyright © 2024-2026 逐梦股票复盘管理系统 All Rights Reserved."
                 android:textColor="@android:color/white"
                 android:textSize="12sp"
                 android:alpha="0.8" />
