@@ -80,6 +80,10 @@ public class MoreFragment extends Fragment {
     private TextView tvDividendProfit;
     private TextView tvDividendNetValueTotal;
     private TextView tvDividendInvestorTotal;
+    private LinearLayout layoutFundFlowStats;
+    private TextView tvFundTotalIn;
+    private TextView tvFundTotalOut;
+    private TextView tvFundNetBuy;
 
     private TabLayout tabLayout;
     private RecyclerView rvMyInvestors;
@@ -187,6 +191,10 @@ public class MoreFragment extends Fragment {
         tvDividendProfit = view.findViewById(R.id.tvDividendProfit);
         tvDividendNetValueTotal = view.findViewById(R.id.tvDividendNetValueTotal);
         tvDividendInvestorTotal = view.findViewById(R.id.tvDividendInvestorTotal);
+        layoutFundFlowStats = view.findViewById(R.id.layoutFundFlowStats);
+        tvFundTotalIn = view.findViewById(R.id.tvFundTotalIn);
+        tvFundTotalOut = view.findViewById(R.id.tvFundTotalOut);
+        tvFundNetBuy = view.findViewById(R.id.tvFundNetBuy);
 
         tabLayout = view.findViewById(R.id.tabLayout);
         rvMyInvestors = view.findViewById(R.id.rvMyInvestors);
@@ -280,6 +288,9 @@ public class MoreFragment extends Fragment {
                 rvHoldings.setVisibility(View.GONE);
                 layoutTTrading.setVisibility(View.GONE);
                 layoutHoldingsPlaceholder.setVisibility(View.GONE);
+                if (layoutFundFlowStats != null) {
+                    layoutFundFlowStats.setVisibility(position == 2 ? View.VISIBLE : View.GONE);
+                }
 
                 switch (position) {
                     case 0:
@@ -373,6 +384,7 @@ public class MoreFragment extends Fragment {
         loadInvestRecords();
         loadMyTransfers();
         loadHoldings();
+        loadFundFlowStats();
         android.util.Log.d("MoreFragment", "===== loadAllData 结束 =====");
     }
 
@@ -750,6 +762,35 @@ public class MoreFragment extends Fragment {
                 }
             } catch (Exception e) {
                 android.util.Log.e("MoreFragment", "加载资金记录失败: ", e);
+            }
+        });
+    }
+
+    @SuppressWarnings("unchecked")
+    private void loadFundFlowStats() {
+        executor.execute(() -> {
+            try {
+                ApiResponse<Map<String, Object>> response = ApiService.getFundFlowStats();
+                if (response != null && response.isSuccess() && response.getData() != null) {
+                    Map<String, Object> data = response.getData();
+                    double totalIn = ((Number) data.getOrDefault("total_in", 0)).doubleValue();
+                    double totalOut = ((Number) data.getOrDefault("total_out", 0)).doubleValue();
+                    double netBuy = ((Number) data.getOrDefault("net_buy", 0)).doubleValue();
+                    handler.post(() -> {
+                        if (tvFundTotalIn != null) {
+                            tvFundTotalIn.setText("¥" + FormatUtils.formatMoney(totalIn));
+                        }
+                        if (tvFundTotalOut != null) {
+                            tvFundTotalOut.setText("¥" + FormatUtils.formatMoney(totalOut));
+                        }
+                        if (tvFundNetBuy != null) {
+                            tvFundNetBuy.setText(FormatUtils.formatMoneyWithSign(netBuy));
+                            tvFundNetBuy.setTextColor((int) FormatUtils.getColorByValue(netBuy));
+                        }
+                    });
+                }
+            } catch (Exception e) {
+                android.util.Log.e("MoreFragment", "加载资金统计失败: ", e);
             }
         });
     }

@@ -253,6 +253,7 @@ func (a *App) myStocks(w http.ResponseWriter, r *http.Request) {
 	a.refreshHoldingQuotes(r.Context(), u)
 	rows, err := a.queryMaps(r.Context(), `SELECT us.id, us.stock_code, us.stock_name, us.total_shares::float8,
 		us.avg_cost::float8, us.total_cost::float8, us.is_watchlist, COALESCE(s.current_price, 0)::float8 AS current_price,
+		COALESCE(s.prev_close, 0)::float8 AS prev_close, COALESCE(s.change_amount, 0)::float8 AS change_amount,
 		s.change_percent::float8, (us.total_shares * COALESCE(s.current_price, 0))::float8 AS market_value,
 		(us.total_shares * COALESCE(s.current_price, 0) - us.total_cost)::float8 AS profit,
 		CASE WHEN us.total_cost > 0 THEN (us.total_shares * COALESCE(s.current_price, 0) - us.total_cost) / us.total_cost * 100 ELSE 0 END::float8 AS profit_percent

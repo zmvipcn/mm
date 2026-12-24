@@ -45,6 +45,9 @@ import cn.zmvip.z888.model.ApiResponse;
 import cn.zmvip.z888.model.DailyAsset;
 import cn.zmvip.z888.model.DailyProfitDay;
 import cn.zmvip.z888.model.DailyProfitWeek;
+import cn.zmvip.z888.model.Holding;
+import cn.zmvip.z888.model.TTradingPlan;
+import cn.zmvip.z888.model.TTradingPlansResult;
 import cn.zmvip.z888.model.YearlyProfitItem;
 import cn.zmvip.z888.ui.adapter.AssetAdapter;
 import cn.zmvip.z888.ui.adapter.DailyProfitWeekAdapter;
@@ -61,6 +64,10 @@ public class HomeMineFragment extends Fragment {
     private TextView tvDailyProfitCalendar;
     private TextView tvWeeklyProfit;
     private TextView tvMonthlyProfit;
+    private TextView tvOverviewMarketValue;
+    private TextView tvOverviewHoldingProfit;
+    private TextView tvOverviewCumulativeProfit;
+    private TextView tvOverviewPrincipal;
     private TextView tvMyReturn;
     private TextView tvMyDailyReturn;
     private TextView tvShanghaiReturn;
@@ -199,6 +206,10 @@ public class HomeMineFragment extends Fragment {
             tvDailyProfitCalendar = view.findViewById(R.id.tvDailyProfitCalendar);
             tvWeeklyProfit = view.findViewById(R.id.tvWeeklyProfit);
             tvMonthlyProfit = view.findViewById(R.id.tvMonthlyProfit);
+            tvOverviewMarketValue = view.findViewById(R.id.tvOverviewMarketValue);
+            tvOverviewHoldingProfit = view.findViewById(R.id.tvOverviewHoldingProfit);
+            tvOverviewCumulativeProfit = view.findViewById(R.id.tvOverviewCumulativeProfit);
+            tvOverviewPrincipal = view.findViewById(R.id.tvOverviewPrincipal);
             tvMyReturn = view.findViewById(R.id.tvMyReturn);
             tvMyDailyReturn = view.findViewById(R.id.tvMyDailyReturn);
             tvShanghaiReturn = view.findViewById(R.id.tvShanghaiReturn);
@@ -1059,13 +1070,18 @@ public class HomeMineFragment extends Fragment {
                 }
                 
                 ApiResponse<Map<String, Object>> profitResponse = ApiService.getProfitDetail();
+                double cumulativeProfit = 0;
                 if (profitResponse.isSuccess() && profitResponse.getData() != null) {
+                    cumulativeProfit = calcCumulativeProfit(profitResponse.getData());
+                    final double cumulative = cumulativeProfit;
                     requireActivity().runOnUiThread(() -> {
                         profitDetailData = profitResponse.getData();
                         updateProfitDetailUI(currentProfitTab);
+                        updateOverviewStatsUI(null, null, cumulative, null);
                     });
                 }
-                
+
+                loadOverviewExtras(cumulativeProfit);
                 loadIndices();
             } catch (Exception e) {
                 e.printStackTrace();
@@ -1073,6 +1089,108 @@ public class HomeMineFragment extends Fragment {
         });
     }
     
+    private double calcCumulativeProfit(Map<String, Object> detail) {
+        double total = 0;
+        if (detail == null) {
+            return total;
+        }
+        Object months = detail.get("dailyProfitData");
+        if (months instanceof List) {
+            for (Object item : (List<?>) months) {
+                if (item instanceof Map) {
+                    total += doubleValue(((Map<?, ?>) item).get("profit"));
+                }
+            }
+        }
+        return total;
+    }
+
+    @SuppressWarnings("unchecked")
+    private void loadOverviewExtras(double cumulativeProfit) {
+        try {
+            double marketValue = 0;
+            double holdingProfit = 0;
+            java.util.Set<String> codes = new java.util.HashSet<>();
+
+            ApiResponse<List<Map<String, Object>>> stockResp = ApiService.getHoldings();
+            if (stockResp != null && stockResp.isSuccess() && stockResp.getData() != null) {
+                for (Map<String, Object> item : stockResp.getData()) {
+                    double shares = doubleValue(item.get("total_shares"));
+                    if (shares <= 0) {
+                        continue;
+                    }
+                    double currentPrice = doubleValue(item.get("current_price"));
+                    double value = doubleValue(item.get("market_value"));
+                    if (value == 0) {
+                        value = shares * currentPrice;
+                    }
+                    double profit = doubleValue(item.get("profit"));
+                    marketValue += value;
+                    holdingProfit += profit;
+                    codes.add(normalizeCode(stringValue(item.get("stock_code"))));
+                }
+            }
+
+            ApiResponse<TTradingPlansResult> tResp = ApiService.getTTradingPlans(null, "1");
+            if (tResp != null && tResp.isSuccess() && tResp.getData() != null
+                    && tResp.getData().plans != null) {
+                for (TTradingPlan plan : tResp.getData().plans) {
+                    String code = normalizeCode(plan.stockCode);
+                    if (codes.contains(code)) {
+                        continue;
+                    }
+                    marketValue += plan.positionQty * plan.currentPrice;
+                    holdingProfit += plan.totalProfit;
+                    codes.add(code);
+                }
+            }
+
+            double principal = 0;
+            ApiResponse<Map<String, Object>> fundResp = ApiService.getFundFlowStats();
+            if (fundResp != null && fundResp.isSuccess() && fundResp.getData() != null) {
+                principal = doubleValue(fundResp.getData().get("net_buy"));
+            }
+
+            final double mv = marketValue;
+            final double hp = holdingProfit;
+            final double principalValue = principal;
+            requireActivity().runOnUiThread(() ->
+                    updateOverviewStatsUI(mv, hp, cumulativeProfit, principalValue));
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+
+    private void updateOverviewStatsUI(Double marketValue, Double holdingProfit,
+                                       double cumulativeProfit, Double principal) {
+        if (marketValue != null && tvOverviewMarketValue != null) {
+            tvOverviewMarketValue.setText("¥" + FormatUtils.formatMoney(marketValue));
+        }
+        if (holdingProfit != null && tvOverviewHoldingProfit != null) {
+            tvOverviewHoldingProfit.setText(FormatUtils.formatMoneyWithSign(holdingProfit));
+            tvOverviewHoldingProfit.setTextColor((int) FormatUtils.getColorByValue(holdingProfit));
+        }
+        if (tvOverviewCumulativeProfit != null) {
+            tvOverviewCumulativeProfit.setText(FormatUtils.formatMoneyWithSign(cumulativeProfit));
+            tvOverviewCumulativeProfit.setTextColor((int) FormatUtils.getColorByValue(cumulativeProfit));
+        }
+        if (principal != null && tvOverviewPrincipal != null) {
+            tvOverviewPrincipal.setText("¥" + FormatUtils.formatMoney(principal));
+        }
+    }
+
+    private String normalizeCode(String code) {
+        return code == null ? "" : code.trim().toUpperCase(Locale.ROOT);
+    }
+
+    private String stringValue(Object value) {
+        return value instanceof String ? (String) value : "";
+    }
+
+    private double doubleValue(Object value) {
+        return value instanceof Number ? ((Number) value).doubleValue() : 0;
+    }
+
     private void loadNetChartData(String period) {
         executor.execute(() -> {
             try {

@@ -1304,6 +1304,22 @@ public class ApiService {
         return gson.fromJson(wrapData(dividends, response), type);
     }
 
+    public static ApiResponse<Map<String, Object>> getFundFlowStats() throws IOException {
+        String response = get(ApiConfig.API_FUND_SUMMARY);
+        JsonObject data = dataOf(response);
+        JsonObject stats = data.has("stats") && data.get("stats").isJsonObject()
+                ? data.getAsJsonObject("stats") : new JsonObject();
+        double totalIn = num(stats, "total_in");
+        double totalOut = num(stats, "total_out");
+        JsonObject out = new JsonObject();
+        out.addProperty("total_in", totalIn);
+        out.addProperty("total_out", totalOut);
+        out.addProperty("net_buy", totalIn - totalOut);
+        Type type = new TypeToken<ApiResponse<Map<String, Object>>>() {
+        }.getType();
+        return gson.fromJson(wrapData(out, response), type);
+    }
+
     public static ApiResponse<Map<String, Object>> getMyFundTransfers(String filterDate, String filterProduct,
                                                                       String filterInvestor, String filterType, int page) throws IOException {
         String response = get(ApiConfig.API_TRANSFERS + "?page=" + page + "&size=50");
@@ -1550,10 +1566,13 @@ public class ApiService {
     }
 
     public static ApiResponse<List<Map<String, Object>>> getStockTransactions() throws IOException {
-        String response = get(ApiConfig.API_MY_TRANSACTIONS);
+        String response = get(ApiConfig.API_MY_TRANSACTIONS + "?page=1&size=500");
+        JsonObject data = dataOf(response);
+        JsonArray rows = data.has("list") && data.get("list").isJsonArray()
+                ? data.getAsJsonArray("list") : new JsonArray();
         Type type = new TypeToken<ApiResponse<List<Map<String, Object>>>>() {
         }.getType();
-        return gson.fromJson(response, type);
+        return gson.fromJson(wrapData(rows, response), type);
     }
 
     // ---------------------------------------------------------------------

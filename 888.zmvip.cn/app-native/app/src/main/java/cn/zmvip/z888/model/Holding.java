@@ -10,6 +10,8 @@ public class Holding {
     private double marketValue;
     private double profit;
     private double profitRatio;
+    private double prevClose;
+    private double changeAmount;
     private String source = "";
     private long planId;
     
@@ -96,6 +98,22 @@ public class Holding {
     
     public void setProfitRatio(double profitRatio) {
         this.profitRatio = profitRatio;
+    }
+
+    public double getPrevClose() {
+        return prevClose;
+    }
+
+    public void setPrevClose(double prevClose) {
+        this.prevClose = prevClose;
+    }
+
+    public double getChangeAmount() {
+        return changeAmount;
+    }
+
+    public void setChangeAmount(double changeAmount) {
+        this.changeAmount = changeAmount;
     }
 
     public String getSource() {

@@ -13,6 +13,7 @@ import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -42,6 +43,8 @@ public class HomeHoldingsFragment extends Fragment {
     private TextView tvMarketValue;
     private TextView tvProfit;
     private TextView tvCount;
+    private TextView tvTodayProfit;
+    private TextView tvTotalAsset;
     private TextView tvEmpty;
     private RecyclerView rvHoldings;
 
@@ -61,6 +64,8 @@ public class HomeHoldingsFragment extends Fragment {
         tvMarketValue = view.findViewById(R.id.tvHoldingMarketValue);
         tvProfit = view.findViewById(R.id.tvHoldingProfit);
         tvCount = view.findViewById(R.id.tvHoldingCount);
+        tvTodayProfit = view.findViewById(R.id.tvHoldingTodayProfit);
+        tvTotalAsset = view.findViewById(R.id.tvHoldingTotalAsset);
         tvEmpty = view.findViewById(R.id.tvHoldingEmpty);
         rvHoldings = view.findViewById(R.id.rvHoldings);
 
@@ -137,8 +142,24 @@ public class HomeHoldingsFragment extends Fragment {
                     marketValue += holding.getMarketValue();
                     profit += holding.getProfit();
                 }
+
+                String today = LocalDate.now().toString();
+                List<Map<String, Object>> todayTrades = new ArrayList<>();
+                ApiResponse<List<Map<String, Object>>> txResp = ApiService.getStockTransactions();
+                if (txResp != null && txResp.isSuccess() && txResp.getData() != null) {
+                    for (Map<String, Object> trade : txResp.getData()) {
+                        if (today.equals(stringValue(trade.get("trade_date")))) {
+                            todayTrades.add(trade);
+                        }
+                    }
+                }
+                double todayProfit = calcTodayProfit(byCode, todayTrades);
+                double totalAsset = calcTotalAsset(today, marketValue, todayProfit);
+
                 final double totalMarketValue = marketValue;
                 final double totalProfit = profit;
+                final double totalTodayProfit = todayProfit;
+                final double totalAssetValue = totalAsset;
                 final List<Holding> result = merged;
 
                 if (!isAdded()) {
@@ -152,6 +173,9 @@ public class HomeHoldingsFragment extends Fragment {
                     tvProfit.setText(FormatUtils.formatMoneyWithSign(totalProfit));
                     tvProfit.setTextColor(FormatUtils.getColorByValue(totalProfit));
                     tvCount.setText(String.valueOf(result.size()));
+                    tvTodayProfit.setText(FormatUtils.formatMoneyWithSign(totalTodayProfit));
+                    tvTodayProfit.setTextColor(FormatUtils.getColorByValue(totalTodayProfit));
+                    tvTotalAsset.setText("¥" + FormatUtils.formatMoney(totalAssetValue));
                 });
             } catch (Exception e) {
                 android.util.Log.e("HomeHoldingsFragment", "加载持仓失败", e);
@@ -179,6 +203,8 @@ public class HomeHoldingsFragment extends Fragment {
             profit = marketValue - holding.getCostPrice() * shares;
         }
         holding.setCurrentPrice(currentPrice);
+        holding.setPrevClose(doubleValue(item.get("prev_close")));
+        holding.setChangeAmount(doubleValue(item.get("change_amount")));
         holding.setMarketValue(marketValue);
         holding.setProfit(profit);
         holding.setProfitRatio(doubleValue(item.get("profit_percent")));
@@ -202,6 +228,99 @@ public class HomeHoldingsFragment extends Fragment {
         holding.setProfitRatio(cost > 0 ? plan.totalProfit / cost * 100 : 0);
         holding.setSource("做T");
         return holding;
+    }
+
+    private double calcTodayProfit(Map<String, Holding> byCode, List<Map<String, Object>> trades) {
+        Map<String, Double> buyQty = new HashMap<>();
+        Map<String, Double> sellQty = new HashMap<>();
+        for (Map<String, Object> trade : trades) {
+            String code = normalizeCode(stringValue(trade.get("stock_code")));
+            String type = stringValue(trade.get("trade_type"));
+            double qty = doubleValue(trade.get("shares"));
+            if ("buy".equals(type)) {
+                buyQty.put(code, buyQty.getOrDefault(code, 0.0) + qty);
+            } else if ("sell".equals(type)) {
+                sellQty.put(code, sellQty.getOrDefault(code, 0.0) + qty);
+            }
+        }
+
+        double total = 0;
+        for (Map.Entry<String, Holding> entry : byCode.entrySet()) {
+            Holding holding = entry.getValue();
+            double startShares = holding.getShares()
+                    - buyQty.getOrDefault(entry.getKey(), 0.0)
+                    + sellQty.getOrDefault(entry.getKey(), 0.0);
+            if (startShares > 0) {
+                double change = holding.getChangeAmount();
+                if (change == 0 && holding.getPrevClose() > 0 && holding.getCurrentPrice() > 0) {
+                    change = holding.getCurrentPrice() - holding.getPrevClose();
+                }
+                total += startShares * change;
+            }
+        }
+
+        for (Map<String, Object> trade : trades) {
+            String code = normalizeCode(stringValue(trade.get("stock_code")));
+            String type = stringValue(trade.get("trade_type"));
+            double price = doubleValue(trade.get("trade_price"));
+            double qty = doubleValue(trade.get("shares"));
+            double commission = doubleValue(trade.get("commission"));
+            double stampDuty = doubleValue(trade.get("stamp_duty"));
+            double transferFee = doubleValue(trade.get("transfer_fee"));
+            Holding holding = byCode.get(code);
+            if ("buy".equals(type)) {
+                double current = holding != null ? holding.getCurrentPrice() : price;
+                total += (current - price) * qty - commission - transferFee;
+            } else if ("sell".equals(type)) {
+                double cost = holding != null && holding.getCostPrice() > 0
+                        ? holding.getCostPrice() : price;
+                total += (price - cost) * qty - commission - stampDuty - transferFee;
+            }
+        }
+        return total;
+    }
+
+    @SuppressWarnings("unchecked")
+    private double calcTotalAsset(String today, double marketValue, double todayProfit) throws java.io.IOException {
+        double prevAsset = 0;
+        double latestAsset = 0;
+        ApiResponse<Map<String, Object>> assetResp = ApiService.getAssets(1);
+        if (assetResp != null && assetResp.isSuccess() && assetResp.getData() != null) {
+            Object listRaw = assetResp.getData().get("list");
+            if (listRaw instanceof List) {
+                for (Object item : (List<?>) listRaw) {
+                    if (!(item instanceof Map)) {
+                        continue;
+                    }
+                    Map<String, Object> row = (Map<String, Object>) item;
+                    String date = stringValue(row.get("assetDate"));
+                    if (date.isEmpty()) {
+                        date = stringValue(row.get("asset_date"));
+                    }
+                    double total = doubleValue(row.get("totalAsset"));
+                    if (total == 0) {
+                        total = doubleValue(row.get("total_asset"));
+                    }
+                    if (total <= 0) {
+                        continue;
+                    }
+                    if (latestAsset == 0) {
+                        latestAsset = total;
+                    }
+                    if (!date.isEmpty() && date.compareTo(today) < 0) {
+                        prevAsset = total;
+                        break;
+                    }
+                }
+            }
+        }
+        if (prevAsset > 0) {
+            return prevAsset + todayProfit;
+        }
+        if (latestAsset > 0) {
+            return latestAsset;
+        }
+        return marketValue + todayProfit;
     }
 
     private String normalizeCode(String code) {
