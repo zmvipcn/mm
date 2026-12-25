@@ -145,16 +145,22 @@ public class TTradingDetailActivity extends BaseActivity {
         tvSummary.setText(String.format(Locale.CHINA, "当前价 ¥%s · 持仓 %d 股 · 成本 ¥%s\n已实现 ¥%s · 浮动 ¥%s",
                 trim(plan.currentPrice), plan.positionQty, trim(plan.avgCost),
                 signed(plan.realizedProfit), signed(plan.unrealizedProfit)));
-        String side = "buy".equals(plan.nextSide) ? "买" : "sell".equals(plan.nextSide) ? "卖" : "—";
         StringBuilder suggest = new StringBuilder();
         String lastDate = plan.lastTradeDate == null || plan.lastTradeDate.isEmpty() ? "—" : plan.lastTradeDate;
         suggest.append("最近成交 ").append(lastDate).append(" ¥").append(trim(plan.lastTradePrice));
-        suggest.append(" · 下次建议：").append(side).append(" ¥").append(trim(plan.nextPrice));
-        if (plan.suggestBuy > 0 && !"buy".equals(plan.nextSide)) {
-            suggest.append(" · 买 ¥").append(trim(plan.suggestBuy));
-        }
-        if (plan.suggestSell > 0 && !"sell".equals(plan.nextSide)) {
-            suggest.append(" · 卖 ¥").append(trim(plan.suggestSell));
+        suggest.append(" · 下次建议：");
+        double ratio = plan.ratio / 100.0;
+        if (ratio > 0 && ratio < 10) {
+            boolean grid = "grid".equals(plan.suggestMode);
+            double buy1 = plan.suggestBuy;
+            double sell1 = plan.suggestSell;
+            double buy2 = buy1 > 0 ? (grid ? buy1 / (1 + ratio) : buy1 * (1 - ratio)) : 0;
+            double sell2 = sell1 > 0 ? (grid ? sell1 * (1 + ratio) : sell1 * (1 + ratio)) : 0;
+            suggest.append(String.format(Locale.CHINA, "买一 ¥%s · 卖一 ¥%s · 买二 ¥%s · 卖二 ¥%s",
+                    trim(buy1), trim(sell1), trim(buy2), trim(sell2)));
+        } else {
+            String side = "buy".equals(plan.nextSide) ? "买一" : "sell".equals(plan.nextSide) ? "卖一" : "—";
+            suggest.append(String.format(Locale.CHINA, "%s ¥%s", side, trim(plan.nextPrice)));
         }
         tvSuggest.setText(suggest.toString());
         if (plan.note == null || plan.note.trim().isEmpty()) {

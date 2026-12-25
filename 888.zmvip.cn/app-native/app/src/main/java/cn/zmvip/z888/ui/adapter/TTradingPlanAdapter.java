@@ -61,13 +61,12 @@ public class TTradingPlanAdapter extends RecyclerView.Adapter<TTradingPlanAdapte
                 plan.stockCode == null ? "" : plan.stockCode, trim(plan.ratio), mode));
         holder.tvSummary.setText(String.format(Locale.CHINA, "当前价 ¥%s · 持仓 %d 股 · 成本 ¥%s",
                 trim(plan.currentPrice), plan.positionQty, trim(plan.avgCost)));
-        String side = "buy".equals(plan.nextSide) ? "买一" : "sell".equals(plan.nextSide) ? "卖一" : "—";
         StringBuilder suggest = new StringBuilder();
         if (plan.lastTradeDate != null && !plan.lastTradeDate.isEmpty()) {
             suggest.append("最近成交 ").append(shortDate(plan.lastTradeDate))
                     .append(" ¥").append(trim(plan.lastTradePrice)).append("\n");
         }
-        suggest.append(String.format(Locale.CHINA, "下次建议：%s ¥%s", side, trim(plan.nextPrice)));
+        suggest.append("下次建议：");
         double ratio = plan.ratio / 100.0;
         if (ratio > 0 && ratio < 10) {
             boolean grid = "grid".equals(plan.suggestMode);
@@ -75,8 +74,11 @@ public class TTradingPlanAdapter extends RecyclerView.Adapter<TTradingPlanAdapte
             double sell1 = plan.suggestSell;
             double buy2 = buy1 > 0 ? (grid ? buy1 / (1 + ratio) : buy1 * (1 - ratio)) : 0;
             double sell2 = sell1 > 0 ? (grid ? sell1 * (1 + ratio) : sell1 * (1 + ratio)) : 0;
-            suggest.append(String.format(Locale.CHINA, "\n买一 ¥%s · 卖一 ¥%s", trim(buy1), trim(sell1)));
-            suggest.append(String.format(Locale.CHINA, "\n买二 ¥%s · 卖二 ¥%s", trim(buy2), trim(sell2)));
+            suggest.append(String.format(Locale.CHINA, "买一 ¥%s · 卖一 ¥%s · 买二 ¥%s · 卖二 ¥%s",
+                    trim(buy1), trim(sell1), trim(buy2), trim(sell2)));
+        } else {
+            String side = "buy".equals(plan.nextSide) ? "买一" : "sell".equals(plan.nextSide) ? "卖一" : "—";
+            suggest.append(String.format(Locale.CHINA, "%s ¥%s", side, trim(plan.nextPrice)));
         }
         holder.tvSuggest.setText(suggest.toString());
         holder.tvProfit.setText(String.format(Locale.CHINA, "已实现 ¥%s · 浮动 ¥%s · 合计 ¥%s",
