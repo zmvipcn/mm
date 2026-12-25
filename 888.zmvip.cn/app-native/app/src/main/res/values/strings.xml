@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">逐梦股票复盘</string>
+    <string name="app_name">MM股票复盘</string>
     
     <string name="navigation_home">首页</string>
     <string name="navigation_more">投资管理</string>

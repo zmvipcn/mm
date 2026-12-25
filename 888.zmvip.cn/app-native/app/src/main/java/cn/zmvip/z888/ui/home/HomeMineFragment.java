@@ -84,6 +84,9 @@ public class HomeMineFragment extends Fragment {
     private TextView tvChuangyeName;
     private TextView tvChuangyePrice;
     private TextView tvChuangyeChange;
+    private TextView tvBeijingName;
+    private TextView tvBeijingPrice;
+    private TextView tvBeijingChange;
     private LineChart netValueChart;
     private LineChart chartReturnRate;
     private RecyclerView rvAssets;
@@ -98,6 +101,7 @@ public class HomeMineFragment extends Fragment {
     private TextView tvAssetTotalPages;
     private TextView tvAssetGoPage;
     private TextView tvAssetNextPage;
+    private TextView tvMoreAssets;
     private RecyclerView rvMonthProfit;
     private RecyclerView rvYearProfit;
     private RecyclerView rvDayCalendarWeeks;
@@ -230,6 +234,7 @@ public class HomeMineFragment extends Fragment {
             tvAssetTotalPages = view.findViewById(R.id.tvAssetTotalPages);
             tvAssetGoPage = view.findViewById(R.id.tvAssetGoPage);
             tvAssetNextPage = view.findViewById(R.id.tvAssetNextPage);
+            tvMoreAssets = view.findViewById(R.id.tvMoreAssets);
             rvMonthProfit = view.findViewById(R.id.rvMonthProfit);
             rvYearProfit = view.findViewById(R.id.rvYearProfit);
             rvDayCalendarWeeks = view.findViewById(R.id.rvDayCalendarWeeks);
@@ -249,6 +254,9 @@ public class HomeMineFragment extends Fragment {
             tvChuangyeName = view.findViewById(R.id.tvChuangyeName);
             tvChuangyePrice = view.findViewById(R.id.tvChuangyePrice);
             tvChuangyeChange = view.findViewById(R.id.tvChuangyeChange);
+            tvBeijingName = view.findViewById(R.id.tvBeijingName);
+            tvBeijingPrice = view.findViewById(R.id.tvBeijingPrice);
+            tvBeijingChange = view.findViewById(R.id.tvBeijingChange);
         } catch (Exception e) {
             android.util.Log.e("HomeMineFragment", "initViews异常", e);
         }
@@ -1009,6 +1017,15 @@ public class HomeMineFragment extends Fragment {
         assetAdapter = new AssetAdapter();
         rvAssets.setLayoutManager(new LinearLayoutManager(requireContext()));
         rvAssets.setAdapter(assetAdapter);
+        if (tvMoreAssets != null) {
+            tvMoreAssets.setOnClickListener(v -> {
+                try {
+                    startActivity(new android.content.Intent(requireContext(), AssetRecordsActivity.class));
+                } catch (Exception e) {
+                    e.printStackTrace();
+                }
+            });
+        }
         
         assetAdapter.setOnItemLongClickListener((asset, position) -> {
             showDeleteConfirmDialog(asset, position);
@@ -1395,7 +1412,12 @@ public class HomeMineFragment extends Fragment {
             tvMonthlyProfit.setText(FormatUtils.formatMoneyWithSign(monthlyProfit));
             tvMonthlyProfit.setTextColor((int) FormatUtils.getColorByValue(monthlyProfit));
             
-            assetAdapter.setData(assets);
+            java.util.List<DailyAsset> homeAssets = assets.size() > 6
+                    ? new java.util.ArrayList<>(assets.subList(0, 6)) : assets;
+            assetAdapter.setData(homeAssets);
+            if (tvMoreAssets != null) {
+                tvMoreAssets.setText(totalCount > 6 ? "点击查看更多资产记录（共 " + totalCount + " 条）" : "点击查看更多资产记录");
+            }
             
             updatePaginationUI();
         } catch (Exception e) {
@@ -1607,7 +1629,7 @@ public class HomeMineFragment extends Fragment {
             }
             
             if (llAssetPagination != null) {
-                llAssetPagination.setVisibility(totalPages > 1 ? View.VISIBLE : View.GONE);
+                llAssetPagination.setVisibility(View.GONE);
             }
         } catch (Exception e) {
             e.printStackTrace();
@@ -1874,6 +1896,11 @@ public class HomeMineFragment extends Fragment {
         Map<String, Object> cyIndex = indices.get("sz399006");
         if (cyIndex != null) {
             updateIndexItem(tvChuangyeName, tvChuangyePrice, tvChuangyeChange, cyIndex);
+        }
+
+        Map<String, Object> bjIndex = indices.get("bj899050");
+        if (bjIndex != null) {
+            updateIndexItem(tvBeijingName, tvBeijingPrice, tvBeijingChange, bjIndex);
         }
     }
     

@@ -76,7 +76,8 @@ func (a *App) overview(w http.ResponseWriter, r *http.Request) {
 	latestNet, _ := a.queryOne(ctx, `SELECT value_date::text, net_value::float8, total_asset::float8, daily_change::float8
 		FROM net_values WHERE uid = $1 ORDER BY value_date DESC LIMIT 1`, u)
 	indices, _ := a.queryOne(ctx, `SELECT index_date::text, shanghai_index::float8, shanghai_change::float8,
-		shenzhen_index::float8, shenzhen_change::float8, chinext_index::float8, chinext_change::float8
+		shenzhen_index::float8, shenzhen_change::float8, chinext_index::float8, chinext_change::float8,
+		beijing_index::float8, beijing_change::float8
 		FROM stock_indices ORDER BY index_date DESC LIMIT 1`)
 	var unread int64
 	_ = a.pool.QueryRow(ctx, `SELECT COUNT(*) FROM notifications WHERE uid = $1 AND is_read = 0`, u).Scan(&unread)
@@ -90,12 +91,13 @@ func (a *App) overview(w http.ResponseWriter, r *http.Request) {
 		FROM user_stocks us LEFT JOIN stocks s ON s.stock_code = us.stock_code
 		WHERE us.uid = $1 AND us.is_watchlist = 0 ORDER BY us.updated_at DESC LIMIT 10`, u)
 	ok(w, map[string]any{
-		"latest_asset":  latestAsset,
-		"latest_net":    latestNet,
-		"indices":       indices,
-		"unread":        unread,
-		"notifications": notes,
-		"my_stocks":     myStocks,
+		"latest_asset":   latestAsset,
+		"latest_net":     latestNet,
+		"indices":        indices,
+		"unread":         unread,
+		"notifications":  notes,
+		"my_stocks":      myStocks,
+		"available_cash": a.availableCashForUser(ctx, u),
 	})
 }
 
@@ -268,7 +270,8 @@ func (a *App) myStocks(w http.ResponseWriter, r *http.Request) {
 
 func (a *App) stockIndices(w http.ResponseWriter, r *http.Request) {
 	rows, err := a.queryMaps(r.Context(), `SELECT id, index_date::text, shanghai_index::float8, shanghai_change::float8,
-		shenzhen_index::float8, shenzhen_change::float8, chinext_index::float8, chinext_change::float8
+		shenzhen_index::float8, shenzhen_change::float8, chinext_index::float8, chinext_change::float8,
+		beijing_index::float8, beijing_change::float8
 		FROM stock_indices ORDER BY index_date DESC LIMIT 120`)
 	if err != nil {
 		fail(w, 500, 500, "读取指数失败")
@@ -577,6 +580,12 @@ func (a *App) adminConfirmTransfer(w http.ResponseWriter, r *http.Request) {
 	}
 	_, _ = a.pool.Exec(r.Context(), `UPDATE transfers SET confirmed = 1, confirmed_by_from = 1, confirmed_by_to = 1,
 		confirmed_at = NOW(), updated_at = NOW() WHERE id = $1`, id)
+	var fromUID int64
+	var transferDate string
+	if err := a.pool.QueryRow(r.Context(), `SELECT from_uid, transfer_date::text FROM transfers WHERE id = $1`, id).
+		Scan(&fromUID, &transferDate); err == nil {
+		a.recomputeAvailableCash(r.Context(), fromUID, transferDate)
+	}
 	ok(w, map[string]any{"ok": true})
 }
 

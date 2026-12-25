@@ -224,6 +224,11 @@
             android:name=".ui.more.FundDetailActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
+            android:name=".ui.home.AssetRecordsActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
             
         <activity
             android:name=".ui.more.FundProductsActivity"

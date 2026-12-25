@@ -40,6 +40,7 @@ func main() {
 	app := api.New(cfg, pool)
 	app.StartFundNoticeWorker(ctx)
 	app.StartIndexWorker(ctx)
+	app.StartAvailableCashWorker(ctx)
 	srv := &http.Server{
 		Addr:              cfg.Addr,
 		Handler:           app.Router(),

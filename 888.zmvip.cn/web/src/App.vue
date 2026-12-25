@@ -1341,6 +1341,23 @@ async function removeAsset(row: AssetRow) {
   }
 }
 
+async function editAssetCash(row: AssetRow) {
+  const input = window.prompt(`调整 ${row.asset_date} 的可用资金`, Number(row.cash || 0).toFixed(2))
+  if (input === null) return
+  const cash = Number(input)
+  if (Number.isNaN(cash) || cash < 0) {
+    assetMessage.value = '请输入有效的可用资金'
+    return
+  }
+  try {
+    const res = await api.setAssetCash({ asset_date: row.asset_date, cash })
+    assetMessage.value = res.message
+    await loadView('assets')
+  } catch (err) {
+    assetMessage.value = messageOf(err)
+  }
+}
+
 function applySettings(value: StockSettings) {
   settings.value = value
   settingsForm.default_commission = String(value.default_commission)
@@ -1982,6 +1999,7 @@ onMounted(loadMe)
               <div><span>上证指数</span><strong>{{ money(overview.indices.shanghai_index) }}</strong><small :class="tone(overview.indices.shanghai_change)">{{ signedPercent(overview.indices.shanghai_change) }}</small></div>
               <div><span>深证成指</span><strong>{{ money(overview.indices.shenzhen_index) }}</strong><small :class="tone(overview.indices.shenzhen_change)">{{ signedPercent(overview.indices.shenzhen_change) }}</small></div>
               <div><span>创业板指</span><strong>{{ money(overview.indices.chinext_index) }}</strong><small :class="tone(overview.indices.chinext_change)">{{ signedPercent(overview.indices.chinext_change) }}</small></div>
+              <div><span>北证50</span><strong>{{ money(overview.indices.beijing_index) }}</strong><small :class="tone(overview.indices.beijing_change)">{{ signedPercent(overview.indices.beijing_change) }}</small></div>
             </div>
             <p v-else class="empty">暂无指数数据</p>
           </div>
@@ -2056,18 +2074,19 @@ onMounted(loadMe)
           </div>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>日期</th><th>总资产</th><th>净值</th><th>日盈亏</th><th>日收益率</th><th>上证指数</th><th>操作</th></tr></thead>
+              <thead><tr><th>日期</th><th>总资产</th><th>可用资金</th><th>净值</th><th>日盈亏</th><th>日收益率</th><th>上证指数</th><th>操作</th></tr></thead>
               <tbody>
                 <tr v-for="row in pagedAssets" :key="row.id">
                   <td>{{ row.asset_date }}</td>
                   <td>¥{{ money(row.total_asset) }}</td>
+                  <td>{{ row.cash > 0 ? '¥' + money(row.cash) : '-' }}</td>
                   <td>{{ Number(row.net_value).toFixed(5) }}</td>
                   <td :class="tone(row.daily_profit)">{{ signedMoney(row.daily_profit) }}</td>
                   <td :class="tone(row.daily_rate)">{{ signedPercent(row.daily_rate) }}</td>
                   <td :class="tone(row.shanghai_change)">{{ signedPercent(row.shanghai_change) }}</td>
-                  <td><button class="text-button danger" type="button" @click="removeAsset(row)">删除</button></td>
+                  <td><button class="text-button" type="button" @click="editAssetCash(row)">编辑资金</button><button class="text-button danger" type="button" @click="removeAsset(row)">删除</button></td>
                 </tr>
-                <tr v-if="!assets.length"><td colspan="7" class="empty">暂无资产记录</td></tr>
+                <tr v-if="!assets.length"><td colspan="8" class="empty">暂无资产记录</td></tr>
               </tbody>
             </table>
           </div>
@@ -2243,6 +2262,7 @@ onMounted(loadMe)
           <article v-for="row in indices.slice(0, 1)" :key="row.id" class="stat-card"><span>上证指数</span><strong>{{ money(row.shanghai_index) }}</strong><small :class="tone(row.shanghai_change)">{{ signedPercent(row.shanghai_change) }}</small></article>
           <article v-for="row in indices.slice(0, 1)" :key="`s-${row.id}`" class="stat-card"><span>深证成指</span><strong>{{ money(row.shenzhen_index) }}</strong><small :class="tone(row.shenzhen_change)">{{ signedPercent(row.shenzhen_change) }}</small></article>
           <article v-for="row in indices.slice(0, 1)" :key="`c-${row.id}`" class="stat-card"><span>创业板指</span><strong>{{ money(row.chinext_index) }}</strong><small :class="tone(row.chinext_change)">{{ signedPercent(row.chinext_change) }}</small></article>
+          <article v-for="row in indices.slice(0, 1)" :key="`b-${row.id}`" class="stat-card"><span>北证50</span><strong>{{ money(row.beijing_index) }}</strong><small :class="tone(row.beijing_change)">{{ signedPercent(row.beijing_change) }}</small></article>
         </div>
         <div class="panel">
           <div class="panel-head"><div><p class="eyebrow">MY POSITIONS</p><h2>我的持仓</h2></div></div>
@@ -3221,8 +3241,8 @@ onMounted(loadMe)
         </div>
 
         <div v-else-if="adminTab === 'indices'" class="panel">
-          <div class="panel-head"><div><p class="eyebrow">INDICES</p><h2>指数管理</h2><p class="empty">上证、深证、创业板指数由系统在市场开盘后自动获取，无需手动填写。</p></div><button class="button primary" type="button" @click="adminFetchIndex">立即获取</button></div>
-          <div class="table-wrap"><table><thead><tr><th>日期</th><th>上证</th><th>上证涨跌</th><th>深证</th><th>深证涨跌</th><th>创业板</th><th>创业板涨跌</th></tr></thead><tbody>
+          <div class="panel-head"><div><p class="eyebrow">INDICES</p><h2>指数管理</h2><p class="empty">上证、深证、创业板、北证50指数由系统在市场开盘后自动获取，无需手动填写。</p></div><button class="button primary" type="button" @click="adminFetchIndex">立即获取</button></div>
+          <div class="table-wrap"><table><thead><tr><th>日期</th><th>上证</th><th>上证涨跌</th><th>深证</th><th>深证涨跌</th><th>创业板</th><th>创业板涨跌</th><th>北证50</th><th>北证涨跌</th></tr></thead><tbody>
             <tr v-for="row in adminIndices" :key="row.id">
               <td>{{ row.index_date }}</td>
               <td>{{ money(row.shanghai_index) }}</td>
@@ -3231,8 +3251,10 @@ onMounted(loadMe)
               <td :class="tone(row.shenzhen_change)">{{ signedPercent(row.shenzhen_change) }}</td>
               <td>{{ money(row.chinext_index) }}</td>
               <td :class="tone(row.chinext_change)">{{ signedPercent(row.chinext_change) }}</td>
+              <td>{{ money(row.beijing_index) }}</td>
+              <td :class="tone(row.beijing_change)">{{ signedPercent(row.beijing_change) }}</td>
             </tr>
-            <tr v-if="!adminIndices.length"><td colspan="7" class="empty">暂无指数数据</td></tr>
+            <tr v-if="!adminIndices.length"><td colspan="9" class="empty">暂无指数数据</td></tr>
           </tbody></table></div>
         </div>
 

@@ -45,7 +45,9 @@ public class HomeHoldingsFragment extends Fragment {
     private TextView tvCount;
     private TextView tvTodayProfit;
     private TextView tvTotalAsset;
+    private TextView tvAvailable;
     private TextView tvEmpty;
+    private volatile double lastAvailableCash = 0;
     private RecyclerView rvHoldings;
 
     private HoldingAdapter adapter;
@@ -66,6 +68,7 @@ public class HomeHoldingsFragment extends Fragment {
         tvCount = view.findViewById(R.id.tvHoldingCount);
         tvTodayProfit = view.findViewById(R.id.tvHoldingTodayProfit);
         tvTotalAsset = view.findViewById(R.id.tvHoldingTotalAsset);
+        tvAvailable = view.findViewById(R.id.tvHoldingAvailable);
         tvEmpty = view.findViewById(R.id.tvHoldingEmpty);
         rvHoldings = view.findViewById(R.id.rvHoldings);
 
@@ -134,7 +137,15 @@ public class HomeHoldingsFragment extends Fragment {
                     }
                 }
 
-                merged.sort((a, b) -> Double.compare(b.getMarketValue(), a.getMarketValue()));
+                // 需求：普通持仓排在前面，做T持仓排在后面；同类按市值降序
+                merged.sort((a, b) -> {
+                    boolean aT = a.getPlanId() > 0 || (a.getSource() != null && a.getSource().contains("做T"));
+                    boolean bT = b.getPlanId() > 0 || (b.getSource() != null && b.getSource().contains("做T"));
+                    if (aT != bT) {
+                        return aT ? 1 : -1;
+                    }
+                    return Double.compare(b.getMarketValue(), a.getMarketValue());
+                });
 
                 double marketValue = 0;
                 double profit = 0;
@@ -175,6 +186,9 @@ public class HomeHoldingsFragment extends Fragment {
                     tvCount.setText(String.valueOf(result.size()));
                     tvTodayProfit.setText(FormatUtils.formatMoneyWithSign(totalTodayProfit));
                     tvTodayProfit.setTextColor(FormatUtils.getColorByValue(totalTodayProfit));
+                    if (tvAvailable != null) {
+                        tvAvailable.setText("¥" + FormatUtils.formatMoney(lastAvailableCash));
+                    }
                     tvTotalAsset.setText("¥" + FormatUtils.formatMoney(totalAssetValue));
                 });
             } catch (Exception e) {
@@ -282,8 +296,7 @@ public class HomeHoldingsFragment extends Fragment {
 
     @SuppressWarnings("unchecked")
     private double calcTotalAsset(String today, double marketValue, double todayProfit) throws java.io.IOException {
-        double prevAsset = 0;
-        double latestAsset = 0;
+        double latestCash = -1;
         ApiResponse<Map<String, Object>> assetResp = ApiService.getAssets(1);
         if (assetResp != null && assetResp.isSuccess() && assetResp.getData() != null) {
             Object listRaw = assetResp.getData().get("list");
@@ -293,34 +306,17 @@ public class HomeHoldingsFragment extends Fragment {
                         continue;
                     }
                     Map<String, Object> row = (Map<String, Object>) item;
-                    String date = stringValue(row.get("assetDate"));
-                    if (date.isEmpty()) {
-                        date = stringValue(row.get("asset_date"));
-                    }
-                    double total = doubleValue(row.get("totalAsset"));
-                    if (total == 0) {
-                        total = doubleValue(row.get("total_asset"));
-                    }
-                    if (total <= 0) {
-                        continue;
-                    }
-                    if (latestAsset == 0) {
-                        latestAsset = total;
-                    }
-                    if (!date.isEmpty() && date.compareTo(today) < 0) {
-                        prevAsset = total;
-                        break;
-                    }
+                    latestCash = doubleValue(row.get("cash"));
+                    break;
                 }
             }
         }
-        if (prevAsset > 0) {
-            return prevAsset + todayProfit;
+        if (latestCash < 0) {
+            latestCash = 0;
         }
-        if (latestAsset > 0) {
-            return latestAsset;
-        }
-        return marketValue + todayProfit;
+        lastAvailableCash = latestCash > 0 ? latestCash : 0;
+        // 需求：持仓总资产 = 总市值 + 可用资金
+        return marketValue + lastAvailableCash;
     }
 
     private String normalizeCode(String code) {

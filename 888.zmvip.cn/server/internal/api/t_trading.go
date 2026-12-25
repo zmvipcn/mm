@@ -113,6 +113,8 @@ func (a *App) loadTTrades(ctx context.Context, planID int64) ([]tTradingTrade, e
 func calcTPlan(p *tTradingPlan, trades []tTradingTrade) {
 	var buyQty float64
 	var buyCost float64
+	var sellNet float64
+	var dividendNet float64
 	realized := 0.0
 	for i := range trades {
 		t := &trades[i]
@@ -124,6 +126,7 @@ func calcTPlan(p *tTradingPlan, trades []tTradingTrade) {
 		case "dividend":
 			t.RealizedProfit = round2(t.Price*float64(t.Qty) - t.Fee)
 			realized += t.RealizedProfit
+			dividendNet += t.Price*float64(t.Qty) - t.Fee
 		default:
 			avg := 0.0
 			if buyQty > 0 {
@@ -131,6 +134,7 @@ func calcTPlan(p *tTradingPlan, trades []tTradingTrade) {
 			}
 			t.RealizedProfit = round2((t.Price-avg)*float64(t.Qty) - t.Fee)
 			realized += t.RealizedProfit
+			sellNet += t.Price*float64(t.Qty) - t.Fee
 		}
 	}
 	position := int(buyQty)
@@ -147,8 +151,21 @@ func calcTPlan(p *tTradingPlan, trades []tTradingTrade) {
 	}
 	p.PositionQty = position
 	p.RealizedProfit = round2(realized)
-	if p.AvgCost > 0 {
-		p.Unrealized = round2((p.CurrentPrice - p.AvgCost) * float64(position))
+
+	// 成本价（摊薄）：买入成本扣除已卖出净额与股息后，摊到当前持仓上，
+	// 使做T已实现收益体现在持仓成本中（与券商“摊薄成本”一致）。
+	trueAvg := 0.0
+	if buyQty > 0 {
+		trueAvg = buyCost / buyQty
+	}
+	if position > 0 {
+		diluted := (buyCost - sellNet - dividendNet) / float64(position)
+		p.AvgCost = round4(diluted)
+	} else {
+		p.AvgCost = 0
+	}
+	if trueAvg > 0 {
+		p.Unrealized = round2((p.CurrentPrice - trueAvg) * float64(position))
 	}
 	p.TotalProfit = round2(p.RealizedProfit + p.Unrealized)
 

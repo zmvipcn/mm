@@ -131,6 +131,17 @@ public class AddFragment extends Fragment {
         layoutAsset = view.findViewById(R.id.layoutAsset);
         layoutStockTrade = view.findViewById(R.id.layoutStockTrade);
         layoutTransfer = view.findViewById(R.id.layoutTransfer);
+        View editCash = view.findViewById(R.id.tvEditCash);
+        if (editCash != null) {
+            editCash.setOnClickListener(v -> {
+                try {
+                    startActivity(new android.content.Intent(requireContext(),
+                            cn.zmvip.z888.ui.home.AssetRecordsActivity.class));
+                } catch (Exception e) {
+                    e.printStackTrace();
+                }
+            });
+        }
         etAssetDate = view.findViewById(R.id.etAssetDate);
         etTotalAsset = view.findViewById(R.id.etTotalAsset);
         rgTransferType = view.findViewById(R.id.rgTransferType);
@@ -177,6 +188,7 @@ public class AddFragment extends Fragment {
         btnSaveStock.setOnClickListener(v -> saveStockTrade());
         btnStockFeeSettings.setOnClickListener(v -> showFeeSettingsDialog());
         etStockDate.setOnClickListener(v -> showStockDatePicker());
+        setupTradeSteppers(view);
         setupStockSearch();
         rgStockTradeType.setOnCheckedChangeListener((group, checkedId) -> {
             if (checkedId == R.id.rbStockSell) {
@@ -201,6 +213,76 @@ public class AddFragment extends Fragment {
             }
         });
         etProduct.setOnClickListener(v -> showProductPicker());
+    }
+
+    private void setupTradeSteppers(View view) {
+        View priceMinus = view.findViewById(R.id.tvStockPriceMinus);
+        View pricePlus = view.findViewById(R.id.tvStockPricePlus);
+        View sharesMinus = view.findViewById(R.id.tvStockSharesMinus);
+        View sharesPlus = view.findViewById(R.id.tvStockSharesPlus);
+        if (priceMinus != null) {
+            priceMinus.setOnClickListener(v -> adjustTradePrice(-0.01));
+        }
+        if (pricePlus != null) {
+            pricePlus.setOnClickListener(v -> adjustTradePrice(0.01));
+        }
+        if (sharesMinus != null) {
+            sharesMinus.setOnClickListener(v -> adjustTradeShares(-100));
+        }
+        if (sharesPlus != null) {
+            sharesPlus.setOnClickListener(v -> adjustTradeShares(100));
+        }
+        LinearLayout quick = view.findViewById(R.id.llStockQtyQuick);
+        if (quick != null) {
+            int[] presets = {500, 1000, 1500, 2000, 3000, 5000};
+            for (int preset : presets) {
+                TextView chip = new TextView(requireContext());
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                        0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+                lp.setMarginEnd(dp(4));
+                chip.setLayoutParams(lp);
+                chip.setText(String.valueOf(preset));
+                chip.setTextSize(12f);
+                chip.setGravity(android.view.Gravity.CENTER);
+                chip.setPadding(0, dp(6), 0, dp(6));
+                chip.setTextColor(0xFF3B6FE0);
+                chip.setBackgroundResource(R.drawable.bg_qty_chip);
+                chip.setOnClickListener(v -> etStockShares.setText(String.valueOf(preset)));
+                quick.addView(chip);
+            }
+        }
+    }
+
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    private void adjustTradePrice(double delta) {
+        double current = 0;
+        String text = etStockPrice.getText() != null ? etStockPrice.getText().toString().trim() : "";
+        try {
+            if (!text.isEmpty()) {
+                current = Double.parseDouble(text);
+            }
+        } catch (NumberFormatException ignored) {
+        }
+        double next = Math.max(0, current + delta);
+        etStockPrice.setText(String.format(Locale.getDefault(), "%.2f", next));
+        etStockPrice.setSelection(etStockPrice.getText() != null ? etStockPrice.getText().length() : 0);
+    }
+
+    private void adjustTradeShares(int delta) {
+        int current = 0;
+        String text = etStockShares.getText() != null ? etStockShares.getText().toString().trim() : "";
+        try {
+            if (!text.isEmpty()) {
+                current = Integer.parseInt(text);
+            }
+        } catch (NumberFormatException ignored) {
+        }
+        int next = Math.max(0, current + delta);
+        etStockShares.setText(String.valueOf(next));
+        etStockShares.setSelection(etStockShares.getText() != null ? etStockShares.getText().length() : 0);
     }
     
     private void handleTransferTypeChange() {
@@ -536,6 +618,9 @@ public class AddFragment extends Fragment {
                                         + (tFlags.get(which) ? " · 已关联做T" : ""));
                                 if (!stockTradeType.equals("dividend") && prices.get(which) > 0) {
                                     etStockPrice.setText(String.format(Locale.getDefault(), "%.2f", prices.get(which)));
+                                }
+                                if (stockTradeType.equals("dividend") && shares.get(which) > 0) {
+                                    etStockShares.setText(String.format(Locale.getDefault(), "%.0f", shares.get(which)));
                                 }
                             })
                             .show();

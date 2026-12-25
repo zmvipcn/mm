@@ -7,18 +7,13 @@
         android:title="@string/navigation_home" />
     
     <item
-        android:id="@+id/nav_more"
-        android:icon="@drawable/ic_more"
-        android:title="@string/navigation_more" />
-    
-    <item
         android:id="@+id/nav_add"
         android:icon="@drawable/ic_add"
         android:title="@string/navigation_add" />
     
     <item
-        android:id="@+id/nav_notifications"
-        android:icon="@drawable/ic_notification"
-        android:title="@string/navigation_notifications" />
+        android:id="@+id/nav_more"
+        android:icon="@drawable/ic_more"
+        android:title="@string/navigation_more" />
     
 </menu>

@@ -48,6 +48,7 @@ func (a *App) Router() http.Handler {
 	mux.HandleFunc("GET /api/overview", a.authed(a.overview))
 	mux.HandleFunc("GET /api/assets/daily", a.authed(a.dailyAssets))
 	mux.HandleFunc("POST /api/assets/daily", a.authed(a.addAsset))
+	mux.HandleFunc("POST /api/assets/cash", a.authed(a.setAvailableCash))
 	mux.HandleFunc("DELETE /api/assets/daily/{id}", a.authed(a.deleteAsset))
 	mux.HandleFunc("GET /api/net-values", a.authed(a.netValues))
 	mux.HandleFunc("GET /api/transfers", a.authed(a.transfers))

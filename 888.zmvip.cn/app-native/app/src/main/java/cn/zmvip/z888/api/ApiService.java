@@ -24,6 +24,7 @@ import cn.zmvip.z888.model.ApiResponse;
 import cn.zmvip.z888.model.AppVersion;
 import cn.zmvip.z888.model.BoundAccount;
 import cn.zmvip.z888.model.ChatMessage;
+import cn.zmvip.z888.model.DailyAsset;
 import cn.zmvip.z888.model.Feedback;
 import cn.zmvip.z888.model.Friend;
 import cn.zmvip.z888.model.FundRecord;
@@ -529,6 +530,43 @@ public class ApiService {
         return gson.fromJson(wrapData(out, response), type);
     }
 
+    public static List<DailyAsset> getAssetRecords(String from, String to) throws IOException {
+        StringBuilder url = new StringBuilder(ApiConfig.API_ASSETS);
+        boolean hasQuery = false;
+        if (from != null && !from.isEmpty()) {
+            url.append(hasQuery ? "&" : "?").append("from=").append(URLEncoder.encode(from, "UTF-8"));
+            hasQuery = true;
+        }
+        if (to != null && !to.isEmpty()) {
+            url.append(hasQuery ? "&" : "?").append("to=").append(URLEncoder.encode(to, "UTF-8"));
+        }
+        String response = get(url.toString());
+        JsonArray rows = arrayOf(response);
+        List<JsonObject> mapped = new ArrayList<>();
+        for (JsonElement el : rows) {
+            if (el.isJsonObject()) {
+                mapped.add(assetToOld(el.getAsJsonObject()));
+            }
+        }
+        java.util.Collections.reverse(mapped);
+        JsonArray arr = new JsonArray();
+        for (JsonObject o : mapped) {
+            arr.add(o);
+        }
+        Type type = new TypeToken<List<DailyAsset>>() {
+        }.getType();
+        List<DailyAsset> list = gson.fromJson(arr, type);
+        return list != null ? list : new ArrayList<>();
+    }
+
+    public static ApiResponse<Object> setAvailableCash(String assetDate, double cash) throws IOException {
+        JsonObject body = new JsonObject();
+        body.addProperty("asset_date", assetDate);
+        body.addProperty("cash", cash);
+        String response = postJson(ApiConfig.API_ASSETS + "/cash", body);
+        return simple(response);
+    }
+
     public static ApiResponse<Map<String, Object>> addAsset(String assetDate, double totalAsset,
                                                             double cash, double stockValue, boolean forceAdd) throws IOException {
         JsonObject body = new JsonObject();
@@ -731,6 +769,7 @@ public class ApiService {
         out.add("sh000001", indexItem("上证指数", num(latest, "shanghai_index"), num(latest, "shanghai_change")));
         out.add("sz399001", indexItem("深证成指", num(latest, "shenzhen_index"), num(latest, "shenzhen_change")));
         out.add("sz399006", indexItem("创业板指", num(latest, "chinext_index"), num(latest, "chinext_change")));
+        out.add("bj899050", indexItem("北证50", num(latest, "beijing_index"), num(latest, "beijing_change")));
         Type type = new TypeToken<ApiResponse<Map<String, Map<String, Object>>>>() {
         }.getType();
         return gson.fromJson(wrapData(out, response), type);
@@ -1678,7 +1717,7 @@ public class ApiService {
 
     public static ApiResponse<Object> getDonateInfo() {
         JsonObject data = new JsonObject();
-        data.addProperty("title", "支持逐梦股票复盘");
+        data.addProperty("title", "支持MM股票复盘");
         data.addProperty("content", "感谢您的支持！您的鼓励是我们持续维护和优化的动力。\n\n如需打赏，请联系作者或在 MM 用户中心查看相关说明。");
         data.addProperty("wechat_qr", "");
         data.addProperty("alipay_qr", "");

@@ -94,6 +94,7 @@ public class MainActivity extends BaseActivity {
     private TextView toolbarTitle;
     private View tvMmEntry;
     private ImageView ivAdd;
+    private ImageView ivNotification;
     private ImageView ivAccountAvatar;
     private static final int MAX_ACCOUNT_BINDINGS = 2;
     private BottomNavigationView bottomNavigation;
@@ -243,7 +244,7 @@ public class MainActivity extends BaseActivity {
         if (drawerVersion != null) {
             try {
                 String version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
-                drawerVersion.setText("逐梦股票复盘 v" + version);
+                drawerVersion.setText("MM股票复盘 v" + version);
             } catch (Exception ignored) {
             }
         }
@@ -529,11 +530,17 @@ public class MainActivity extends BaseActivity {
             toolbarTitle = findViewById(R.id.toolbarTitle);
             tvMmEntry = findViewById(R.id.tvMmEntry);
             ivAdd = findViewById(R.id.ivAdd);
+            ivNotification = findViewById(R.id.ivNotification);
             ivAccountAvatar = findViewById(R.id.ivAccountAvatar);
             bottomNavigation = findViewById(R.id.bottomNavigation);
 
             if (ivAccountAvatar != null) {
                 ivAccountAvatar.setOnClickListener(v -> openDrawer());
+            }
+
+            if (ivNotification != null) {
+                ivNotification.setOnClickListener(v ->
+                        startActivity(new Intent(this, NotificationsActivity.class)));
             }
 
             if (drawerLayout != null) {
@@ -900,9 +907,6 @@ public class MainActivity extends BaseActivity {
                     } else if (itemId == R.id.nav_add) {
                         selectedFragment = addFragment;
                         navKey = "add";
-                    } else if (itemId == R.id.nav_notifications) {
-                        startActivity(new Intent(this, NotificationsActivity.class));
-                        return false;
                     }
 
                     if (selectedFragment == null) {
@@ -975,10 +979,16 @@ public class MainActivity extends BaseActivity {
         toolbarTitle.setVisibility(View.GONE);
         tvMmEntry.setVisibility(View.GONE);
         ivAdd.setVisibility(View.GONE);
+        if (ivNotification != null) {
+            ivNotification.setVisibility(View.GONE);
+        }
 
         if (fragment == homeFragment) {
             llTabs.setVisibility(View.VISIBLE);
             ivAdd.setVisibility(View.VISIBLE);
+            if (ivNotification != null) {
+                ivNotification.setVisibility(View.VISIBLE);
+            }
             updateTabUI(currentTabPosition);
         } else if (fragment == addFragment) {
             llAddTabs.setVisibility(View.VISIBLE);

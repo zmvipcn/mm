@@ -147,7 +147,8 @@ func (a *App) adminUpdateProduct(w http.ResponseWriter, r *http.Request) {
 
 func (a *App) adminIndices(w http.ResponseWriter, r *http.Request) {
 	rows, err := a.queryMaps(r.Context(), `SELECT id, index_date::text, shanghai_index::float8, shanghai_change::float8,
-		shenzhen_index::float8, shenzhen_change::float8, chinext_index::float8, chinext_change::float8
+		shenzhen_index::float8, shenzhen_change::float8, chinext_index::float8, chinext_change::float8,
+		beijing_index::float8, beijing_change::float8
 		FROM stock_indices ORDER BY index_date ASC`)
 	if err != nil {
 		fail(w, 500, 500, "读取指数失败")

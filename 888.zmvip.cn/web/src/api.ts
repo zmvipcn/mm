@@ -138,6 +138,8 @@ export interface IndexRow {
   shenzhen_change: number
   chinext_index: number
   chinext_change: number
+  beijing_index: number
+  beijing_change: number
 }
 
 export interface NotificationRow {
@@ -536,6 +538,8 @@ export interface AdminIndexRow {
   shenzhen_change: number
   chinext_index: number
   chinext_change: number
+  beijing_index: number
+  beijing_change: number
 }
 
 export interface AdminNoteRow {
@@ -682,6 +686,12 @@ export const api = {
     return request<{ success: boolean; message: string }>(`/api/assets/daily/${id}`, {
       method: 'DELETE',
       body: JSON.stringify({ password }),
+    })
+  },
+  setAssetCash(payload: { asset_date: string; cash: number }) {
+    return request<{ success: boolean; message: string }>('/api/assets/cash', {
+      method: 'POST',
+      body: JSON.stringify(payload),
     })
   },
   fundSummary(page = 1, size = 20, filters: { date?: string; product?: string; investor?: string; type?: string } = {}) {

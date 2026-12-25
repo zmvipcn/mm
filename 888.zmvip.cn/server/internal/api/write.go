@@ -507,6 +507,7 @@ func (a *App) addTransaction(w http.ResponseWriter, r *http.Request) {
 	}
 	a.recordTransactionTTrade(r.Context(), u, req.StockCode, req.TradeType, req.TradeDate,
 		req.TradePrice, req.Shares, commission, stampDuty, transferFee, strings.TrimSpace(req.Notes))
+	a.recomputeAvailableCash(r.Context(), u, req.TradeDate)
 	ok(w, map[string]any{"success": true, "message": "交易记录保存成功！"})
 }
 

@@ -333,6 +333,11 @@ func (a *App) confirmFundTransfer(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	a.generateNetValues(r.Context(), fromUID)
+	confirmDate, _ := row["transfer_date"].(string)
+	if _, valid := parseDate(confirmDate); !valid {
+		confirmDate = time.Now().In(shanghaiLoc).Format("2006-01-02")
+	}
+	a.recomputeAvailableCash(r.Context(), fromUID, confirmDate)
 	amount, _ := row["amount"].(float64)
 	a.fundNotify(r.Context(), toUID, "transfer_confirmed", "资金记录已确认",
 		"【"+a.realName(r.Context(), u)+"】确认了一笔资金记录：¥"+moneyText(amount, 2), "/transfers")

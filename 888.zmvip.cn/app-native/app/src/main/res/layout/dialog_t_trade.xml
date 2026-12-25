@@ -71,21 +71,87 @@
             android:id="@+id/tvTradePriceLabel"
             style="@style/TFormLabel"
             android:text="成交价格" />
-        <EditText
-            android:id="@+id/etTradePrice"
-            style="@style/TFormInput"
-            android:hint="建议价"
-            android:inputType="numberDecimal" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+            <EditText
+                android:id="@+id/etTradePrice"
+                style="@style/TFormInput"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:hint="建议价"
+                android:inputType="numberDecimal" />
+            <TextView
+                android:id="@+id/tvTradePriceMinus"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/bg_stepper"
+                android:gravity="center"
+                android:text="−"
+                android:textColor="@color/text_primary"
+                android:textSize="20sp"
+                android:textStyle="bold" />
+            <TextView
+                android:id="@+id/tvTradePricePlus"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_marginStart="6dp"
+                android:background="@drawable/bg_stepper"
+                android:gravity="center"
+                android:text="+"
+                android:textColor="@color/text_primary"
+                android:textSize="20sp"
+                android:textStyle="bold" />
+        </LinearLayout>
 
         <TextView
             android:id="@+id/tvTradeQtyLabel"
             style="@style/TFormLabel"
             android:text="数量" />
-        <EditText
-            android:id="@+id/etTradeQty"
-            style="@style/TFormInput"
-            android:hint="如 100"
-            android:inputType="number" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+            <EditText
+                android:id="@+id/etTradeQty"
+                style="@style/TFormInput"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:hint="如 100"
+                android:inputType="number" />
+            <TextView
+                android:id="@+id/tvTradeQtyMinus"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/bg_stepper"
+                android:gravity="center"
+                android:text="−"
+                android:textColor="@color/text_primary"
+                android:textSize="20sp"
+                android:textStyle="bold" />
+            <TextView
+                android:id="@+id/tvTradeQtyPlus"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_marginStart="6dp"
+                android:background="@drawable/bg_stepper"
+                android:gravity="center"
+                android:text="+"
+                android:textColor="@color/text_primary"
+                android:textSize="20sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+        <LinearLayout
+            android:id="@+id/llTradeQtyQuick"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:layout_marginTop="8dp" />
 
         <TextView
             android:id="@+id/tvTradeFeeLabel"

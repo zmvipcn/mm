@@ -47,57 +47,81 @@
                     android:layout_height="wrap_content"
                     android:orientation="horizontal"
                     android:layout_marginTop="10dp">
-                    
+
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:orientation="vertical">
-                        
+                        android:orientation="vertical"
+                        android:gravity="center_horizontal">
+
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="@string/asset_daily_profit"
                             android:textColor="@color/text_secondary"
-                            android:textSize="12sp" />
-                        
+                            android:textSize="11sp" />
+
                         <TextView
                             android:id="@+id/tvDailyProfit"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="¥0.00"
                             android:textColor="@color/text_primary"
-                            android:textSize="18sp"
+                            android:textSize="14sp"
                             android:textStyle="bold"
                             android:layout_marginTop="4dp" />
-                    
                     </LinearLayout>
-                    
+
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:orientation="vertical">
-                        
+                        android:orientation="vertical"
+                        android:gravity="center_horizontal">
+
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="@string/asset_daily_rate"
                             android:textColor="@color/text_secondary"
-                            android:textSize="12sp" />
-                        
+                            android:textSize="11sp" />
+
                         <TextView
                             android:id="@+id/tvDailyRate"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="0.00%"
                             android:textColor="@color/text_primary"
-                            android:textSize="18sp"
+                            android:textSize="14sp"
                             android:textStyle="bold"
                             android:layout_marginTop="4dp" />
-                    
                     </LinearLayout>
-                
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical"
+                        android:gravity="center_horizontal">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="持仓市值"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="11sp" />
+
+                        <TextView
+                            android:id="@+id/tvOverviewMarketValue"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="¥0.00"
+                            android:textColor="@color/text_primary"
+                            android:textSize="14sp"
+                            android:textStyle="bold"
+                            android:layout_marginTop="4dp" />
+                    </LinearLayout>
                 </LinearLayout>
 
                 <LinearLayout
@@ -110,38 +134,15 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:orientation="vertical">
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="持仓市值"
-                            android:textColor="@color/text_secondary"
-                            android:textSize="12sp" />
-
-                        <TextView
-                            android:id="@+id/tvOverviewMarketValue"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="¥0.00"
-                            android:textColor="@color/text_primary"
-                            android:textSize="16sp"
-                            android:textStyle="bold"
-                            android:layout_marginTop="4dp" />
-                    </LinearLayout>
-
-                    <LinearLayout
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:orientation="vertical">
+                        android:orientation="vertical"
+                        android:gravity="center_horizontal">
 
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="持仓盈亏"
                             android:textColor="@color/text_secondary"
-                            android:textSize="12sp" />
+                            android:textSize="11sp" />
 
                         <TextView
                             android:id="@+id/tvOverviewHoldingProfit"
@@ -149,30 +150,24 @@
                             android:layout_height="wrap_content"
                             android:text="¥0.00"
                             android:textColor="@color/text_primary"
-                            android:textSize="16sp"
+                            android:textSize="14sp"
                             android:textStyle="bold"
                             android:layout_marginTop="4dp" />
                     </LinearLayout>
-                </LinearLayout>
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:layout_marginTop="10dp">
 
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:orientation="vertical">
+                        android:orientation="vertical"
+                        android:gravity="center_horizontal">
 
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="累计盈亏"
                             android:textColor="@color/text_secondary"
-                            android:textSize="12sp" />
+                            android:textSize="11sp" />
 
                         <TextView
                             android:id="@+id/tvOverviewCumulativeProfit"
@@ -180,7 +175,7 @@
                             android:layout_height="wrap_content"
                             android:text="¥0.00"
                             android:textColor="@color/text_primary"
-                            android:textSize="16sp"
+                            android:textSize="14sp"
                             android:textStyle="bold"
                             android:layout_marginTop="4dp" />
                     </LinearLayout>
@@ -189,14 +184,15 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:orientation="vertical">
+                        android:orientation="vertical"
+                        android:gravity="center_horizontal">
 
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="本金"
                             android:textColor="@color/text_secondary"
-                            android:textSize="12sp" />
+                            android:textSize="11sp" />
 
                         <TextView
                             android:id="@+id/tvOverviewPrincipal"
@@ -204,7 +200,7 @@
                             android:layout_height="wrap_content"
                             android:text="¥0.00"
                             android:textColor="@color/text_primary"
-                            android:textSize="16sp"
+                            android:textSize="14sp"
                             android:textStyle="bold"
                             android:layout_marginTop="4dp" />
                     </LinearLayout>
@@ -241,7 +237,7 @@
                     android:layout_height="wrap_content"
                     android:orientation="horizontal"
                     android:layout_marginTop="12dp">
-                    
+
                     <LinearLayout
                         android:id="@+id/llShanghaiIndex"
                         android:layout_width="0dp"
@@ -252,7 +248,7 @@
                         android:background="@drawable/bg_card_white"
                         android:padding="8dp"
                         android:layout_marginEnd="4dp">
-                        
+
                         <TextView
                             android:id="@+id/tvShanghaiName"
                             android:layout_width="wrap_content"
@@ -261,7 +257,7 @@
                             android:textColor="@color/text_primary"
                             android:textSize="12sp"
                             android:textStyle="bold" />
-                        
+
                         <TextView
                             android:id="@+id/tvShanghaiPrice"
                             android:layout_width="wrap_content"
@@ -271,7 +267,7 @@
                             android:textSize="16sp"
                             android:textStyle="bold"
                             android:layout_marginTop="4dp" />
-                        
+
                         <TextView
                             android:id="@+id/tvShanghaiChange"
                             android:layout_width="wrap_content"
@@ -280,9 +276,9 @@
                             android:textColor="@color/text_secondary"
                             android:textSize="12sp"
                             android:layout_marginTop="2dp" />
-                        
+
                     </LinearLayout>
-                    
+
                     <LinearLayout
                         android:id="@+id/llShenzhenIndex"
                         android:layout_width="0dp"
@@ -292,9 +288,8 @@
                         android:gravity="center"
                         android:background="@drawable/bg_card_white"
                         android:padding="8dp"
-                        android:layout_marginStart="2dp"
-                        android:layout_marginEnd="2dp">
-                        
+                        android:layout_marginStart="4dp">
+
                         <TextView
                             android:id="@+id/tvShenzhenName"
                             android:layout_width="wrap_content"
@@ -303,7 +298,7 @@
                             android:textColor="@color/text_primary"
                             android:textSize="12sp"
                             android:textStyle="bold" />
-                        
+
                         <TextView
                             android:id="@+id/tvShenzhenPrice"
                             android:layout_width="wrap_content"
@@ -313,7 +308,7 @@
                             android:textSize="16sp"
                             android:textStyle="bold"
                             android:layout_marginTop="4dp" />
-                        
+
                         <TextView
                             android:id="@+id/tvShenzhenChange"
                             android:layout_width="wrap_content"
@@ -322,9 +317,16 @@
                             android:textColor="@color/text_secondary"
                             android:textSize="12sp"
                             android:layout_marginTop="2dp" />
-                        
+
                     </LinearLayout>
-                    
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:layout_marginTop="8dp">
+
                     <LinearLayout
                         android:id="@+id/llChuangyeIndex"
                         android:layout_width="0dp"
@@ -334,8 +336,8 @@
                         android:gravity="center"
                         android:background="@drawable/bg_card_white"
                         android:padding="8dp"
-                        android:layout_marginStart="4dp">
-                        
+                        android:layout_marginEnd="4dp">
+
                         <TextView
                             android:id="@+id/tvChuangyeName"
                             android:layout_width="wrap_content"
@@ -344,7 +346,7 @@
                             android:textColor="@color/text_primary"
                             android:textSize="12sp"
                             android:textStyle="bold" />
-                        
+
                         <TextView
                             android:id="@+id/tvChuangyePrice"
                             android:layout_width="wrap_content"
@@ -354,7 +356,7 @@
                             android:textSize="16sp"
                             android:textStyle="bold"
                             android:layout_marginTop="4dp" />
-                        
+
                         <TextView
                             android:id="@+id/tvChuangyeChange"
                             android:layout_width="wrap_content"
@@ -363,9 +365,49 @@
                             android:textColor="@color/text_secondary"
                             android:textSize="12sp"
                             android:layout_marginTop="2dp" />
-                        
+
                     </LinearLayout>
-                
+
+                    <LinearLayout
+                        android:id="@+id/llBeijingIndex"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical"
+                        android:gravity="center"
+                        android:background="@drawable/bg_card_white"
+                        android:padding="8dp"
+                        android:layout_marginStart="4dp">
+
+                        <TextView
+                            android:id="@+id/tvBeijingName"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="北证50"
+                            android:textColor="@color/text_primary"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvBeijingPrice"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="0.00"
+                            android:textColor="@color/text_primary"
+                            android:textSize="16sp"
+                            android:textStyle="bold"
+                            android:layout_marginTop="4dp" />
+
+                        <TextView
+                            android:id="@+id/tvBeijingChange"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="0.00%"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="12sp"
+                            android:layout_marginTop="2dp" />
+
+                    </LinearLayout>
                 </LinearLayout>
             
             </LinearLayout>
@@ -1031,12 +1073,27 @@
                 <androidx.recyclerview.widget.RecyclerView
                     android:id="@+id/rvAssets"
                     android:layout_width="match_parent"
-                    android:layout_height="520dp"
+                    android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
                     android:nestedScrollingEnabled="true" />
                 
+                <TextView
+                    android:id="@+id/tvMoreAssets"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="点击查看更多资产记录"
+                    android:textSize="13sp"
+                    android:textColor="@color/primary"
+                    android:gravity="center"
+                    android:paddingVertical="10dp"
+                    android:layout_marginTop="6dp"
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true" />
+
                 <LinearLayout
                     android:id="@+id/llAssetPagination"
+                    android:visibility="gone"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="horizontal"

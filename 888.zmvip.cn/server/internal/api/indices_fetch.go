@@ -13,7 +13,9 @@ import (
 	"time"
 )
 
-var indexCodes = []string{"sh000001", "sz399001", "sz399006"}
+var indexCodes = []string{"sh000001", "sz399001", "sz399006", "bj899050"}
+
+var requiredIndexCodes = []string{"sh000001", "sz399001", "sz399006"}
 
 type indexQuote struct {
 	Current   float64
@@ -79,8 +81,10 @@ func fetchIndexQuotes(ctx context.Context) (map[string]indexQuote, error) {
 			}
 		}
 	}
-	if len(quotes) != len(indexCodes) {
-		return nil, fmt.Errorf("指数行情缺失：%d/%d", len(quotes), len(indexCodes))
+	for _, code := range requiredIndexCodes {
+		if _, ok := quotes[code]; !ok {
+			return nil, fmt.Errorf("指数行情缺失：%d/%d", len(quotes), len(indexCodes))
+		}
 	}
 	return quotes, nil
 }
@@ -97,13 +101,14 @@ func (a *App) fetchTodayIndices(ctx context.Context) (map[string]any, error) {
 	sh := quotes["sh000001"]
 	sz := quotes["sz399001"]
 	cy := quotes["sz399006"]
+	bj := quotes["bj899050"]
 	if absFloat(sh.Change) <= 0.0001 && absFloat(sz.Change) <= 0.0001 && absFloat(cy.Change) <= 0.0001 {
 		return map[string]any{"saved": false, "message": "今日休盘，不保存指数数据"}, nil
 	}
 	date := now.Format("2006-01-02")
 	_, err = a.pool.Exec(ctx, `INSERT INTO stock_indices
-		(index_date, shanghai_index, shanghai_change, shenzhen_index, shenzhen_change, chinext_index, chinext_change, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), NOW())
+		(index_date, shanghai_index, shanghai_change, shenzhen_index, shenzhen_change, chinext_index, chinext_change, beijing_index, beijing_change, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW(), NOW())
 		ON CONFLICT (index_date) DO UPDATE SET
 			shanghai_index = EXCLUDED.shanghai_index,
 			shanghai_change = EXCLUDED.shanghai_change,
@@ -111,8 +116,10 @@ func (a *App) fetchTodayIndices(ctx context.Context) (map[string]any, error) {
 			shenzhen_change = EXCLUDED.shenzhen_change,
 			chinext_index = EXCLUDED.chinext_index,
 			chinext_change = EXCLUDED.chinext_change,
+			beijing_index = EXCLUDED.beijing_index,
+			beijing_change = EXCLUDED.beijing_change,
 			updated_at = NOW()`,
-		date, round2(sh.Current), round2(sh.Change), round2(sz.Current), round2(sz.Change), round2(cy.Current), round2(cy.Change))
+		date, round2(sh.Current), round2(sh.Change), round2(sz.Current), round2(sz.Change), round2(cy.Current), round2(cy.Change), round2(bj.Current), round2(bj.Change))
 	if err != nil {
 		return nil, err
 	}
@@ -127,6 +134,8 @@ func (a *App) fetchTodayIndices(ctx context.Context) (map[string]any, error) {
 			"shenzhen_change": round2(sz.Change),
 			"chinext_index":   round2(cy.Current),
 			"chinext_change":  round2(cy.Change),
+			"beijing_index":   round2(bj.Current),
+			"beijing_change":  round2(bj.Change),
 		},
 	}, nil
 }
@@ -263,11 +272,23 @@ func fetchIndexHistory(ctx context.Context, startDate, endDate time.Time) (map[s
 	for _, code := range indexCodes {
 		series, err := fetchIndexKline(ctx, code, bufferStart, end)
 		if err != nil {
-			return nil, err
+			if isRequiredIndexCode(code) {
+				return nil, err
+			}
+			continue
 		}
 		history[code] = series
 	}
 	return history, nil
+}
+
+func isRequiredIndexCode(code string) bool {
+	for _, c := range requiredIndexCodes {
+		if c == code {
+			return true
+		}
+	}
+	return false
 }
 
 func (a *App) backfillMissingIndices(ctx context.Context, days int) (int, error) {
@@ -298,6 +319,7 @@ func (a *App) backfillMissingIndices(ctx context.Context, days int) (int, error)
 		sh, ok1 := history["sh000001"][date]
 		sz, ok2 := history["sz399001"][date]
 		cy, ok3 := history["sz399006"][date]
+		bj := history["bj899050"][date]
 		if !ok1 || !ok2 || !ok3 {
 			continue
 		}
@@ -305,10 +327,10 @@ func (a *App) backfillMissingIndices(ctx context.Context, days int) (int, error)
 			continue
 		}
 		tag, err := a.pool.Exec(ctx, `INSERT INTO stock_indices
-			(index_date, shanghai_index, shanghai_change, shenzhen_index, shenzhen_change, chinext_index, chinext_change, created_at, updated_at)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), NOW())
+			(index_date, shanghai_index, shanghai_change, shenzhen_index, shenzhen_change, chinext_index, chinext_change, beijing_index, beijing_change, created_at, updated_at)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW(), NOW())
 			ON CONFLICT (index_date) DO NOTHING`,
-			date, round2(sh.Current), round2(sh.Change), round2(sz.Current), round2(sz.Change), round2(cy.Current), round2(cy.Change))
+			date, round2(sh.Current), round2(sh.Change), round2(sz.Current), round2(sz.Change), round2(cy.Current), round2(cy.Change), round2(bj.Current), round2(bj.Change))
 		if err != nil {
 			return filled, err
 		}

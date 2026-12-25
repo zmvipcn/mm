@@ -11,6 +11,7 @@ import android.view.ViewGroup;
 import android.view.Window;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.LinearLayout;
 import android.widget.RadioGroup;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -177,6 +178,7 @@ public class HomeTradingFragment extends Fragment {
         EditText etNote = view.findViewById(R.id.etTradeNote);
         Button btnSave = view.findViewById(R.id.btnSaveTTrade);
         Button btnCancel = view.findViewById(R.id.btnCancelTTrade);
+        setupTTradeSteppers(view, etPrice, etQty);
 
         etDate.setText(LocalDate.now().toString());
         etDate.setFocusable(false);
@@ -194,6 +196,7 @@ public class HomeTradingFragment extends Fragment {
         });
         final String[] currentSide = {"buy"};
         final Runnable[] applySide = new Runnable[1];
+        final String defaultQty = plan.positionQty > 0 ? String.valueOf(plan.positionQty) : "";
         applySide[0] = () -> {
             if ("dividend".equals(currentSide[0])) {
                 tvTitle.setText("添加股息红利");
@@ -202,7 +205,7 @@ public class HomeTradingFragment extends Fragment {
                 tvFeeLabel.setText("手续费（合计，默认0）");
                 etPrice.setHint("如 0.5");
                 etPrice.setText("");
-                etQty.setText("");
+                etQty.setText(defaultQty);
                 etFee.setText("");
                 tvHint.setText("股息红利按 每股股息×持股数量 计入已实现盈亏，不改变持仓");
                 return;
@@ -215,7 +218,7 @@ public class HomeTradingFragment extends Fragment {
             etPrice.setHint("建议价");
             double hintPrice = isBuy ? plan.suggestBuy : plan.suggestSell;
             etPrice.setText(hintPrice > 0 ? trimNum(hintPrice) : "");
-            etQty.setText("");
+            etQty.setText(defaultQty);
             etFee.setText("");
             tvHint.setText("参考：买 ¥" + trimNum(plan.suggestBuy) + " · 卖 ¥" + trimNum(plan.suggestSell)
                     + " · 最近成交 ¥" + trimNum(plan.lastTradePrice));
@@ -273,6 +276,64 @@ public class HomeTradingFragment extends Fragment {
         if (shown != null) {
             shown.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         }
+    }
+
+    private void setupTTradeSteppers(View view, EditText etPrice, EditText etQty) {
+        View priceMinus = view.findViewById(R.id.tvTradePriceMinus);
+        View pricePlus = view.findViewById(R.id.tvTradePricePlus);
+        View qtyMinus = view.findViewById(R.id.tvTradeQtyMinus);
+        View qtyPlus = view.findViewById(R.id.tvTradeQtyPlus);
+        if (priceMinus != null) {
+            priceMinus.setOnClickListener(v -> adjustDouble(etPrice, -0.01, true));
+        }
+        if (pricePlus != null) {
+            pricePlus.setOnClickListener(v -> adjustDouble(etPrice, 0.01, true));
+        }
+        if (qtyMinus != null) {
+            qtyMinus.setOnClickListener(v -> adjustDouble(etQty, -100, false));
+        }
+        if (qtyPlus != null) {
+            qtyPlus.setOnClickListener(v -> adjustDouble(etQty, 100, false));
+        }
+        LinearLayout quick = view.findViewById(R.id.llTradeQtyQuick);
+        if (quick != null) {
+            int[] presets = {500, 1000, 1500, 2000, 3000, 5000};
+            for (int preset : presets) {
+                TextView chip = new TextView(requireContext());
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                        0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+                lp.setMarginEnd(dp(4));
+                chip.setLayoutParams(lp);
+                chip.setText(String.valueOf(preset));
+                chip.setTextSize(12f);
+                chip.setGravity(android.view.Gravity.CENTER);
+                chip.setPadding(0, dp(6), 0, dp(6));
+                chip.setTextColor(0xFF3B6FE0);
+                chip.setBackgroundResource(R.drawable.bg_qty_chip);
+                chip.setOnClickListener(v -> etQty.setText(String.valueOf(preset)));
+                quick.addView(chip);
+            }
+        }
+    }
+
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    private static void adjustDouble(EditText editText, double delta, boolean decimal) {
+        double current = 0;
+        String text = editText.getText() != null ? editText.getText().toString().trim() : "";
+        try {
+            if (!text.isEmpty()) {
+                current = Double.parseDouble(text);
+            }
+        } catch (NumberFormatException ignored) {
+        }
+        double next = Math.max(0, current + delta);
+        String value = decimal ? String.format(Locale.getDefault(), "%.2f", next)
+                : String.valueOf((int) Math.round(next));
+        editText.setText(value);
+        editText.setSelection(editText.getText() != null ? editText.getText().length() : 0);
     }
 
     private static double parseDouble(String raw) {

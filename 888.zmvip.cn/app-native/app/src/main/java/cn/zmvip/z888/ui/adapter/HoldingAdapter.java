@@ -47,7 +47,10 @@ public class HoldingAdapter extends RecyclerView.Adapter<HoldingAdapter.ViewHold
         
         holder.tvStockName.setText(item.getStockName());
         boolean fromT = item.getSource() != null && item.getSource().contains("做T");
-        holder.tvStockCode.setText(fromT ? item.getStockCode() + " · 做T" : item.getStockCode());
+        holder.tvStockCode.setText(item.getStockCode());
+        if (holder.tvTTag != null) {
+            holder.tvTTag.setVisibility(fromT ? android.view.View.VISIBLE : android.view.View.GONE);
+        }
         holder.tvShares.setText(item.getShares() + "股");
         holder.tvCostPrice.setText("¥" + FormatUtils.formatMoney(item.getCostPrice()));
         holder.tvCurrentPrice.setText("¥" + FormatUtils.formatMoney(item.getCurrentPrice()));
@@ -77,6 +80,7 @@ public class HoldingAdapter extends RecyclerView.Adapter<HoldingAdapter.ViewHold
     
     static class ViewHolder extends RecyclerView.ViewHolder {
         TextView tvStockName;
+        TextView tvTTag;
         TextView tvStockCode;
         TextView tvShares;
         TextView tvCostPrice;
@@ -87,6 +91,7 @@ public class HoldingAdapter extends RecyclerView.Adapter<HoldingAdapter.ViewHold
         ViewHolder(View itemView) {
             super(itemView);
             tvStockName = itemView.findViewById(R.id.tvStockName);
+            tvTTag = itemView.findViewById(R.id.tvTTag);
             tvStockCode = itemView.findViewById(R.id.tvStockCode);
             tvShares = itemView.findViewById(R.id.tvShares);
             tvCostPrice = itemView.findViewById(R.id.tvCostPrice);

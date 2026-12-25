@@ -242,6 +242,7 @@ func (a *App) fundAddRequest(w http.ResponseWriter, r *http.Request) {
 	}
 	if isSelf {
 		a.generateNetValues(ctx, req.ManagerID)
+		a.recomputeAvailableCash(ctx, req.ManagerID, date)
 		ok(w, map[string]any{"id": id, "success": true, "message": "资金记录添加成功！"})
 		return
 	}

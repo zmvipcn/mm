@@ -50,6 +50,33 @@ func TestCalcTPlanDividend(t *testing.T) {
 	}
 }
 
+func TestCalcTPlanDilutedCost(t *testing.T) {
+	p := &tTradingPlan{CurrentPrice: 11}
+	trades := []tTradingTrade{
+		{Side: "buy", Price: 10, Qty: 200, Fee: 0},
+		{Side: "sell", Price: 12, Qty: 100, Fee: 0},
+		{Side: "dividend", Price: 0.2, Qty: 100, Fee: 0},
+	}
+	calcTPlan(p, trades)
+	// 摊薄成本 = (买入2000 - 卖出1200 - 股息20) / 剩余100 = 7.8
+	if p.AvgCost != 7.8 {
+		t.Fatalf("diluted avg cost = %v, want 7.8", p.AvgCost)
+	}
+	if p.PositionQty != 100 {
+		t.Fatalf("position = %v, want 100", p.PositionQty)
+	}
+	if p.RealizedProfit != 220 {
+		t.Fatalf("realized = %v, want 220", p.RealizedProfit)
+	}
+	// 浮动仍按真实买入均价 10：(11-10)*100 = 100
+	if p.Unrealized != 100 {
+		t.Fatalf("unrealized = %v, want 100", p.Unrealized)
+	}
+	if p.TotalProfit != 320 {
+		t.Fatalf("total = %v, want 320", p.TotalProfit)
+	}
+}
+
 func TestCalcTSuggestGridUsesLastTradePrice(t *testing.T) {
 	p := tTradingPlan{
 		SuggestMode:    "grid",
