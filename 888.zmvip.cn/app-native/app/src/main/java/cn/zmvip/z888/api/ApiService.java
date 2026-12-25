@@ -563,7 +563,7 @@ public class ApiService {
         JsonObject body = new JsonObject();
         body.addProperty("asset_date", assetDate);
         body.addProperty("cash", cash);
-        String response = postJson(ApiConfig.API_ASSETS + "/cash", body);
+        String response = postJson("/api/assets/cash", body);
         return simple(response);
     }
 
