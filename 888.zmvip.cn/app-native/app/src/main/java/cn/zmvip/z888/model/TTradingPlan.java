@@ -45,6 +45,8 @@ public class TTradingPlan implements Serializable {
     public double lastTradePrice;
     @SerializedName("last_trade_date")
     public String lastTradeDate = "";
+    @SerializedName("last_trade_qty")
+    public int lastTradeQty;
     @SerializedName("position_qty")
     public int positionQty;
     @SerializedName("avg_cost")

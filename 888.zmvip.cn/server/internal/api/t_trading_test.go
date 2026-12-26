@@ -48,6 +48,9 @@ func TestCalcTPlanDividend(t *testing.T) {
 	if p.LastTradeSide != "sell" || p.LastTradePrice != 12 {
 		t.Fatalf("last trade = %s %v, want sell 12", p.LastTradeSide, p.LastTradePrice)
 	}
+	if p.LastTradeQty != 100 {
+		t.Fatalf("last trade qty = %v, want 100", p.LastTradeQty)
+	}
 }
 
 func TestCalcTPlanDilutedCost(t *testing.T) {

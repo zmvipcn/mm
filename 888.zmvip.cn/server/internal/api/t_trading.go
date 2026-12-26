@@ -39,6 +39,7 @@ type tTradingPlan struct {
 	LastTradeSide   string    `json:"last_trade_side"`
 	LastTradePrice  float64   `json:"last_trade_price"`
 	LastTradeDate   string    `json:"last_trade_date"`
+	LastTradeQty    int       `json:"last_trade_qty"`
 	PositionQty     int       `json:"position_qty"`
 	AvgCost         float64   `json:"avg_cost"`
 	RealizedProfit  float64   `json:"realized_profit"`
@@ -175,6 +176,7 @@ func calcTPlan(p *tTradingPlan, trades []tTradingTrade) {
 			p.LastTradeSide = last.Side
 			p.LastTradePrice = last.Price
 			p.LastTradeDate = last.TradeDate
+			p.LastTradeQty = last.Qty
 			break
 		}
 	}

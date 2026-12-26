@@ -11,6 +11,7 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
+import android.view.animation.DecelerateInterpolator;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.TextWatcher;
@@ -397,26 +398,53 @@ public class MoreFragment extends Fragment {
     }
 
     public void switchTopTab(int position) {
+        int previous = topTabPosition;
         topTabPosition = position;
         if (moreMainContent == null || investFundContainer == null) {
             return;
         }
+        final View show = position == 1 ? investFundContainer : moreMainContent;
+        final View hide = position == 1 ? moreMainContent : investFundContainer;
         if (position == 1) {
-            if (moreMainContent != null) {
-                moreMainContent.setVisibility(View.GONE);
-            }
-            if (investFundContainer != null) {
-                investFundContainer.setVisibility(View.VISIBLE);
-            }
             ensureInvestFundFragment();
-        } else {
-            if (investFundContainer != null) {
-                investFundContainer.setVisibility(View.GONE);
-            }
-            if (moreMainContent != null) {
-                moreMainContent.setVisibility(View.VISIBLE);
-            }
         }
+        if (previous == position && show.getVisibility() == View.VISIBLE && hide.getVisibility() != View.VISIBLE) {
+            return;
+        }
+        int width = show.getWidth();
+        if (width <= 0 || !isAdded()) {
+            hide.animate().cancel();
+            show.animate().cancel();
+            hide.setVisibility(View.GONE);
+            hide.setTranslationX(0f);
+            hide.setAlpha(1f);
+            show.setVisibility(View.VISIBLE);
+            show.setTranslationX(0f);
+            show.setAlpha(1f);
+            return;
+        }
+        int direction = position > previous ? 1 : -1;
+        show.animate().cancel();
+        hide.animate().cancel();
+        show.setVisibility(View.VISIBLE);
+        show.setTranslationX(direction * width);
+        show.setAlpha(1f);
+        show.animate()
+                .translationX(0f)
+                .setInterpolator(new DecelerateInterpolator())
+                .setDuration(260)
+                .start();
+        hide.animate()
+                .translationX(-direction * width * 0.3f)
+                .alpha(0.7f)
+                .setInterpolator(new DecelerateInterpolator())
+                .setDuration(220)
+                .withEndAction(() -> {
+                    hide.setVisibility(View.GONE);
+                    hide.setTranslationX(0f);
+                    hide.setAlpha(1f);
+                })
+                .start();
     }
 
     private void ensureInvestFundFragment() {
@@ -893,7 +921,8 @@ public class MoreFragment extends Fragment {
         });
         final String[] currentSide = {"buy"};
         final Runnable[] applySide = new Runnable[1];
-        final String defaultQty = plan.positionQty > 0 ? String.valueOf(plan.positionQty) : "";
+        final String holdingQty = plan.positionQty > 0 ? String.valueOf(plan.positionQty) : "";
+        final String lastTradeQty = plan.lastTradeQty > 0 ? String.valueOf(plan.lastTradeQty) : "";
         applySide[0] = () -> {
             if ("dividend".equals(currentSide[0])) {
                 tvTitle.setText("添加股息红利");
@@ -902,7 +931,7 @@ public class MoreFragment extends Fragment {
                 tvFeeLabel.setText("手续费（合计，默认0）");
                 etPrice.setHint("如 0.5");
                 etPrice.setText("");
-                etQty.setText(defaultQty);
+                etQty.setText(holdingQty);
                 etFee.setText("");
                 tvHint.setText("股息红利按 每股股息×持股数量 计入已实现盈亏，不改变持仓");
                 return;
@@ -915,7 +944,10 @@ public class MoreFragment extends Fragment {
             etPrice.setHint("建议价");
             double hintPrice = isBuy ? plan.suggestBuy : plan.suggestSell;
             etPrice.setText(hintPrice > 0 ? trimNum(hintPrice) : "");
-            etQty.setText(defaultQty);
+            String fallbackQty = isBuy
+                    ? (plan.buyQty > 0 ? String.valueOf(plan.buyQty) : "")
+                    : (plan.sellQty > 0 ? String.valueOf(plan.sellQty) : "");
+            etQty.setText(lastTradeQty.isEmpty() ? fallbackQty : lastTradeQty);
             etFee.setText("");
             tvHint.setText("参考：买 ¥" + trimNum(plan.suggestBuy) + " · 卖 ¥" + trimNum(plan.suggestSell)
                     + " · 最近成交 ¥" + trimNum(plan.lastTradePrice));
