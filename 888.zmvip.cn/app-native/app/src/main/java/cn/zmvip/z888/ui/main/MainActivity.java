@@ -14,7 +14,9 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.text.TextUtils;
 import android.view.LayoutInflater;
+import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.PopupMenu;
@@ -95,6 +97,8 @@ public class MainActivity extends BaseActivity {
     private View tvMmEntry;
     private ImageView ivAdd;
     private ImageView ivNotification;
+    private View ivNotificationBadge;
+    private int unreadCount = 0;
     private ImageView ivAccountAvatar;
     private static final int MAX_ACCOUNT_BINDINGS = 2;
     private BottomNavigationView bottomNavigation;
@@ -107,6 +111,9 @@ public class MainActivity extends BaseActivity {
     private int currentMoreTabPosition = 0;
     private int currentAddTabPosition = 0;
     private long lastDrawerNavigationAt = 0;
+    private float swipeStartX;
+    private float swipeStartY;
+    private boolean swipeConsuming = false;
     
     private AppVersion latestVersion;
     private long downloadId = -1;
@@ -166,7 +173,8 @@ public class MainActivity extends BaseActivity {
             
             // 启动时检查更新
             checkUpdate();
-            
+            refreshUnreadCount();
+
             android.util.Log.d("MainActivity", "MainActivity创建完成");
         } catch (Exception e) {
             android.util.Log.e("MainActivity", "MainActivity创建异常", e);
@@ -189,6 +197,34 @@ public class MainActivity extends BaseActivity {
     protected void onResume() {
         super.onResume();
         refreshToolbarAvatar();
+        refreshUnreadCount();
+    }
+
+    private void refreshUnreadCount() {
+        if (executor == null) {
+            return;
+        }
+        executor.execute(() -> {
+            try {
+                ApiResponse<Integer> resp = ApiService.getUnreadCount();
+                final int count = resp != null && resp.isSuccess() && resp.getData() != null ? resp.getData() : 0;
+                runOnUiThread(() -> {
+                    unreadCount = count;
+                    updateNotificationBadge();
+                });
+            } catch (Exception ignored) {
+            }
+        });
+    }
+
+    private void updateNotificationBadge() {
+        if (ivNotificationBadge == null) {
+            return;
+        }
+        boolean show = unreadCount > 0
+                && ivNotification != null
+                && ivNotification.getVisibility() == View.VISIBLE;
+        ivNotificationBadge.setVisibility(show ? View.VISIBLE : View.GONE);
     }
 
     private void navigateFromDrawer(Intent intent) {
@@ -266,6 +302,56 @@ public class MainActivity extends BaseActivity {
                 .error(R.drawable.ic_profile)
                 .circleCrop()
                 .into(view);
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        switch (ev.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                swipeStartX = ev.getX();
+                swipeStartY = ev.getY();
+                swipeConsuming = false;
+                break;
+            case MotionEvent.ACTION_MOVE:
+                if (swipeConsuming) {
+                    return true;
+                }
+                float dx = ev.getX() - swipeStartX;
+                float dy = ev.getY() - swipeStartY;
+                int slop = ViewConfiguration.get(this).getScaledTouchSlop() * 2;
+                boolean horizontal = Math.abs(dx) > slop && Math.abs(dx) > Math.abs(dy) * 1.5f;
+                if (horizontal) {
+                    int width = getResources().getDisplayMetrics().widthPixels;
+                    boolean drawerClosed = drawerLayout != null && drawerPanel != null
+                            && !drawerLayout.isDrawerOpen(drawerPanel);
+                    if (drawerClosed && swipeStartX < width / 4f && dx > 0) {
+                        openDrawer();
+                        swipeConsuming = true;
+                        return true;
+                    }
+                    if (currentFragment == moreFragment) {
+                        if (dx < 0 && currentMoreTabPosition != 1) {
+                            switchMoreTopTab(1);
+                            swipeConsuming = true;
+                            return true;
+                        }
+                        if (dx > 0 && currentMoreTabPosition != 0) {
+                            switchMoreTopTab(0);
+                            swipeConsuming = true;
+                            return true;
+                        }
+                    }
+                }
+                break;
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL:
+                if (swipeConsuming) {
+                    swipeConsuming = false;
+                    return true;
+                }
+                break;
+        }
+        return super.dispatchTouchEvent(ev);
     }
 
     private void openDrawer() {
@@ -531,6 +617,7 @@ public class MainActivity extends BaseActivity {
             tvMmEntry = findViewById(R.id.tvMmEntry);
             ivAdd = findViewById(R.id.ivAdd);
             ivNotification = findViewById(R.id.ivNotification);
+            ivNotificationBadge = findViewById(R.id.ivNotificationBadge);
             ivAccountAvatar = findViewById(R.id.ivAccountAvatar);
             bottomNavigation = findViewById(R.id.bottomNavigation);
 
@@ -997,6 +1084,7 @@ public class MainActivity extends BaseActivity {
             llMoreTabs.setVisibility(View.VISIBLE);
             updateMoreTabUI(currentMoreTabPosition);
         }
+        updateNotificationBadge();
     }
     
     private void switchFragment(Fragment from, Fragment to) {
@@ -1141,10 +1229,18 @@ public class MainActivity extends BaseActivity {
         }
     }
     
+    private String sizeLine(AppVersion version) {
+        long size = version != null ? version.getFileSize() : 0;
+        if (size <= 0) {
+            return "";
+        }
+        return String.format(java.util.Locale.CHINA, "\n安装包大小：%.2f MB", size / 1024.0 / 1024.0);
+    }
+
     private void showNormalUpdateDialog(AppVersion version) {
         new AlertDialog.Builder(this)
                 .setTitle("发现新版本")
-                .setMessage("版本 " + version.getVersion() + "\n\n" + version.getUpdateContent())
+                .setMessage("版本 " + version.getVersion() + sizeLine(version) + "\n\n" + version.getUpdateContent())
                 .setCancelable(true)
                 .setPositiveButton("立即更新", (dialog, which) -> downloadUpdate())
                 .setNegativeButton("以后再说", (dialog, which) -> {
@@ -1157,7 +1253,7 @@ public class MainActivity extends BaseActivity {
     private void showForceUpdateDialog(AppVersion version) {
         new AlertDialog.Builder(this)
                 .setTitle("发现新版本")
-                .setMessage("版本 " + version.getVersion() + "\n\n" + version.getUpdateContent())
+                .setMessage("版本 " + version.getVersion() + sizeLine(version) + "\n\n" + version.getUpdateContent())
                 .setCancelable(false)
                 .setPositiveButton("立即更新", (dialog, which) -> downloadUpdate())
                 .show();

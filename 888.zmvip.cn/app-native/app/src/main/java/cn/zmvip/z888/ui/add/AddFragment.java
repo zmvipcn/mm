@@ -7,6 +7,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.Editable;
+import android.text.InputType;
 import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.view.LayoutInflater;
@@ -41,6 +42,7 @@ import java.util.concurrent.Executors;
 import cn.zmvip.z888.R;
 import cn.zmvip.z888.api.ApiService;
 import cn.zmvip.z888.model.ApiResponse;
+import cn.zmvip.z888.model.DailyAsset;
 import cn.zmvip.z888.model.Friend;
 import cn.zmvip.z888.model.FundRecord;
 import cn.zmvip.z888.model.StockSuggestion;
@@ -49,14 +51,15 @@ import cn.zmvip.z888.model.TTradingPlansResult;
 import cn.zmvip.z888.ui.home.HomeHoldingsFragment;
 import cn.zmvip.z888.ui.home.HomeTradingFragment;
 import cn.zmvip.z888.ui.more.MoreFragment;
+import cn.zmvip.z888.utils.TradingDayUtils;
 
 public class AddFragment extends Fragment {
     
     private View layoutAsset;
     private View layoutStockTrade;
     private View layoutTransfer;
-    private TextInputEditText etAssetDate;
-    private TextInputEditText etTotalAsset;
+    private TextView tvAssetSummary;
+    private MaterialButton btnEditAsset;
     private RadioGroup rgTransferType;
     private RadioButton rbTransferIn;
     private RadioButton rbTransferOut;
@@ -81,7 +84,6 @@ public class AddFragment extends Fragment {
     private TextInputEditText etStockFee;
     private TextInputEditText etStockNotes;
     private RadioGroup rgStockTradeType;
-    private MaterialButton btnSave;
     private MaterialButton btnSaveTransfer;
     private MaterialButton btnSaveStock;
     private MaterialButton btnTransferAll;
@@ -114,8 +116,8 @@ public class AddFragment extends Fragment {
         
         initViews(view);
         setupListeners(view);
-        
-        etAssetDate.setText(dateFormat.format(calendar.getTime()));
+        loadTradingDates();
+
         etTransferDate.setText(dateFormat.format(calendar.getTime()));
         etStockDate.setText(dateFormat.format(stockCalendar.getTime()));
         
@@ -142,8 +144,8 @@ public class AddFragment extends Fragment {
                 }
             });
         }
-        etAssetDate = view.findViewById(R.id.etAssetDate);
-        etTotalAsset = view.findViewById(R.id.etTotalAsset);
+        tvAssetSummary = view.findViewById(R.id.tvAssetSummary);
+        btnEditAsset = view.findViewById(R.id.btnEditAsset);
         rgTransferType = view.findViewById(R.id.rgTransferType);
         rbTransferIn = view.findViewById(R.id.rbTransferIn);
         rbTransferOut = view.findViewById(R.id.rbTransferOut);
@@ -168,7 +170,6 @@ public class AddFragment extends Fragment {
         etStockFee = view.findViewById(R.id.etStockFee);
         etStockNotes = view.findViewById(R.id.etStockNotes);
         rgStockTradeType = view.findViewById(R.id.rgStockTradeType);
-        btnSave = view.findViewById(R.id.btnSave);
         btnSaveTransfer = view.findViewById(R.id.btnSaveTransfer);
         btnSaveStock = view.findViewById(R.id.btnSaveStock);
         btnTransferAll = view.findViewById(R.id.btnTransferAll);
@@ -180,10 +181,9 @@ public class AddFragment extends Fragment {
     }
     
     private void setupListeners(View view) {
-        etAssetDate.setOnClickListener(v -> showDatePicker(etAssetDate));
         etTransferDate.setOnClickListener(v -> showDatePicker(etTransferDate));
         etFriend.setOnClickListener(v -> showFriendPicker());
-        btnSave.setOnClickListener(v -> saveAsset());
+        btnEditAsset.setOnClickListener(v -> openEditAssetDialog());
         btnSaveTransfer.setOnClickListener(v -> saveTransfer());
         btnSaveStock.setOnClickListener(v -> saveStockTrade());
         btnStockFeeSettings.setOnClickListener(v -> showFeeSettingsDialog());
@@ -1011,42 +1011,22 @@ public class AddFragment extends Fragment {
                 .show();
     }
     
-    private void save() {
-        if (currentTab == 0) {
-            saveAsset();
-        } else {
-            saveTransfer();
-        }
-    }
-    
-    private void saveAsset() {
-        String assetDate = etAssetDate.getText() != null ? etAssetDate.getText().toString().trim() : "";
-        String totalAssetStr = etTotalAsset.getText() != null ? etTotalAsset.getText().toString().trim() : "";
-        
+    private void saveAsset(String assetDate, double totalAsset) {
         if (TextUtils.isEmpty(assetDate)) {
             Toast.makeText(requireContext(), "请选择日期", Toast.LENGTH_SHORT).show();
             return;
         }
-        
-        if (TextUtils.isEmpty(totalAssetStr)) {
-            Toast.makeText(requireContext(), "请输入总资产", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        
-        double totalAsset = Double.parseDouble(totalAssetStr);
+
         double cash = 0;
         double stockValue = 0;
-        
+
         progressBar.setVisibility(View.VISIBLE);
-        btnSave.setEnabled(false);
-        
+
         executor.execute(() -> {
             try {
                 ApiResponse<Map<String, Object>> response = ApiService.addAsset(assetDate, totalAsset, cash, stockValue, false);
                 requireActivity().runOnUiThread(() -> {
                     progressBar.setVisibility(View.GONE);
-                    btnSave.setEnabled(true);
-                    
                     if (response != null && response.isSuccess()) {
                         Map<String, Object> data = response.getData();
                         if (data != null && data.containsKey("exists") && (Boolean) data.get("exists")) {
@@ -1073,7 +1053,6 @@ public class AddFragment extends Fragment {
             } catch (Exception e) {
                 requireActivity().runOnUiThread(() -> {
                     progressBar.setVisibility(View.GONE);
-                    btnSave.setEnabled(true);
                     Toast.makeText(requireContext(), "添加失败: " + e.getMessage(), Toast.LENGTH_SHORT).show();
                 });
             }
@@ -1083,17 +1062,14 @@ public class AddFragment extends Fragment {
     private void saveAssetWithForce(String assetDate, double totalAsset) {
         double cash = 0;
         double stockValue = 0;
-        
+
         progressBar.setVisibility(View.VISIBLE);
-        btnSave.setEnabled(false);
-        
+
         executor.execute(() -> {
             try {
                 ApiResponse<Map<String, Object>> response = ApiService.addAsset(assetDate, totalAsset, cash, stockValue, true);
                 requireActivity().runOnUiThread(() -> {
                     progressBar.setVisibility(View.GONE);
-                    btnSave.setEnabled(true);
-                    
                     if (response != null && response.isSuccess()) {
                         Toast.makeText(requireContext(), response.getMessage() != null ? response.getMessage() : "添加成功", Toast.LENGTH_SHORT).show();
                         clearAssetForm();
@@ -1104,7 +1080,6 @@ public class AddFragment extends Fragment {
             } catch (Exception e) {
                 requireActivity().runOnUiThread(() -> {
                     progressBar.setVisibility(View.GONE);
-                    btnSave.setEnabled(true);
                     Toast.makeText(requireContext(), "添加失败: " + e.getMessage(), Toast.LENGTH_SHORT).show();
                 });
             }
@@ -1194,8 +1169,169 @@ public class AddFragment extends Fragment {
         });
     }
     
+    private interface AssetTotalCallback {
+        void onReady(double total);
+    }
+
+    private void loadTradingDates() {
+        executor.execute(() -> {
+            try {
+                TradingDayUtils.setDates(ApiService.getTradingDates());
+            } catch (Exception ignored) {
+            }
+        });
+    }
+
+    private void openEditAssetDialog() {
+        String defaultDate = TradingDayUtils.snap(dateFormat.format(Calendar.getInstance().getTime()));
+        progressBar.setVisibility(View.VISIBLE);
+        loadDefaultTotalAsset(defaultDate, total -> {
+            progressBar.setVisibility(View.GONE);
+            showEditAssetDialog(defaultDate, total);
+        });
+    }
+
+    private void loadDefaultTotalAsset(String date, AssetTotalCallback callback) {
+        executor.execute(() -> {
+            double total = -1;
+            try {
+                List<DailyAsset> records = ApiService.getAssetRecords(date, date);
+                if (records != null) {
+                    for (DailyAsset asset : records) {
+                        if (date.equals(asset.getAssetDate()) && asset.getTotalAsset() > 0) {
+                            total = asset.getTotalAsset();
+                            break;
+                        }
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+            if (total < 0) {
+                total = computeHoldingsTotalAsset();
+            }
+            final double result = total < 0 ? 0 : total;
+            if (!isAdded()) {
+                return;
+            }
+            requireActivity().runOnUiThread(() -> callback.onReady(result));
+        });
+    }
+
+    private double computeHoldingsTotalAsset() {
+        try {
+            double marketValue = 0;
+            java.util.Set<String> codes = new java.util.HashSet<>();
+            ApiResponse<List<Map<String, Object>>> holdingsResp = ApiService.getHoldings();
+            if (holdingsResp != null && holdingsResp.isSuccess() && holdingsResp.getData() != null) {
+                for (Map<String, Object> row : holdingsResp.getData()) {
+                    Object codeObj = row.get("stock_code");
+                    String code = codeObj instanceof String ? ((String) codeObj).trim().toUpperCase(Locale.ROOT) : "";
+                    marketValue += doubleValue(row.get("market_value"));
+                    codes.add(code);
+                }
+            }
+            ApiResponse<TTradingPlansResult> planResp = ApiService.getTTradingPlans(null, "1");
+            if (planResp != null && planResp.isSuccess() && planResp.getData() != null
+                    && planResp.getData().plans != null) {
+                for (TTradingPlan plan : planResp.getData().plans) {
+                    String code = plan.stockCode == null ? "" : plan.stockCode.trim().toUpperCase(Locale.ROOT);
+                    if (codes.contains(code)) {
+                        continue;
+                    }
+                    marketValue += plan.positionQty * plan.currentPrice;
+                }
+            }
+            double cash = 0;
+            ApiResponse<Map<String, Object>> assetResp = ApiService.getAssets(1);
+            if (assetResp != null && assetResp.isSuccess() && assetResp.getData() != null) {
+                Object listRaw = assetResp.getData().get("list");
+                if (listRaw instanceof List && !((List<?>) listRaw).isEmpty()) {
+                    Object first = ((List<?>) listRaw).get(0);
+                    if (first instanceof Map) {
+                        cash = doubleValue(((Map<?, ?>) first).get("cash"));
+                    }
+                }
+            }
+            return marketValue + cash;
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
+    private void showEditAssetDialog(String initialDate, double initialTotal) {
+        final String[] selectedDate = {TradingDayUtils.snap(initialDate)};
+
+        LinearLayout container = new LinearLayout(requireContext());
+        container.setOrientation(LinearLayout.VERTICAL);
+        int pad = (int) (getResources().getDisplayMetrics().density * 16);
+        container.setPadding(pad, pad, pad, 0);
+
+        TextView tvDate = new TextView(requireContext());
+        tvDate.setTextSize(15);
+        tvDate.setPadding(0, 0, 0, pad / 2);
+        tvDate.setText("日期：" + selectedDate[0] + "（点击选择，仅交易日）");
+
+        EditText etTotal = new EditText(requireContext());
+        etTotal.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        etTotal.setHint("请输入总资产");
+        etTotal.setText(initialTotal > 0 ? String.format(Locale.getDefault(), "%.2f", initialTotal) : "");
+
+        container.addView(tvDate);
+        container.addView(etTotal);
+
+        AlertDialog dialog = new AlertDialog.Builder(requireContext())
+                .setTitle("编辑资产")
+                .setView(container)
+                .setPositiveButton("确认", null)
+                .setNegativeButton("取消", null)
+                .create();
+
+        tvDate.setOnClickListener(v -> {
+            Calendar cal = Calendar.getInstance();
+            try {
+                cal.setTime(dateFormat.parse(selectedDate[0]));
+            } catch (Exception ignored) {
+            }
+            new DatePickerDialog(requireContext(), (view, year, month, day) -> {
+                Calendar c = Calendar.getInstance();
+                c.set(year, month, day);
+                String raw = dateFormat.format(c.getTime());
+                String snapped = TradingDayUtils.snap(raw);
+                if (!snapped.equals(raw)) {
+                    Toast.makeText(requireContext(), "非交易日，已选择最近交易日 " + snapped, Toast.LENGTH_SHORT).show();
+                }
+                selectedDate[0] = snapped;
+                tvDate.setText("日期：" + snapped + "（点击选择，仅交易日）");
+                loadDefaultTotalAsset(snapped, total -> etTotal.setText(
+                        total > 0 ? String.format(Locale.getDefault(), "%.2f", total) : ""));
+            }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show();
+        });
+
+        dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String text = etTotal.getText().toString().trim();
+            if (TextUtils.isEmpty(text)) {
+                Toast.makeText(requireContext(), "请输入总资产", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            double total;
+            try {
+                total = Double.parseDouble(text);
+            } catch (Exception e) {
+                Toast.makeText(requireContext(), "请输入有效的总资产", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            dialog.dismiss();
+            if (tvAssetSummary != null) {
+                tvAssetSummary.setText("最近编辑：" + selectedDate[0] + "  ¥"
+                        + String.format(Locale.getDefault(), "%.2f", total));
+            }
+            saveAsset(selectedDate[0], total);
+        }));
+
+        dialog.show();
+    }
+
     private void clearAssetForm() {
-        etTotalAsset.setText("");
     }
     
     private void clearTransferForm() {

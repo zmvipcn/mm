@@ -28,6 +28,7 @@ import cn.zmvip.z888.api.ApiService;
 import cn.zmvip.z888.model.DailyAsset;
 import cn.zmvip.z888.model.ApiResponse;
 import cn.zmvip.z888.ui.adapter.AssetRecordsAdapter;
+import cn.zmvip.z888.utils.TradingDayUtils;
 
 public class AssetRecordsActivity extends BaseActivity {
 
@@ -87,6 +88,16 @@ public class AssetRecordsActivity extends BaseActivity {
         });
 
         loadAll();
+        loadTradingDates();
+    }
+
+    private void loadTradingDates() {
+        executor.execute(() -> {
+            try {
+                TradingDayUtils.setDates(ApiService.getTradingDates());
+            } catch (Exception ignored) {
+            }
+        });
     }
 
     private void loadAll() {
@@ -167,7 +178,8 @@ public class AssetRecordsActivity extends BaseActivity {
     }
 
     private void showCashDialog(String initialDate) {
-        final String[] selectedDate = {initialDate != null ? initialDate : dateFormat.format(Calendar.getInstance().getTime())};
+        String initDate = initialDate != null ? initialDate : dateFormat.format(Calendar.getInstance().getTime());
+        final String[] selectedDate = {TradingDayUtils.snap(initDate)};
 
         LinearLayout container = new LinearLayout(this);
         container.setOrientation(LinearLayout.VERTICAL);
@@ -209,7 +221,12 @@ public class AssetRecordsActivity extends BaseActivity {
             new DatePickerDialog(this, (view, year, month, day) -> {
                 Calendar c = Calendar.getInstance();
                 c.set(year, month, day);
-                selectedDate[0] = dateFormat.format(c.getTime());
+                String raw = dateFormat.format(c.getTime());
+                String snapped = TradingDayUtils.snap(raw);
+                if (!snapped.equals(raw)) {
+                    Toast.makeText(this, "非交易日，已选择最近交易日 " + snapped, Toast.LENGTH_SHORT).show();
+                }
+                selectedDate[0] = snapped;
                 tvDate.setText("日期：" + selectedDate[0] + "（点击选择）");
                 double cash = cashForDate(selectedDate[0]);
                 etCash.setText(cash > 0.0001 ? String.format(Locale.getDefault(), "%.2f", cash) : "0");

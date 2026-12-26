@@ -775,6 +775,27 @@ public class ApiService {
         return gson.fromJson(wrapData(out, response), type);
     }
 
+    public static List<String> getTradingDates() throws IOException {
+        String response = get(ApiConfig.API_STOCK_INDICES + "?limit=120");
+        List<String> dates = new ArrayList<>();
+        JsonElement el = JsonParser.parseString(response);
+        if (el.isJsonObject() && el.getAsJsonObject().has("data")) {
+            JsonElement data = el.getAsJsonObject().get("data");
+            if (data.isJsonArray()) {
+                for (JsonElement e : data.getAsJsonArray()) {
+                    if (e.isJsonObject()) {
+                        String d = str(e.getAsJsonObject(), "index_date");
+                        if (d != null && d.length() >= 10) {
+                            dates.add(d.substring(0, 10));
+                        }
+                    }
+                }
+            }
+        }
+        dates.sort(null);
+        return dates;
+    }
+
     private static JsonObject indexItem(String name, double price, double change) {
         JsonObject item = new JsonObject();
         item.addProperty("stock_name", name);
@@ -1739,6 +1760,7 @@ public class ApiService {
         o.addProperty("versionCode", lng(data, "version_code"));
         o.addProperty("updateContent", str(data, "update_log"));
         o.addProperty("filePath", str(data, "file_path"));
+        o.addProperty("fileSize", lng(data, "file_size"));
         o.addProperty("originalName", "");
         o.addProperty("status", 1);
         o.addProperty("forceUpdate", lng(data, "is_force"));

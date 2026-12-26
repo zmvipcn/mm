@@ -7,6 +7,7 @@ public class AppVersion {
     private String updateContent;
     private String filePath;
     private String originalName;
+    private long fileSize;
     private int status;
     private int forceUpdate;
     private String createdAt;
@@ -51,6 +52,14 @@ public class AppVersion {
         this.filePath = filePath;
     }
     
+    public long getFileSize() {
+        return fileSize;
+    }
+
+    public void setFileSize(long fileSize) {
+        this.fileSize = fileSize;
+    }
+
     public String getOriginalName() {
         return originalName;
     }

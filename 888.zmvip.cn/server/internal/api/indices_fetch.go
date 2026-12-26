@@ -191,10 +191,10 @@ func (a *App) runIndexFetch(ctx context.Context) {
 		return
 	}
 	a.refreshTPlanQuotes(ctx, 0)
-	var exists bool
 	date := now.Format("2006-01-02")
-	_ = a.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM stock_indices WHERE index_date = $1)`, date).Scan(&exists)
-	if exists && minutes > 15*60+10 {
+	var beijingIndex float64
+	_ = a.pool.QueryRow(ctx, `SELECT COALESCE((SELECT beijing_index FROM stock_indices WHERE index_date = $1), 0)`, date).Scan(&beijingIndex)
+	if beijingIndex > 0 && minutes > 15*60+10 {
 		return
 	}
 	result, err := a.fetchTodayIndices(ctx)
@@ -211,8 +211,9 @@ func (a *App) runIndexFetch(ctx context.Context) {
 type indexKlineResp struct {
 	Code int `json:"code"`
 	Data map[string]struct {
-		Day    [][]string `json:"day"`
-		QfqDay [][]string `json:"qfqday"`
+		Day    [][]string          `json:"day"`
+		QfqDay [][]string          `json:"qfqday"`
+		Qt     map[string][]string `json:"qt"`
 	} `json:"data"`
 }
 
@@ -261,6 +262,24 @@ func fetchIndexKline(ctx context.Context, code, start, end string) (map[string]i
 			}
 		}
 		prevClose = closePrice
+	}
+	if len(rows) > 0 {
+		last := rows[len(rows)-1]
+		if len(last) >= 3 {
+			if _, ok := result[last[0]]; !ok {
+				closePrice, err := strconv.ParseFloat(strings.TrimSpace(last[2]), 64)
+				qt := item.Qt[code]
+				if err == nil && closePrice > 0 && len(qt) > 4 {
+					if prev, perr := strconv.ParseFloat(strings.TrimSpace(qt[4]), 64); perr == nil && prev > 0 {
+						result[last[0]] = indexQuote{
+							Current:   closePrice,
+							PrevClose: prev,
+							Change:    round2((closePrice/prev - 1) * 100),
+						}
+					}
+				}
+			}
+		}
 	}
 	return result, nil
 }
@@ -329,7 +348,11 @@ func (a *App) backfillMissingIndices(ctx context.Context, days int) (int, error)
 		tag, err := a.pool.Exec(ctx, `INSERT INTO stock_indices
 			(index_date, shanghai_index, shanghai_change, shenzhen_index, shenzhen_change, chinext_index, chinext_change, beijing_index, beijing_change, created_at, updated_at)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW(), NOW())
-			ON CONFLICT (index_date) DO NOTHING`,
+			ON CONFLICT (index_date) DO UPDATE SET
+				beijing_index = EXCLUDED.beijing_index,
+				beijing_change = EXCLUDED.beijing_change,
+				updated_at = NOW()
+			WHERE stock_indices.beijing_index = 0 AND EXCLUDED.beijing_index > 0`,
 			date, round2(sh.Current), round2(sh.Change), round2(sz.Current), round2(sz.Change), round2(cy.Current), round2(cy.Change), round2(bj.Current), round2(bj.Change))
 		if err != nil {
 			return filled, err

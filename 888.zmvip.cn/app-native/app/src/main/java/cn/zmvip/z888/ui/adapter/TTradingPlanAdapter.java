@@ -64,7 +64,7 @@ public class TTradingPlanAdapter extends RecyclerView.Adapter<TTradingPlanAdapte
         StringBuilder suggest = new StringBuilder();
         if (plan.lastTradeDate != null && !plan.lastTradeDate.isEmpty()) {
             suggest.append("最近成交 ").append(shortDate(plan.lastTradeDate))
-                    .append(" ¥").append(trim(plan.lastTradePrice)).append("\n");
+                    .append("  ¥").append(trim(plan.lastTradePrice)).append("\n");
         }
         suggest.append("下次建议：");
         double ratio = plan.ratio / 100.0;
@@ -74,10 +74,10 @@ public class TTradingPlanAdapter extends RecyclerView.Adapter<TTradingPlanAdapte
             double sell1 = plan.suggestSell;
             double buy2 = buy1 > 0 ? (grid ? buy1 / (1 + ratio) : buy1 * (1 - ratio)) : 0;
             double sell2 = sell1 > 0 ? (grid ? sell1 * (1 + ratio) : sell1 * (1 + ratio)) : 0;
-            suggest.append(String.format(Locale.CHINA, "买一 ¥%s · 卖一 ¥%s · 买二 ¥%s · 卖二 ¥%s",
+            suggest.append(String.format(Locale.CHINA, "买1 ¥%s · 卖1 ¥%s · 买2 ¥%s · 卖2 ¥%s",
                     trim(buy1), trim(sell1), trim(buy2), trim(sell2)));
         } else {
-            String side = "buy".equals(plan.nextSide) ? "买一" : "sell".equals(plan.nextSide) ? "卖一" : "—";
+            String side = "buy".equals(plan.nextSide) ? "买1" : "sell".equals(plan.nextSide) ? "卖1" : "—";
             suggest.append(String.format(Locale.CHINA, "%s ¥%s", side, trim(plan.nextPrice)));
         }
         holder.tvSuggest.setText(suggest.toString());

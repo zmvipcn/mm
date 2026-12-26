@@ -371,7 +371,7 @@ public class AboutActivity extends BaseActivity {
                     tvUpdateStatus.setText("发现新版本");
                 }
                 if (tvUpdateInfo != null) {
-                    tvUpdateInfo.setText("版本 " + serverVersionStr + "\n" + updateContent);
+                    tvUpdateInfo.setText("版本 " + serverVersionStr + sizeLine(version) + "\n" + updateContent);
                 }
                 if (btnDownload != null) {
                     btnDownload.setVisibility(View.VISIBLE);
@@ -427,10 +427,18 @@ public class AboutActivity extends BaseActivity {
         }
     }
     
+    private String sizeLine(AppVersion version) {
+        long size = version != null ? version.getFileSize() : 0;
+        if (size <= 0) {
+            return "";
+        }
+        return String.format(java.util.Locale.CHINA, "\n安装包大小：%.2f MB", size / 1024.0 / 1024.0);
+    }
+
     private void showForceUpdateDialog(AppVersion version) {
         new AlertDialog.Builder(this)
                 .setTitle("发现新版本")
-                .setMessage("版本 " + version.getVersion() + "\n\n" + version.getUpdateContent())
+                .setMessage("版本 " + version.getVersion() + sizeLine(version) + "\n\n" + version.getUpdateContent())
                 .setCancelable(false)
                 .setPositiveButton("立即更新", (dialog, which) -> downloadUpdate())
                 .show();

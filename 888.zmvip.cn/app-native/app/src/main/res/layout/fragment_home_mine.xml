@@ -246,8 +246,7 @@
                         android:orientation="vertical"
                         android:gravity="center"
                         android:background="@drawable/bg_card_white"
-                        android:padding="8dp"
-                        android:layout_marginEnd="4dp">
+                        android:padding="6dp">
 
                         <TextView
                             android:id="@+id/tvShanghaiName"
@@ -255,8 +254,9 @@
                             android:layout_height="wrap_content"
                             android:text="上证指数"
                             android:textColor="@color/text_primary"
-                            android:textSize="12sp"
-                            android:textStyle="bold" />
+                            android:textSize="10sp"
+                            android:textStyle="bold"
+                            android:maxLines="1" />
 
                         <TextView
                             android:id="@+id/tvShanghaiPrice"
@@ -264,8 +264,9 @@
                             android:layout_height="wrap_content"
                             android:text="0.00"
                             android:textColor="@color/text_primary"
-                            android:textSize="16sp"
+                            android:textSize="13sp"
                             android:textStyle="bold"
+                            android:maxLines="1"
                             android:layout_marginTop="4dp" />
 
                         <TextView
@@ -274,7 +275,8 @@
                             android:layout_height="wrap_content"
                             android:text="0.00%"
                             android:textColor="@color/text_secondary"
-                            android:textSize="12sp"
+                            android:textSize="11sp"
+                            android:maxLines="1"
                             android:layout_marginTop="2dp" />
 
                     </LinearLayout>
@@ -287,7 +289,7 @@
                         android:orientation="vertical"
                         android:gravity="center"
                         android:background="@drawable/bg_card_white"
-                        android:padding="8dp"
+                        android:padding="6dp"
                         android:layout_marginStart="4dp">
 
                         <TextView
@@ -296,8 +298,9 @@
                             android:layout_height="wrap_content"
                             android:text="深证成指"
                             android:textColor="@color/text_primary"
-                            android:textSize="12sp"
-                            android:textStyle="bold" />
+                            android:textSize="10sp"
+                            android:textStyle="bold"
+                            android:maxLines="1" />
 
                         <TextView
                             android:id="@+id/tvShenzhenPrice"
@@ -305,8 +308,9 @@
                             android:layout_height="wrap_content"
                             android:text="0.00"
                             android:textColor="@color/text_primary"
-                            android:textSize="16sp"
+                            android:textSize="13sp"
                             android:textStyle="bold"
+                            android:maxLines="1"
                             android:layout_marginTop="4dp" />
 
                         <TextView
@@ -315,17 +319,11 @@
                             android:layout_height="wrap_content"
                             android:text="0.00%"
                             android:textColor="@color/text_secondary"
-                            android:textSize="12sp"
+                            android:textSize="11sp"
+                            android:maxLines="1"
                             android:layout_marginTop="2dp" />
 
                     </LinearLayout>
-                </LinearLayout>
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:layout_marginTop="8dp">
 
                     <LinearLayout
                         android:id="@+id/llChuangyeIndex"
@@ -335,8 +333,8 @@
                         android:orientation="vertical"
                         android:gravity="center"
                         android:background="@drawable/bg_card_white"
-                        android:padding="8dp"
-                        android:layout_marginEnd="4dp">
+                        android:padding="6dp"
+                        android:layout_marginStart="4dp">
 
                         <TextView
                             android:id="@+id/tvChuangyeName"
@@ -344,8 +342,9 @@
                             android:layout_height="wrap_content"
                             android:text="创业板指"
                             android:textColor="@color/text_primary"
-                            android:textSize="12sp"
-                            android:textStyle="bold" />
+                            android:textSize="10sp"
+                            android:textStyle="bold"
+                            android:maxLines="1" />
 
                         <TextView
                             android:id="@+id/tvChuangyePrice"
@@ -353,8 +352,9 @@
                             android:layout_height="wrap_content"
                             android:text="0.00"
                             android:textColor="@color/text_primary"
-                            android:textSize="16sp"
+                            android:textSize="13sp"
                             android:textStyle="bold"
+                            android:maxLines="1"
                             android:layout_marginTop="4dp" />
 
                         <TextView
@@ -363,7 +363,8 @@
                             android:layout_height="wrap_content"
                             android:text="0.00%"
                             android:textColor="@color/text_secondary"
-                            android:textSize="12sp"
+                            android:textSize="11sp"
+                            android:maxLines="1"
                             android:layout_marginTop="2dp" />
 
                     </LinearLayout>
@@ -376,7 +377,7 @@
                         android:orientation="vertical"
                         android:gravity="center"
                         android:background="@drawable/bg_card_white"
-                        android:padding="8dp"
+                        android:padding="6dp"
                         android:layout_marginStart="4dp">
 
                         <TextView
@@ -385,8 +386,9 @@
                             android:layout_height="wrap_content"
                             android:text="北证50"
                             android:textColor="@color/text_primary"
-                            android:textSize="12sp"
-                            android:textStyle="bold" />
+                            android:textSize="10sp"
+                            android:textStyle="bold"
+                            android:maxLines="1" />
 
                         <TextView
                             android:id="@+id/tvBeijingPrice"
@@ -394,8 +396,9 @@
                             android:layout_height="wrap_content"
                             android:text="0.00"
                             android:textColor="@color/text_primary"
-                            android:textSize="16sp"
+                            android:textSize="13sp"
                             android:textStyle="bold"
+                            android:maxLines="1"
                             android:layout_marginTop="4dp" />
 
                         <TextView
@@ -404,7 +407,8 @@
                             android:layout_height="wrap_content"
                             android:text="0.00%"
                             android:textColor="@color/text_secondary"
-                            android:textSize="12sp"
+                            android:textSize="11sp"
+                            android:maxLines="1"
                             android:layout_marginTop="2dp" />
 
                     </LinearLayout>

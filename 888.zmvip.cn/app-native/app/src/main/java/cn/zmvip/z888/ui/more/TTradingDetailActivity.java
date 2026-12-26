@@ -2,10 +2,15 @@ package cn.zmvip.z888.ui.more;
 
 import android.app.AlertDialog;
 import android.graphics.Color;
+import android.graphics.Typeface;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.InputType;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.StyleSpan;
 import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
@@ -45,7 +50,12 @@ public class TTradingDetailActivity extends BaseActivity {
     private TextView tvBasic;
     private TextView tvFees;
     private TextView tvSummary;
-    private TextView tvSuggest;
+    private TextView tvSuggestTitle;
+    private TextView tvSell2;
+    private TextView tvSell1;
+    private TextView tvLast;
+    private TextView tvBuy1;
+    private TextView tvBuy2;
     private TextView tvNote;
     private LinearLayout llTrades;
     private TextView tvNoTrades;
@@ -72,7 +82,12 @@ public class TTradingDetailActivity extends BaseActivity {
         tvBasic = findViewById(R.id.tvDetailBasic);
         tvFees = findViewById(R.id.tvDetailFees);
         tvSummary = findViewById(R.id.tvDetailSummary);
-        tvSuggest = findViewById(R.id.tvDetailSuggest);
+        tvSuggestTitle = findViewById(R.id.tvDetailSuggestTitle);
+        tvSell2 = findViewById(R.id.tvDetailSell2);
+        tvSell1 = findViewById(R.id.tvDetailSell1);
+        tvLast = findViewById(R.id.tvDetailLast);
+        tvBuy1 = findViewById(R.id.tvDetailBuy1);
+        tvBuy2 = findViewById(R.id.tvDetailBuy2);
         tvNote = findViewById(R.id.tvDetailNote);
         llTrades = findViewById(R.id.llDetailTrades);
         tvNoTrades = findViewById(R.id.tvDetailNoTrades);
@@ -145,24 +160,7 @@ public class TTradingDetailActivity extends BaseActivity {
         tvSummary.setText(String.format(Locale.CHINA, "当前价 ¥%s · 持仓 %d 股 · 成本 ¥%s\n已实现 ¥%s · 浮动 ¥%s",
                 trim(plan.currentPrice), plan.positionQty, trim(plan.avgCost),
                 signed(plan.realizedProfit), signed(plan.unrealizedProfit)));
-        StringBuilder suggest = new StringBuilder();
-        String lastDate = plan.lastTradeDate == null || plan.lastTradeDate.isEmpty() ? "—" : plan.lastTradeDate;
-        suggest.append("最近成交 ").append(lastDate).append(" ¥").append(trim(plan.lastTradePrice));
-        suggest.append(" · 下次建议：");
-        double ratio = plan.ratio / 100.0;
-        if (ratio > 0 && ratio < 10) {
-            boolean grid = "grid".equals(plan.suggestMode);
-            double buy1 = plan.suggestBuy;
-            double sell1 = plan.suggestSell;
-            double buy2 = buy1 > 0 ? (grid ? buy1 / (1 + ratio) : buy1 * (1 - ratio)) : 0;
-            double sell2 = sell1 > 0 ? (grid ? sell1 * (1 + ratio) : sell1 * (1 + ratio)) : 0;
-            suggest.append(String.format(Locale.CHINA, "买一 ¥%s · 卖一 ¥%s · 买二 ¥%s · 卖二 ¥%s",
-                    trim(buy1), trim(sell1), trim(buy2), trim(sell2)));
-        } else {
-            String side = "buy".equals(plan.nextSide) ? "买一" : "sell".equals(plan.nextSide) ? "卖一" : "—";
-            suggest.append(String.format(Locale.CHINA, "%s ¥%s", side, trim(plan.nextPrice)));
-        }
-        tvSuggest.setText(suggest.toString());
+        renderSuggest();
         if (plan.note == null || plan.note.trim().isEmpty()) {
             tvNote.setVisibility(View.GONE);
         } else {
@@ -170,6 +168,59 @@ public class TTradingDetailActivity extends BaseActivity {
             tvNote.setText("备注：" + plan.note.trim());
         }
         renderTrades();
+    }
+
+    private void renderSuggest() {
+        if (plan == null) return;
+        if (tvSuggestTitle != null) {
+            tvSuggestTitle.setText("下次建议");
+        }
+        double ratio = plan.ratio / 100.0;
+        double buy1 = plan.suggestBuy;
+        double sell1 = plan.suggestSell;
+        double buy2 = 0;
+        double sell2 = 0;
+        if (ratio > 0 && ratio < 10) {
+            boolean grid = "grid".equals(plan.suggestMode);
+            buy2 = buy1 > 0 ? (grid ? buy1 / (1 + ratio) : buy1 * (1 - ratio)) : 0;
+            sell2 = sell1 > 0 ? (grid ? sell1 * (1 + ratio) : sell1 * (1 + ratio)) : 0;
+        }
+        bindSuggestRow(tvSell2, "卖2", sell2, R.color.profit_negative);
+        bindSuggestRow(tvSell1, "卖1", sell1, R.color.profit_negative);
+        bindSuggestLast(tvLast, plan.lastTradePrice);
+        bindSuggestRow(tvBuy1, "买1", buy1, R.color.profit_positive);
+        bindSuggestRow(tvBuy2, "买2", buy2, R.color.profit_positive);
+    }
+
+    private void bindSuggestRow(TextView view, String label, double price, int colorRes) {
+        if (view == null) return;
+        if (price <= 0) {
+            view.setVisibility(View.GONE);
+            return;
+        }
+        view.setVisibility(View.VISIBLE);
+        String text = label + "  ¥" + trim(price);
+        SpannableString span = new SpannableString(text);
+        int end = label.length();
+        span.setSpan(new ForegroundColorSpan(getColor(colorRes)), 0, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        span.setSpan(new StyleSpan(Typeface.BOLD), 0, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        view.setText(span);
+    }
+
+    private void bindSuggestLast(TextView view, double price) {
+        if (view == null) return;
+        String datePart = shortDate(plan.lastTradeDate);
+        String label = datePart.isEmpty() ? "最近成交" : "最近成交 " + datePart;
+        String text = "--  " + label + "  ¥" + trim(price) + "  --";
+        SpannableString span = new SpannableString(text);
+        span.setSpan(new ForegroundColorSpan(getColor(R.color.orange)), 0, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        span.setSpan(new StyleSpan(Typeface.BOLD), 0, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        view.setText(span);
+    }
+
+    private static String shortDate(String value) {
+        if (value == null || value.isEmpty()) return "";
+        return value.length() >= 10 ? value.substring(5, 10) : value;
     }
 
     private void renderTrades() {
