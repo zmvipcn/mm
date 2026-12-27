@@ -124,6 +124,9 @@ func calcTPlan(p *tTradingPlan, trades []tTradingTrade) {
 			buyQty += float64(t.Qty)
 			buyCost += t.Price*float64(t.Qty) + t.Fee
 			t.RealizedProfit = 0
+		case "bonus":
+			buyQty += float64(t.Qty)
+			t.RealizedProfit = 0
 		case "dividend":
 			t.RealizedProfit = round2(t.Price*float64(t.Qty) - t.Fee)
 			realized += t.RealizedProfit

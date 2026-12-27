@@ -1219,6 +1219,7 @@ public class MoreFragment extends Fragment {
         if ("buy".equals(side)) return "买入";
         if ("sell".equals(side)) return "卖出";
         if ("dividend".equals(side)) return "股息红利";
+        if ("bonus".equals(side)) return "送转股";
         return side == null ? "" : side;
     }
 

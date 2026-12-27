@@ -546,7 +546,7 @@ func (a *App) recordTransactionTTrade(ctx context.Context, u int64, code, side, 
 func (a *App) recalcHoldingCost(ctx context.Context, u int64, code string) {
 	rows, err := a.pool.Query(ctx, `SELECT stock_name, trade_type, trade_price::float8, shares::float8,
 		commission::float8, stamp_duty::float8, transfer_fee::float8
-		FROM transactions WHERE uid = $1 AND stock_code = $2 AND trade_type IN ('buy','sell')
+		FROM transactions WHERE uid = $1 AND stock_code = $2 AND trade_type IN ('buy','sell','bonus')
 		ORDER BY trade_date ASC, id ASC`, u, code)
 	if err != nil {
 		return
@@ -597,7 +597,7 @@ func (a *App) recalcHoldingCost(ctx context.Context, u int64, code string) {
 // recalcAllHoldingCosts 按流水修正全部持仓，兼容历史数据中未计入手续费的旧成本。
 func (a *App) recalcAllHoldingCosts(ctx context.Context, u int64) {
 	rows, err := a.pool.Query(ctx, `SELECT DISTINCT stock_code FROM transactions
-		WHERE uid = $1 AND trade_type IN ('buy','sell')`, u)
+		WHERE uid = $1 AND trade_type IN ('buy','sell','bonus')`, u)
 	if err != nil {
 		return
 	}
@@ -621,6 +621,8 @@ func applyHoldingTrade(shares, cost float64, tradeType string, price, qty, fee f
 	switch tradeType {
 	case "buy":
 		return shares + qty, cost + price*qty + fee
+	case "bonus":
+		return shares + qty, cost
 	case "sell":
 		if shares <= 0 {
 			return shares, cost

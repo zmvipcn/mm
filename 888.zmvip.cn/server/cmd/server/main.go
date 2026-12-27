@@ -42,6 +42,7 @@ func main() {
 	app.StartIndexWorker(ctx)
 	app.StartAvailableCashWorker(ctx)
 	app.StartAutoAssetWorker(ctx)
+	app.StartCorporateActionWorker(ctx)
 	srv := &http.Server{
 		Addr:              cfg.Addr,
 		Handler:           app.Router(),

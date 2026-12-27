@@ -112,7 +112,7 @@ func (a *App) holdingsStockValue(ctx context.Context, u int64) float64 {
 			WHERE us.uid = $1 AND us.is_watchlist = 0), 0)
 		+ COALESCE((SELECT SUM(p.position * p.current_price) FROM (
 			SELECT tp.current_price, tp.stock_code,
-				COALESCE(SUM(CASE WHEN tt.side = 'buy' THEN tt.qty WHEN tt.side = 'sell' THEN -tt.qty ELSE 0 END), 0) AS position
+				COALESCE(SUM(CASE WHEN tt.side IN ('buy','bonus') THEN tt.qty WHEN tt.side = 'sell' THEN -tt.qty ELSE 0 END), 0) AS position
 			FROM t_trading_plans tp
 			LEFT JOIN t_trading_trades tt ON tt.plan_id = tp.id
 			WHERE tp.uid = $1 AND tp.status = 1

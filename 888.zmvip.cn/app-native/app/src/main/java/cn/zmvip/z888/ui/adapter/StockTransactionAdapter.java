@@ -51,6 +51,9 @@ public class StockTransactionAdapter extends RecyclerView.Adapter<StockTransacti
         } else if ("dividend".equals(tradeType)) {
             holder.tvTradeType.setText("股息红利");
             holder.tvTradeType.setBackgroundColor(holder.itemView.getContext().getResources().getColor(R.color.text_secondary));
+        } else if ("bonus".equals(tradeType)) {
+            holder.tvTradeType.setText("送转股");
+            holder.tvTradeType.setBackgroundColor(holder.itemView.getContext().getResources().getColor(R.color.text_secondary));
         } else {
             holder.tvTradeType.setText("卖出");
             holder.tvTradeType.setBackgroundColor(holder.itemView.getContext().getResources().getColor(R.color.profit_positive));
