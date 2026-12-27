@@ -21,6 +21,8 @@ type corporateAction struct {
 	RecordDate    string
 	CashPerShare  float64
 	BonusPerShare float64
+	AllotPerShare float64
+	AllotPrice    float64
 }
 
 // StartCorporateActionWorker 每交易日收盘后（次日 00:08 起）拉取上一交易日
@@ -74,9 +76,10 @@ func (a *App) applyCorporateActionsForDate(ctx context.Context, exDate, applyDat
 		log.Printf("corporate actions fetch ex_date=%s: %v", exDate, err)
 	}
 	rows, err := a.pool.Query(ctx, `SELECT id, stock_code, stock_name, ex_date::text,
-		COALESCE(record_date::text, ''), cash_per_share::float8, bonus_per_share::float8
+		COALESCE(record_date::text, ''), cash_per_share::float8, bonus_per_share::float8,
+		allot_per_share::float8, allot_price::float8
 		FROM corporate_actions
-		WHERE ex_date = $1::date AND (cash_per_share > 0 OR bonus_per_share > 0)`, exDate)
+		WHERE ex_date = $1::date AND (cash_per_share > 0 OR bonus_per_share > 0 OR allot_per_share > 0)`, exDate)
 	if err != nil {
 		log.Printf("corporate actions load ex_date=%s: %v", exDate, err)
 		return
@@ -84,7 +87,8 @@ func (a *App) applyCorporateActionsForDate(ctx context.Context, exDate, applyDat
 	list := make([]corporateAction, 0, 16)
 	for rows.Next() {
 		var act corporateAction
-		if rows.Scan(&act.ID, &act.StockCode, &act.StockName, &act.ExDate, &act.RecordDate, &act.CashPerShare, &act.BonusPerShare) == nil {
+		if rows.Scan(&act.ID, &act.StockCode, &act.StockName, &act.ExDate, &act.RecordDate,
+			&act.CashPerShare, &act.BonusPerShare, &act.AllotPerShare, &act.AllotPrice) == nil {
 			list = append(list, act)
 		}
 	}
@@ -205,10 +209,6 @@ func (a *App) applyCorporateActionToHoldings(ctx context.Context, act corporateA
 	}
 	rows.Close()
 
-	recordDate := act.RecordDate
-	if strings.TrimSpace(recordDate) == "" {
-		recordDate = act.ExDate
-	}
 	applied := 0
 	for _, h := range list {
 		var exists bool
@@ -219,23 +219,30 @@ func (a *App) applyCorporateActionToHoldings(ctx context.Context, act corporateA
 			continue
 		}
 		start := a.holdingStartFromTransactions(ctx, h.uid, act.StockCode)
-		rate := dividendTaxRate(recordDate, start)
 		gross := round2(act.CashPerShare * h.shares)
-		tax := round2(gross * rate)
-		net := round2(gross - tax)
-		bonusShares := round2(act.BonusPerShare * h.shares)
+		bonusShares := math.Floor(act.BonusPerShare*h.shares + 1e-6)
+		allotShares := math.Floor(act.AllotPerShare*h.shares + 1e-6)
+		parts := make([]string, 0, 3)
 
-		if net > 0 {
-			note := fmt.Sprintf("自动分红除权 除权日%s 每股派息%.4f元 税前%.2f 税%.2f", act.ExDate, act.CashPerShare, gross, tax)
+		if gross > 0 {
+			note := fmt.Sprintf("自动分红除权 除权日%s 每股派息%.4f元 税前%.2f元(红利税卖出时补扣)", act.ExDate, act.CashPerShare, gross)
 			if _, err := a.pool.Exec(ctx, `INSERT INTO transactions
 				(uid, stock_code, stock_name, trade_type, trade_date, trade_price, shares, commission, stamp_duty, transfer_fee, total_amount, notes)
 				VALUES ($1,$2,$3,'dividend',$4::date,$5,$6,0,0,0,$7,$8)`,
-				h.uid, act.StockCode, act.StockName, applyDate, act.CashPerShare, h.shares, net, note); err != nil {
+				h.uid, act.StockCode, act.StockName, applyDate, act.CashPerShare, h.shares, gross, note); err != nil {
 				log.Printf("corporate action dividend uid=%d %s: %v", h.uid, act.StockCode, err)
 			}
+			if _, err := a.pool.Exec(ctx, `INSERT INTO dividend_tax_records
+				(uid, stock_code, ex_date, scope, plan_id, shares, cash_per_share, gross, hold_start)
+				VALUES ($1,$2,$3::date,'holding',0,$4,$5,$6,NULLIF($7,'')::date)
+				ON CONFLICT DO NOTHING`,
+				h.uid, act.StockCode, act.ExDate, h.shares, act.CashPerShare, gross, start); err != nil {
+				log.Printf("corporate action tax record uid=%d %s: %v", h.uid, act.StockCode, err)
+			}
+			parts = append(parts, fmt.Sprintf("现金分红 ¥%.2f", gross))
 		}
 		if bonusShares > 0 {
-			note := fmt.Sprintf("自动送转股 除权日%s 每股送转%.4f股 新增%.2f股", act.ExDate, act.BonusPerShare, bonusShares)
+			note := fmt.Sprintf("自动送转股 除权日%s 每股送转%.4f股 新增%.0f股", act.ExDate, act.BonusPerShare, bonusShares)
 			if _, err := a.pool.Exec(ctx, `INSERT INTO transactions
 				(uid, stock_code, stock_name, trade_type, trade_date, trade_price, shares, commission, stamp_duty, transfer_fee, total_amount, notes)
 				VALUES ($1,$2,$3,'bonus',$4::date,0,$5,0,0,0,0,$6)`,
@@ -251,13 +258,21 @@ func (a *App) applyCorporateActionToHoldings(ctx context.Context, act corporateA
 				h.uid, act.StockCode, bonusShares); err != nil {
 				log.Printf("corporate action bonus update uid=%d %s: %v", h.uid, act.StockCode, err)
 			}
+			parts = append(parts, fmt.Sprintf("送转 %.0f 股", bonusShares))
+		}
+		if allotShares > 0 {
+			parts = append(parts, fmt.Sprintf("配股 %.0f 股 @¥%.2f（需在券商缴款认购）", allotShares, act.AllotPrice))
 		}
 		if _, err := a.pool.Exec(ctx, `INSERT INTO corporate_action_applies
 			(uid, stock_code, ex_date, scope, plan_id, shares, cash_gross, tax, cash_net, bonus_shares)
 			VALUES ($1,$2,$3::date,'holding',0,$4,$5,$6,$7,$8)
 			ON CONFLICT DO NOTHING`,
-			h.uid, act.StockCode, act.ExDate, h.shares, gross, tax, net, bonusShares); err == nil {
+			h.uid, act.StockCode, act.ExDate, h.shares, gross, 0, gross, bonusShares); err == nil {
 			applied++
+		}
+		if len(parts) > 0 {
+			a.insertNotification(ctx, h.uid, "分红除权："+act.StockName+"("+act.StockCode+")",
+				fmt.Sprintf("除权日%s\n%s", act.ExDate, strings.Join(parts, "；")))
 		}
 	}
 	return applied
@@ -283,10 +298,6 @@ func (a *App) applyCorporateActionToTPlans(ctx context.Context, act corporateAct
 	}
 	rows.Close()
 
-	recordDate := act.RecordDate
-	if strings.TrimSpace(recordDate) == "" {
-		recordDate = act.ExDate
-	}
 	applied := 0
 	for _, p := range list {
 		var exists bool
@@ -301,20 +312,27 @@ func (a *App) applyCorporateActionToTPlans(ctx context.Context, act corporateAct
 			continue
 		}
 		start := a.holdingStartFromTTrades(ctx, p.id)
-		rate := dividendTaxRate(recordDate, start)
 		gross := round2(act.CashPerShare * float64(position))
-		tax := round2(gross * rate)
-		net := round2(gross - tax)
-		bonusShares := int(math.Round(act.BonusPerShare * float64(position)))
+		bonusShares := int(math.Floor(act.BonusPerShare*float64(position) + 1e-6))
+		allotShares := int(math.Floor(act.AllotPerShare*float64(position) + 1e-6))
+		parts := make([]string, 0, 3)
 
 		if gross > 0 {
-			note := fmt.Sprintf("自动分红除权 除权日%s 每股派息%.4f元 税前%.2f 税%.2f", act.ExDate, act.CashPerShare, gross, tax)
+			note := fmt.Sprintf("自动分红除权 除权日%s 每股派息%.4f元 税前%.2f元(红利税卖出时补扣)", act.ExDate, act.CashPerShare, gross)
 			if _, err := a.pool.Exec(ctx, `INSERT INTO t_trading_trades
 				(plan_id, uid, trade_date, side, price, qty, fee, realized_profit, note)
-				VALUES ($1,$2,$3::date,'dividend',$4,$5,$6,0,$7)`,
-				p.id, p.uid, applyDate, act.CashPerShare, position, tax, note); err != nil {
+				VALUES ($1,$2,$3::date,'dividend',$4,$5,0,0,$6)`,
+				p.id, p.uid, applyDate, act.CashPerShare, position, note); err != nil {
 				log.Printf("corporate action tplan dividend plan=%d: %v", p.id, err)
 			}
+			if _, err := a.pool.Exec(ctx, `INSERT INTO dividend_tax_records
+				(uid, stock_code, ex_date, scope, plan_id, shares, cash_per_share, gross, hold_start)
+				VALUES ($1,$2,$3::date,'tplan',$4,$5,$6,$7,NULLIF($8,'')::date)
+				ON CONFLICT DO NOTHING`,
+				p.uid, act.StockCode, act.ExDate, p.id, position, act.CashPerShare, gross, start); err != nil {
+				log.Printf("corporate action tplan tax record plan=%d: %v", p.id, err)
+			}
+			parts = append(parts, fmt.Sprintf("现金分红 ¥%.2f", gross))
 		}
 		if bonusShares > 0 {
 			note := fmt.Sprintf("自动送转股 除权日%s 每股送转%.4f股 新增%d股", act.ExDate, act.BonusPerShare, bonusShares)
@@ -324,14 +342,22 @@ func (a *App) applyCorporateActionToTPlans(ctx context.Context, act corporateAct
 				p.id, p.uid, applyDate, bonusShares, note); err != nil {
 				log.Printf("corporate action tplan bonus plan=%d: %v", p.id, err)
 			}
+			parts = append(parts, fmt.Sprintf("送转 %d 股", bonusShares))
+		}
+		if allotShares > 0 {
+			parts = append(parts, fmt.Sprintf("配股 %d 股 @¥%.2f（需在券商缴款认购）", allotShares, act.AllotPrice))
 		}
 		a.recomputeTPlan(ctx, p.id)
 		if _, err := a.pool.Exec(ctx, `INSERT INTO corporate_action_applies
 			(uid, stock_code, ex_date, scope, plan_id, shares, cash_gross, tax, cash_net, bonus_shares)
 			VALUES ($1,$2,$3::date,'tplan',$4,$5,$6,$7,$8,$9)
 			ON CONFLICT DO NOTHING`,
-			p.uid, act.StockCode, act.ExDate, p.id, position, gross, tax, net, bonusShares); err == nil {
+			p.uid, act.StockCode, act.ExDate, p.id, position, gross, 0, gross, bonusShares); err == nil {
 			applied++
+		}
+		if len(parts) > 0 {
+			a.insertNotification(ctx, p.uid, "分红除权："+act.StockName+"("+act.StockCode+")",
+				fmt.Sprintf("除权日%s（做T）\n%s", act.ExDate, strings.Join(parts, "；")))
 		}
 	}
 	return applied
@@ -454,6 +480,70 @@ func dividendTaxRate(recordDate, startDate string) float64 {
 		return 0.10
 	}
 	return 0
+}
+
+func (a *App) insertNotification(ctx context.Context, uid int64, title, content string) {
+	if strings.TrimSpace(title) == "" {
+		return
+	}
+	if _, err := a.pool.Exec(ctx, `INSERT INTO notifications (uid, type, title, content)
+		VALUES ($1,'corporate',$2,$3)`, uid, title, content); err != nil {
+		log.Printf("corporate action notification uid=%d: %v", uid, err)
+	}
+}
+
+// settleDividendTaxOnSell 在卖出时按持股期限对已领取的分红补扣红利税
+// （持股≤1个月20%，1个月~1年10%，>1年免征），返回应补扣税额。
+func (a *App) settleDividendTaxOnSell(ctx context.Context, u int64, code, scope string, planID int64, soldQty float64, sellDate string) float64 {
+	if soldQty <= 0 {
+		return 0
+	}
+	code = strings.ToUpper(strings.TrimSpace(code))
+	rows, err := a.pool.Query(ctx, `SELECT id, (shares - taxed_shares)::float8, cash_per_share::float8,
+		COALESCE(hold_start::text, '')
+		FROM dividend_tax_records
+		WHERE uid = $1 AND UPPER(TRIM(stock_code)) = $2 AND scope = $3 AND plan_id = $4
+		AND shares > taxed_shares
+		ORDER BY ex_date ASC, id ASC`, u, code, scope, planID)
+	if err != nil {
+		return 0
+	}
+	type rec struct {
+		id        int64
+		avail     float64
+		perShare  float64
+		holdStart string
+	}
+	list := make([]rec, 0, 8)
+	for rows.Next() {
+		var r rec
+		if rows.Scan(&r.id, &r.avail, &r.perShare, &r.holdStart) == nil {
+			list = append(list, r)
+		}
+	}
+	rows.Close()
+
+	remaining := soldQty
+	total := 0.0
+	for _, r := range list {
+		if remaining <= 0 {
+			break
+		}
+		apply := math.Min(r.avail, remaining)
+		if apply <= 0 {
+			continue
+		}
+		rate := dividendTaxRate(sellDate, r.holdStart)
+		t := round2(apply * r.perShare * rate)
+		if _, err := a.pool.Exec(ctx, `UPDATE dividend_tax_records
+			SET taxed_shares = taxed_shares + $2, tax_paid = tax_paid + $3 WHERE id = $1`, r.id, apply, t); err != nil {
+			log.Printf("dividend tax settle id=%d: %v", r.id, err)
+			continue
+		}
+		total += t
+		remaining -= apply
+	}
+	return round2(total)
 }
 
 func firstDate(s string) string {

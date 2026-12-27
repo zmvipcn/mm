@@ -483,21 +483,32 @@ func (a *App) addTransaction(w http.ResponseWriter, r *http.Request) {
 			stampDuty = round2(amount * stampDutyRate)
 		}
 	}
+	var divTax float64
+	if req.TradeType == "sell" {
+		divTax = a.settleDividendTaxOnSell(r.Context(), u, req.StockCode, "holding", 0, req.Shares, req.TradeDate)
+	}
 	var totalAmount float64
 	switch req.TradeType {
 	case "buy":
 		totalAmount = amount + commission + transferFee
 	case "sell":
-		totalAmount = amount - commission - stampDuty - transferFee
+		totalAmount = amount - commission - stampDuty - transferFee - divTax
 	default:
 		totalAmount = amount - commission
+	}
+	notes := strings.TrimSpace(req.Notes)
+	if divTax > 0 {
+		if notes != "" {
+			notes += " "
+		}
+		notes += fmt.Sprintf("卖出补扣红利税%.2f元", divTax)
 	}
 
 	_, err := a.pool.Exec(r.Context(), `INSERT INTO transactions
 		(uid, stock_code, stock_name, trade_type, trade_date, trade_price, shares, commission, stamp_duty, transfer_fee, total_amount, notes)
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
 		u, req.StockCode, stockName, req.TradeType, req.TradeDate, req.TradePrice, req.Shares,
-		round2(commission), round2(stampDuty), round2(transferFee), round2(totalAmount), strings.TrimSpace(req.Notes))
+		round2(commission), round2(stampDuty), round2(transferFee), round2(totalAmount), notes)
 	if err != nil {
 		fail(w, 500, 500, "保存交易记录失败")
 		return

@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math"
 	"net/http"
 	"strings"
@@ -641,6 +642,15 @@ func (a *App) createTTrade(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		fail(w, 400, 400, "成交日期格式不正确")
 		return
+	}
+	if req.Side == "sell" {
+		if divTax := a.settleDividendTaxOnSell(r.Context(), uid(r), p.StockCode, "tplan", planID, float64(req.Qty), tradeDate); divTax > 0 {
+			fee = round2(fee + divTax)
+			if strings.TrimSpace(req.Note) != "" {
+				req.Note = strings.TrimSpace(req.Note) + " "
+			}
+			req.Note += fmt.Sprintf("卖出补扣红利税%.2f元", divTax)
+		}
 	}
 	_, err = a.pool.Exec(r.Context(), `INSERT INTO t_trading_trades
 		(plan_id, uid, trade_date, side, price, qty, fee, commission, stamp_duty, transfer_fee, note)
