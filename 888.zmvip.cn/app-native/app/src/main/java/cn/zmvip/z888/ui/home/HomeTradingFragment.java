@@ -196,7 +196,8 @@ public class HomeTradingFragment extends Fragment {
         });
         final String[] currentSide = {"buy"};
         final Runnable[] applySide = new Runnable[1];
-        final String defaultQty = plan.positionQty > 0 ? String.valueOf(plan.positionQty) : "";
+        final String holdingQty = plan.positionQty > 0 ? String.valueOf(plan.positionQty) : "";
+        final String lastTradeQty = plan.lastTradeQty > 0 ? String.valueOf(plan.lastTradeQty) : "";
         applySide[0] = () -> {
             if ("dividend".equals(currentSide[0])) {
                 tvTitle.setText("添加股息红利");
@@ -205,7 +206,7 @@ public class HomeTradingFragment extends Fragment {
                 tvFeeLabel.setText("手续费（合计，默认0）");
                 etPrice.setHint("如 0.5");
                 etPrice.setText("");
-                etQty.setText(defaultQty);
+                etQty.setText(holdingQty);
                 etFee.setText("");
                 tvHint.setText("股息红利按 每股股息×持股数量 计入已实现盈亏，不改变持仓");
                 return;
@@ -218,7 +219,10 @@ public class HomeTradingFragment extends Fragment {
             etPrice.setHint("建议价");
             double hintPrice = isBuy ? plan.suggestBuy : plan.suggestSell;
             etPrice.setText(hintPrice > 0 ? trimNum(hintPrice) : "");
-            etQty.setText(defaultQty);
+            String fallbackQty = isBuy
+                    ? (plan.buyQty > 0 ? String.valueOf(plan.buyQty) : "")
+                    : (plan.sellQty > 0 ? String.valueOf(plan.sellQty) : "");
+            etQty.setText(lastTradeQty.isEmpty() ? fallbackQty : lastTradeQty);
             etFee.setText("");
             tvHint.setText("参考：买 ¥" + trimNum(plan.suggestBuy) + " · 卖 ¥" + trimNum(plan.suggestSell)
                     + " · 最近成交 ¥" + trimNum(plan.lastTradePrice));
