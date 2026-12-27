@@ -9,6 +9,8 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -75,6 +77,7 @@ func (a *App) applyCorporateActionsForDate(ctx context.Context, exDate, applyDat
 	if err := a.fetchCorporateActions(ctx, exDate); err != nil {
 		log.Printf("corporate actions fetch ex_date=%s: %v", exDate, err)
 	}
+	a.fetchRightsIssues(ctx, exDate)
 	rows, err := a.pool.Query(ctx, `SELECT id, stock_code, stock_name, ex_date::text,
 		COALESCE(record_date::text, ''), cash_per_share::float8, bonus_per_share::float8,
 		allot_per_share::float8, allot_price::float8
@@ -189,6 +192,128 @@ func (a *App) fetchCorporateActions(ctx context.Context, exDate string) error {
 	return nil
 }
 
+var rightsRatioRe = regexp.MustCompile(`每\s*10\s*股(?:配|售)\s*([0-9]+(?:\.[0-9]+)?)\s*股`)
+
+func eastmoneyF10Code(code string) string {
+	code = strings.ToUpper(strings.TrimSpace(code))
+	if code == "" {
+		return code
+	}
+	if strings.HasPrefix(code, "SH") || strings.HasPrefix(code, "SZ") || strings.HasPrefix(code, "BJ") {
+		return code
+	}
+	digits := code
+	if len(digits) > 6 {
+		digits = digits[len(digits)-6:]
+	}
+	if len(digits) < 6 {
+		return digits
+	}
+	switch digits[0] {
+	case '6', '5', '9':
+		return "SH" + digits
+	case '0', '1', '2', '3':
+		return "SZ" + digits
+	case '4', '8':
+		return "BJ" + digits
+	}
+	return "SH" + digits
+}
+
+func (a *App) fetchRightsIssues(ctx context.Context, exDate string) {
+	codeRows, err := a.pool.Query(ctx, `SELECT DISTINCT UPPER(TRIM(stock_code)) FROM user_stocks
+		WHERE is_watchlist = 0 AND stock_code <> ''
+		UNION
+		SELECT DISTINCT UPPER(TRIM(stock_code)) FROM t_trading_plans
+		WHERE status = 1 AND stock_code <> ''`)
+	if err != nil {
+		log.Printf("rights issues codes: %v", err)
+		return
+	}
+	codes := make([]string, 0, 16)
+	for codeRows.Next() {
+		var c string
+		if codeRows.Scan(&c) == nil && strings.TrimSpace(c) != "" {
+			codes = append(codes, c)
+		}
+	}
+	codeRows.Close()
+	if len(codes) == 0 {
+		return
+	}
+	client := &http.Client{Timeout: 15 * time.Second}
+	total := 0
+	for _, code := range codes {
+		endpoint := "https://emweb.securities.eastmoney.com/PC_HSF10/BonusFinancing/PageAjax?code=" + url.QueryEscape(eastmoneyF10Code(code))
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+		if err != nil {
+			continue
+		}
+		req.Header.Set("Referer", "https://emweb.securities.eastmoney.com/")
+		req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
+		resp, err := client.Do(req)
+		if err != nil {
+			continue
+		}
+		body, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			continue
+		}
+		var payload struct {
+			Pgmx []struct {
+				Code       string   `json:"SECURITY_CODE"`
+				Name       string   `json:"SECURITY_NAME_ABBR"`
+				RecordDate string   `json:"EQUITY_RECORD_DATE"`
+				ExDate     string   `json:"EX_DIVIDEND_DATEE"`
+				IssuePrice *float64 `json:"ISSUE_PRICE"`
+				Explain    string   `json:"EVENT_EXPLAIN"`
+			} `json:"pgmx"`
+		}
+		if json.Unmarshal(body, &payload) != nil {
+			continue
+		}
+		for _, row := range payload.Pgmx {
+			ex := firstDate(row.ExDate)
+			if ex != exDate {
+				continue
+			}
+			m := rightsRatioRe.FindStringSubmatch(strings.ReplaceAll(row.Explain, " ", ""))
+			if len(m) != 2 {
+				continue
+			}
+			perTen, err := strconv.ParseFloat(m[1], 64)
+			if err != nil || perTen <= 0 {
+				continue
+			}
+			ratio := perTen / 10.0
+			price := 0.0
+			if row.IssuePrice != nil {
+				price = *row.IssuePrice
+			}
+			stockCode := strings.ToUpper(strings.TrimSpace(row.Code))
+			if stockCode == "" {
+				stockCode = code
+			}
+			record := firstDate(row.RecordDate)
+			if _, err := a.pool.Exec(ctx, `INSERT INTO corporate_actions
+				(stock_code, stock_name, ex_date, record_date, cash_per_share, bonus_per_share, allot_per_share, allot_price)
+				VALUES ($1,$2,$3::date,NULLIF($4,'')::date,0,0,$5,$6)
+				ON CONFLICT (stock_code, ex_date) DO UPDATE SET
+					allot_per_share = EXCLUDED.allot_per_share,
+					allot_price = EXCLUDED.allot_price,
+					record_date = COALESCE(corporate_actions.record_date, EXCLUDED.record_date),
+					stock_name = CASE WHEN corporate_actions.stock_name = '' THEN EXCLUDED.stock_name ELSE corporate_actions.stock_name END`,
+				stockCode, strings.TrimSpace(row.Name), ex, record, ratio, price); err != nil {
+				log.Printf("rights issue upsert %s %s: %v", stockCode, ex, err)
+				continue
+			}
+			total++
+		}
+	}
+	log.Printf("rights issues fetched ex_date=%s rows=%d", exDate, total)
+}
+
 func (a *App) applyCorporateActionToHoldings(ctx context.Context, act corporateAction, applyDate string) int {
 	rows, err := a.pool.Query(ctx, `SELECT uid, total_shares::float8 FROM user_stocks
 		WHERE UPPER(TRIM(stock_code)) = $1 AND is_watchlist = 0 AND total_shares > 0`, act.StockCode)
@@ -271,7 +396,11 @@ func (a *App) applyCorporateActionToHoldings(ctx context.Context, act corporateA
 			applied++
 		}
 		if len(parts) > 0 {
-			a.insertNotification(ctx, h.uid, "分红除权："+act.StockName+"("+act.StockCode+")",
+			title := "分红除权：" + act.StockName + "(" + act.StockCode + ")"
+			if gross <= 0 && bonusShares <= 0 && allotShares > 0 {
+				title = "配股提醒：" + act.StockName + "(" + act.StockCode + ")"
+			}
+			a.insertNotification(ctx, h.uid, title,
 				fmt.Sprintf("除权日%s\n%s", act.ExDate, strings.Join(parts, "；")))
 		}
 	}
@@ -356,7 +485,11 @@ func (a *App) applyCorporateActionToTPlans(ctx context.Context, act corporateAct
 			applied++
 		}
 		if len(parts) > 0 {
-			a.insertNotification(ctx, p.uid, "分红除权："+act.StockName+"("+act.StockCode+")",
+			title := "分红除权：" + act.StockName + "(" + act.StockCode + ")"
+			if gross <= 0 && bonusShares <= 0 && allotShares > 0 {
+				title = "配股提醒：" + act.StockName + "(" + act.StockCode + ")"
+			}
+			a.insertNotification(ctx, p.uid, title,
 				fmt.Sprintf("除权日%s（做T）\n%s", act.ExDate, strings.Join(parts, "；")))
 		}
 	}
