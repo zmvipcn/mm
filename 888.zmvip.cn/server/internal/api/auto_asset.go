@@ -45,9 +45,7 @@ func (a *App) StartAutoAssetWorker(ctx context.Context) {
 }
 
 func (a *App) isTradingDate(ctx context.Context, date string) bool {
-	var exists bool
-	_ = a.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM stock_indices WHERE index_date = $1)`, date).Scan(&exists)
-	return exists
+	return a.isTradingDay(ctx, date)
 }
 
 func (a *App) runAutoAssetUpdate(ctx context.Context, date string) {

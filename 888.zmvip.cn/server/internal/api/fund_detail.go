@@ -168,9 +168,7 @@ func (a *App) fundAddRequest(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, 400, "记录日期格式不正确")
 		return
 	}
-	var trading bool
-	_ = a.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM stock_indices WHERE index_date = $1)`, date).Scan(&trading)
-	if !trading {
+	if !a.isTradingDay(ctx, date) {
 		fail(w, 400, 400, "非交易日不可申请添加记录")
 		return
 	}
