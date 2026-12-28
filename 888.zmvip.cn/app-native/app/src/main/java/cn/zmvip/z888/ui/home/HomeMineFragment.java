@@ -1700,19 +1700,8 @@ public class HomeMineFragment extends Fragment {
         shanghaiDailyReturnsList = shanghaiDailyReturns != null ? new ArrayList<>(shanghaiDailyReturns) : new ArrayList<>();
         returnDateLabels = labels;
         
-        // 更新最后一个元素使用latestCalculatedDailyRate
-        if (latestCalculatedDailyRate != 0.0) {
-            if (!myDailyReturnsList.isEmpty()) {
-                myDailyReturnsList.set(myDailyReturnsList.size() - 1, latestCalculatedDailyRate);
-            }
-            if (!myReturnsList.isEmpty() && myReturnsList.size() > 1) {
-                Double previousDayReturn = myReturnsList.get(myReturnsList.size() - 2);
-                if (previousDayReturn != null) {
-                    Double newCurrentDayReturn = previousDayReturn + latestCalculatedDailyRate;
-                    myReturnsList.set(myReturnsList.size() - 1, newCurrentDayReturn);
-                }
-            }
-        }
+        // 收益走势图严格使用服务端按净值口径计算的累计/当日收益序列，
+        // 不再用资产表 daily_rate 覆写最后一天，否则折线与“跑赢大盘”文字会不一致。
         
         // 使用更新后的列表来绘制图表
         List<Entry> myEntries = new ArrayList<>();

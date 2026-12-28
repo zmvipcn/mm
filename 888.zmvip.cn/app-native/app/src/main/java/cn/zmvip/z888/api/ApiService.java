@@ -497,6 +497,17 @@ public class ApiService {
     // 资产 / 净值
     // ---------------------------------------------------------------------
 
+    public static ApiResponse<Map<String, Object>> getOverview() throws IOException {
+        String response = get("/api/overview");
+        JsonObject data = dataOf(response);
+        JsonObject out = new JsonObject();
+        copy(data, out, "available_cash", "available_cash");
+        copy(data, out, "latest_asset", "latest_asset");
+        Type type = new TypeToken<ApiResponse<Map<String, Object>>>() {
+        }.getType();
+        return gson.fromJson(wrapData(out, response), type);
+    }
+
     public static ApiResponse<Map<String, Object>> getAssets(int page) throws IOException {
         int pageSize = 20;
         String response = get(ApiConfig.API_ASSETS);

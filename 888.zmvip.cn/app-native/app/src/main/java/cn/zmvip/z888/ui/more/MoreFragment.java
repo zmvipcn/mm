@@ -426,19 +426,22 @@ public class MoreFragment extends Fragment {
         int direction = position > previous ? 1 : -1;
         show.animate().cancel();
         hide.animate().cancel();
+        // 与首页 ViewPager2 一致的整屏平移：两页同速整宽滑动，不做缩放/淡化
         show.setVisibility(View.VISIBLE);
         show.setTranslationX(direction * width);
         show.setAlpha(1f);
+        hide.setVisibility(View.VISIBLE);
+        hide.setTranslationX(0f);
+        hide.setAlpha(1f);
         show.animate()
                 .translationX(0f)
                 .setInterpolator(new DecelerateInterpolator())
                 .setDuration(260)
                 .start();
         hide.animate()
-                .translationX(-direction * width * 0.3f)
-                .alpha(0.7f)
+                .translationX(-direction * width)
                 .setInterpolator(new DecelerateInterpolator())
-                .setDuration(220)
+                .setDuration(260)
                 .withEndAction(() -> {
                     hide.setVisibility(View.GONE);
                     hide.setTranslationX(0f);

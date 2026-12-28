@@ -99,6 +99,7 @@ public class HomeHoldingsFragment extends Fragment {
         loadData();
     }
 
+    @SuppressWarnings("unchecked")
     private void loadData() {
         if (tvMarketValue == null || !isAdded()) {
             return;
@@ -155,17 +156,52 @@ public class HomeHoldingsFragment extends Fragment {
                 }
 
                 String today = LocalDate.now().toString();
-                List<Map<String, Object>> todayTrades = new ArrayList<>();
-                ApiResponse<List<Map<String, Object>>> txResp = ApiService.getStockTransactions();
-                if (txResp != null && txResp.isSuccess() && txResp.getData() != null) {
-                    for (Map<String, Object> trade : txResp.getData()) {
-                        if (today.equals(stringValue(trade.get("trade_date")))) {
-                            todayTrades.add(trade);
+
+                // 当日盈亏 = 持仓当前总资产(实时市值+实时可用资金) - 上一交易日资产管理的总资产
+                double liveCash = fetchAvailableCash();
+                double latestRecordedCash = -1;
+                double prevTotalAsset = 0;
+                ApiResponse<Map<String, Object>> assetResp = ApiService.getAssets(1);
+                if (assetResp != null && assetResp.isSuccess() && assetResp.getData() != null) {
+                    Object listRaw = assetResp.getData().get("list");
+                    if (listRaw instanceof List) {
+                        for (Object item : (List<?>) listRaw) {
+                            if (!(item instanceof Map)) {
+                                continue;
+                            }
+                            Map<String, Object> row = (Map<String, Object>) item;
+                            if (latestRecordedCash < 0) {
+                                latestRecordedCash = doubleValue(row.get("cash"));
+                            }
+                            String date = stringValue(row.get("assetDate"));
+                            if (!date.isEmpty() && date.compareTo(today) < 0) {
+                                prevTotalAsset = doubleValue(row.get("totalAsset"));
+                                break;
+                            }
                         }
                     }
                 }
-                double todayProfit = calcTodayProfit(byCode, todayTrades);
-                double totalAsset = calcTotalAsset(today, marketValue, todayProfit);
+                if (liveCash < 0) {
+                    liveCash = latestRecordedCash > 0 ? latestRecordedCash : 0;
+                }
+                lastAvailableCash = liveCash;
+                double totalAsset = marketValue + liveCash;
+                double todayProfit;
+                if (prevTotalAsset > 0) {
+                    todayProfit = totalAsset - prevTotalAsset;
+                } else {
+                    // 无上一交易日记录（首日）时沿用按当日行情/成交估算的旧口径
+                    List<Map<String, Object>> todayTrades = new ArrayList<>();
+                    ApiResponse<List<Map<String, Object>>> txResp = ApiService.getStockTransactions();
+                    if (txResp != null && txResp.isSuccess() && txResp.getData() != null) {
+                        for (Map<String, Object> trade : txResp.getData()) {
+                            if (today.equals(stringValue(trade.get("trade_date")))) {
+                                todayTrades.add(trade);
+                            }
+                        }
+                    }
+                    todayProfit = calcTodayProfit(byCode, todayTrades);
+                }
 
                 final double totalMarketValue = marketValue;
                 final double totalProfit = profit;
@@ -294,29 +330,19 @@ public class HomeHoldingsFragment extends Fragment {
         return total;
     }
 
-    @SuppressWarnings("unchecked")
-    private double calcTotalAsset(String today, double marketValue, double todayProfit) throws java.io.IOException {
-        double latestCash = -1;
-        ApiResponse<Map<String, Object>> assetResp = ApiService.getAssets(1);
-        if (assetResp != null && assetResp.isSuccess() && assetResp.getData() != null) {
-            Object listRaw = assetResp.getData().get("list");
-            if (listRaw instanceof List) {
-                for (Object item : (List<?>) listRaw) {
-                    if (!(item instanceof Map)) {
-                        continue;
-                    }
-                    Map<String, Object> row = (Map<String, Object>) item;
-                    latestCash = doubleValue(row.get("cash"));
-                    break;
+    private double fetchAvailableCash() {
+        try {
+            ApiResponse<Map<String, Object>> resp = ApiService.getOverview();
+            if (resp != null && resp.isSuccess() && resp.getData() != null) {
+                Object value = resp.getData().get("available_cash");
+                if (value instanceof Number) {
+                    return ((Number) value).doubleValue();
                 }
             }
+        } catch (Exception e) {
+            android.util.Log.e("HomeHoldingsFragment", "获取实时可用资金失败", e);
         }
-        if (latestCash < 0) {
-            latestCash = 0;
-        }
-        lastAvailableCash = latestCash > 0 ? latestCash : 0;
-        // 需求：持仓总资产 = 总市值 + 可用资金
-        return marketValue + lastAvailableCash;
+        return -1;
     }
 
     private String normalizeCode(String code) {
