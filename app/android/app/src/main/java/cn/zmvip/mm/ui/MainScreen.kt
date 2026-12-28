@@ -224,11 +224,6 @@ fun MainScreen(vm: MainViewModel, onOpenUrl: (String) -> Unit) {
                     icon = Icons.Rounded.Apps,
                     selected = vm.mainTab == 2
                 ) { vm.selectMainTab(2) }
-                NavigationItem(
-                    label = "我的",
-                    icon = Icons.Rounded.Person,
-                    selected = vm.mainTab == 3
-                ) { vm.selectMainTab(3) }
             }
         }
     ) { padding ->
@@ -297,28 +292,6 @@ fun MainScreen(vm: MainViewModel, onOpenUrl: (String) -> Unit) {
                     vm.error?.let { ErrorBanner(it) { vm.clearError() } }
                     ContactsTab(vm)
                 }
-
-                else -> {
-                    GradientHeader(
-                        title = "我的",
-                        subtitle = "账号与个性资料",
-                        actions = {
-                            CompactIconButton(onClick = { vm.refreshFriends() }) {
-                                Icon(Icons.Rounded.Refresh, contentDescription = "刷新", tint = Color.White, modifier = Modifier.size(19.dp))
-                            }
-                        }
-                    )
-                    vm.error?.let { ErrorBanner(it) { vm.clearError() } }
-                    ProfileTab(
-                        vm = vm,
-                        onPersonalCenter = { showPersonalCenter = true },
-                        onWallet = { showWallet = true },
-                        onMiniApps = { showMiniApps = true },
-                        onSettings = { showSettings = true },
-                        onAbout = { showAbout = true },
-                        onBrowser = { onOpenUrl("https://mm.zmvip.cn/") }
-                    )
-                }
             }
         }
     }
@@ -360,6 +333,7 @@ fun MainScreen(vm: MainViewModel, onOpenUrl: (String) -> Unit) {
                 onMiniApps = { drawerOpen = false; showMiniApps = true },
                 onSettings = { drawerOpen = false; showSettings = true },
                 onAbout = { drawerOpen = false; showAbout = true },
+                onBrowser = { drawerOpen = false; onOpenUrl("https://mm.zmvip.cn/") },
                 onLogout = { drawerOpen = false; vm.logout() }
             )
         }
@@ -499,6 +473,7 @@ private fun AccountDrawer(
     onMiniApps: () -> Unit,
     onSettings: () -> Unit,
     onAbout: () -> Unit,
+    onBrowser: () -> Unit,
     onLogout: () -> Unit
 ) {
     val me = vm.user
@@ -596,6 +571,17 @@ private fun AccountDrawer(
                 DrawerNavRow(Icons.Rounded.Person, "个人中心", onPersonalCenter)
                 DrawerNavRow(Icons.Rounded.AccountBalanceWallet, "我的钱包", onWallet)
                 DrawerNavRow(Icons.Rounded.Apps, "小程序", onMiniApps)
+                DrawerNavRow(
+                    Icons.Rounded.Refresh,
+                    "刷新会话",
+                    onClick = {
+                        onClose()
+                        vm.refreshConversations()
+                        vm.refreshFriends()
+                        vm.refreshRequests()
+                    }
+                )
+                DrawerNavRow(Icons.Rounded.Public, "内置浏览器", onBrowser)
                 DrawerNavRow(Icons.Rounded.Settings, "设置", onSettings)
                 DrawerNavRow(Icons.Rounded.Info, "关于我们", onAbout)
             }
@@ -1238,178 +1224,6 @@ private fun FriendRow(friend: ContactUser, onClick: () -> Unit) {
             tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(20.dp)
         )
-    }
-}
-
-@Composable
-private fun ProfileTab(
-    vm: MainViewModel,
-    onPersonalCenter: () -> Unit,
-    onWallet: () -> Unit,
-    onMiniApps: () -> Unit,
-    onSettings: () -> Unit,
-    onAbout: () -> Unit,
-    onBrowser: () -> Unit
-) {
-    val me = vm.user ?: return
-    LaunchedEffect(Unit) { if (vm.wallet == null) vm.refreshWallet() }
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(bottom = 90.dp)
-    ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp)
-                .clickable(onClick = onPersonalCenter),
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surface
-        ) {
-            Column(modifier = Modifier.padding(20.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    ProfileAvatar(
-                        name = me.displayName,
-                        avatar = me.avatar,
-                        uid = me.uid,
-                        size = 74.dp
-                    )
-                    Spacer(Modifier.width(16.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            me.displayName,
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            "@${me.username} · UID ${me.uid}",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 12.sp
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            LabelChip(roleLabel(me.role))
-                            LabelChip(groupLabel(me.userGroup), MaterialTheme.colorScheme.secondary)
-                        }
-                    }
-                }
-                Spacer(Modifier.height(14.dp))
-                Text(
-                    text = me.bio?.takeIf { it.isNotBlank() } ?: "这个人很神秘，什么都没有写。",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 13.sp
-                )
-                Spacer(Modifier.height(14.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        "点击进入个人中心 · 账号与资料管理",
-                        color = MaterialTheme.colorScheme.primary,
-                        fontSize = 12.sp,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Icon(
-                        Icons.Rounded.ChevronRight,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-        }
-
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp),
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surface
-        ) {
-            Column {
-                ProfileItem(
-                    Icons.Rounded.AccountBalanceWallet,
-                    "M豆钱包",
-                    vm.wallet?.let { "余额 ${it.balance} M豆 · 转账与账单" } ?: "余额、转账与交易密码"
-                ) {
-                    onWallet()
-                }
-                HorizontalDivider(
-                    modifier = Modifier.padding(start = 52.dp),
-                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
-                )
-                ProfileItem(Icons.Rounded.Refresh, "刷新会话", "重新加载消息与好友") {
-                    vm.refreshConversations()
-                    vm.refreshFriends()
-                    vm.refreshRequests()
-                }
-                HorizontalDivider(
-                    modifier = Modifier.padding(start = 52.dp),
-                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
-                )
-                ProfileItem(Icons.Rounded.Settings, "设置", "账号、切换账号与退出") {
-                    onSettings()
-                }
-                HorizontalDivider(
-                    modifier = Modifier.padding(start = 52.dp),
-                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
-                )
-                ProfileItem(Icons.Rounded.Apps, "小程序", "H5 应用与轻量服务") {
-                    onMiniApps()
-                }
-                HorizontalDivider(
-                    modifier = Modifier.padding(start = 52.dp),
-                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
-                )
-                ProfileItem(Icons.Rounded.Public, "内置浏览器", "在 APP 内打开网页") {
-                    onBrowser()
-                }
-                HorizontalDivider(
-                    modifier = Modifier.padding(start = 52.dp),
-                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
-                )
-                ProfileItem(Icons.Rounded.Info, "关于 MM", "软件更新、帮助与反馈") {
-                    onAbout()
-                }
-            }
-        }
-
-        Spacer(Modifier.height(24.dp))
-        Text(
-            text = "MM · 安全即时通讯",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 11.sp,
-            modifier = Modifier.fillMaxWidth(),
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center
-        )
-    }
-}
-
-@Composable
-private fun ProfileItem(
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    tint: Color = MaterialTheme.colorScheme.onSurface,
-    onClick: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(21.dp))
-        Spacer(Modifier.width(14.dp))
-        Column {
-            Text(title, fontSize = 14.5.sp, color = tint)
-            Text(subtitle, fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
     }
 }
 
