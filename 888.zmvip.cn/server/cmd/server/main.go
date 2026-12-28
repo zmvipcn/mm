@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -40,10 +41,12 @@ func main() {
 	app := api.New(cfg, pool)
 	app.StartFundNoticeWorker(ctx)
 	app.StartIndexWorker(ctx)
-	app.StartAvailableCashWorker(ctx)
 	app.StartAutoAssetWorker(ctx)
 	app.StartCorporateActionWorker(ctx)
 	app.StartTradingCalendarWarmer(ctx)
+	if cleanDate := strings.TrimSpace(os.Getenv("ASSET_CLEAN_DATE")); cleanDate != "" {
+		app.CleanupPrematureAssets(ctx, cleanDate)
+	}
 	srv := &http.Server{
 		Addr:              cfg.Addr,
 		Handler:           app.Router(),

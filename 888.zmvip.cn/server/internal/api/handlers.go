@@ -97,7 +97,7 @@ func (a *App) overview(w http.ResponseWriter, r *http.Request) {
 		"unread":         unread,
 		"notifications":  notes,
 		"my_stocks":      myStocks,
-		"available_cash": a.availableCashForUser(ctx, u),
+		"available_cash": a.currentAvailableCash(ctx, u),
 	})
 }
 

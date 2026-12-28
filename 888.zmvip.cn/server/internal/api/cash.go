@@ -221,3 +221,52 @@ func (a *App) availableCashForUser(ctx context.Context, u int64) float64 {
 		WHERE uid = $1 ORDER BY asset_date DESC LIMIT 1`, u).Scan(&cash)
 	return round2(cash)
 }
+
+// currentAvailableCash 按上一记录日的可用资金 + 区间资金流水实时推算"今天"的可用资金，
+// 供概览展示；不再为当天提前落一张资产记录，避免未收盘就出现当天的净值/盈亏。
+func (a *App) currentAvailableCash(ctx context.Context, u int64) float64 {
+	today := time.Now().In(shanghaiLoc).Format("2006-01-02")
+	var hasPrev bool
+	_ = a.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM daily_assets WHERE uid = $1 AND asset_date < $2::date)`, u, today).Scan(&hasPrev)
+	if !hasPrev {
+		// 没有任何历史记录时沿用旧口径（最新记录/0）。
+		return a.availableCashForUser(ctx, u)
+	}
+	return a.availableCashForDate(ctx, u, today)
+}
+
+// CleanupPrematureAssets 清理指定日期在收盘前(15:00 之前)提前落库的资产记录并重算盈亏/净值，
+// 用于修复服务在盘中重启时误写当天数据的问题。仅在设置 ASSET_CLEAN_DATE 时执行一次。
+func (a *App) CleanupPrematureAssets(ctx context.Context, date string) {
+	date = strings.TrimSpace(date)
+	if _, err := time.Parse("2006-01-02", date); err != nil {
+		log.Printf("cleanup premature assets: bad date %q", date)
+		return
+	}
+	rows, err := a.pool.Query(ctx, `SELECT DISTINCT uid FROM daily_assets
+		WHERE asset_date = $1::date AND (created_at AT TIME ZONE 'Asia/Shanghai')::time < TIME '15:00'`, date)
+	if err != nil {
+		log.Printf("cleanup premature assets query: %v", err)
+		return
+	}
+	uids := make([]int64, 0, 8)
+	for rows.Next() {
+		var u int64
+		if rows.Scan(&u) == nil {
+			uids = append(uids, u)
+		}
+	}
+	rows.Close()
+	tag, err := a.pool.Exec(ctx, `DELETE FROM daily_assets
+		WHERE asset_date = $1::date AND (created_at AT TIME ZONE 'Asia/Shanghai')::time < TIME '15:00'`, date)
+	if err != nil {
+		log.Printf("cleanup premature assets delete: %v", err)
+		return
+	}
+	_, _ = a.pool.Exec(ctx, `DELETE FROM net_values WHERE value_date = $1::date`, date)
+	for _, u := range uids {
+		a.recalcDailyProfits(ctx, u)
+		a.generateNetValues(ctx, u)
+	}
+	log.Printf("cleanup premature assets date=%s removed=%d users=%d", date, tag.RowsAffected(), len(uids))
+}
