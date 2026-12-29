@@ -262,6 +262,13 @@ const adminTabs = computed<Array<[typeof adminTab.value, string]>>(() => {
   ]
   return isSuperAdmin.value ? tabs : tabs.filter((tab) => tab[0] !== 'jobs')
 })
+const currentNav = computed(() => {
+  if (adminMode) {
+    const tab = adminTabs.value.find((item) => item[0] === adminTab.value)
+    return { section: '管理后台', label: tab ? tab[1] : '管理后台' }
+  }
+  return nav.find((item) => item.id === active.value) || { section: '', label: '' }
+})
 const sections = computed(() => {
   const map = new Map<string, typeof nav>()
   for (const item of visibleNav.value) {
@@ -1877,6 +1884,8 @@ async function adminEditStock(row: StockRow) {
 
 async function switchAdmin(tab: typeof adminTab.value) {
   adminTab.value = tab
+  active.value = 'admin'
+  sidebarOpen.value = false
   try {
     await loadAdmin()
   } catch (err) {
@@ -1963,19 +1972,36 @@ onMounted(loadMe)
         <span><strong>zmvip</strong><small>investment ledger</small></span>
       </div>
       <nav>
-        <div v-for="[section, items] in sections" :key="section" class="nav-section">
-          <p>{{ section }}</p>
-          <button
-            v-for="item in items"
-            :key="item.id"
-            class="nav-link"
-            :class="{ active: active === item.id }"
-            type="button"
-            @click="selectView(item.id)"
-          >
-            <span class="nav-dot"></span>{{ item.label }}
-          </button>
-        </div>
+        <template v-if="adminMode">
+          <div class="nav-section">
+            <p>管理后台</p>
+            <button
+              v-for="tab in adminTabs"
+              :key="tab[0]"
+              class="nav-link"
+              :class="{ active: adminTab === tab[0] }"
+              type="button"
+              @click="switchAdmin(tab[0])"
+            >
+              <span class="nav-dot"></span>{{ tab[1] }}
+            </button>
+          </div>
+        </template>
+        <template v-else>
+          <div v-for="[section, items] in sections" :key="section" class="nav-section">
+            <p>{{ section }}</p>
+            <button
+              v-for="item in items"
+              :key="item.id"
+              class="nav-link"
+              :class="{ active: active === item.id }"
+              type="button"
+              @click="selectView(item.id)"
+            >
+              <span class="nav-dot"></span>{{ item.label }}
+            </button>
+          </div>
+        </template>
       </nav>
       <div class="sidebar-foot">
         <div class="user-chip">
@@ -1990,8 +2016,8 @@ onMounted(loadMe)
       <header class="topbar">
         <button class="menu-button" type="button" @click="sidebarOpen = !sidebarOpen">菜单</button>
         <div>
-          <p class="eyebrow">{{ nav.find((item) => item.id === active)?.section }}</p>
-          <h1>{{ nav.find((item) => item.id === active)?.label }}</h1>
+          <p class="eyebrow">{{ currentNav.section }}</p>
+          <h1>{{ currentNav.label }}</h1>
         </div>
         <div class="topbar-actions">
           <span class="pill">{{ user.user_group === 'formal' ? '正式会员' : user.user_group === 'early' ? '早鸟会员' : '测试会员' }}</span>
@@ -3225,9 +3251,6 @@ onMounted(loadMe)
 
 
       <section v-else-if="active === 'admin'" class="view">
-        <div class="admin-tabs">
-          <button v-for="tab in adminTabs" :key="tab[0]" class="button" :class="{ primary: adminTab === tab[0] }" type="button" @click="switchAdmin(tab[0])">{{ tab[1] }}</button>
-        </div>
         <p v-if="adminMessage" class="form-message">{{ adminMessage }}</p>
 
         <template v-if="adminTab === 'jobs'">

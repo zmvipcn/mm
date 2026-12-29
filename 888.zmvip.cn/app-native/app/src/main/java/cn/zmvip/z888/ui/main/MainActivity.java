@@ -62,6 +62,7 @@ import cn.zmvip.z888.ui.profile.AboutActivity;
 import cn.zmvip.z888.ui.profile.AccountBindingActivity;
 import cn.zmvip.z888.ui.profile.DonateActivity;
 import cn.zmvip.z888.ui.profile.FeedbackActivity;
+import cn.zmvip.z888.ui.profile.OperationLogActivity;
 import cn.zmvip.z888.ui.profile.ProfileActivity;
 import cn.zmvip.z888.ui.profile.QRCodeActivity;
 import cn.zmvip.z888.ui.profile.SettingsNewActivity;
@@ -667,6 +668,12 @@ public class MainActivity extends BaseActivity {
             if (drawerFeedback != null) {
                 drawerFeedback.setOnClickListener(v ->
                         navigateFromDrawer(new Intent(this, FeedbackActivity.class)));
+            }
+
+            View drawerOperationLog = findViewById(R.id.drawerOperationLog);
+            if (drawerOperationLog != null) {
+                drawerOperationLog.setOnClickListener(v ->
+                        navigateFromDrawer(new Intent(this, OperationLogActivity.class)));
             }
 
             View drawerClearCache = findViewById(R.id.drawerClearCache);

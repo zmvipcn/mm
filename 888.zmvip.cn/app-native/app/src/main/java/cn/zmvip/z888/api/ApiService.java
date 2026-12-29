@@ -31,6 +31,7 @@ import cn.zmvip.z888.model.FundRecord;
 import cn.zmvip.z888.model.Investor;
 import cn.zmvip.z888.model.LoginResponse;
 import cn.zmvip.z888.model.Notification;
+import cn.zmvip.z888.model.OperationLog;
 import cn.zmvip.z888.model.StockQuote;
 import cn.zmvip.z888.model.StockSuggestion;
 import cn.zmvip.z888.model.TodoItem;
@@ -986,6 +987,14 @@ public class ApiService {
 
     public static ApiResponse<Object> markAllNotificationsRead() throws IOException {
         return simple(postJson(ApiConfig.API_NOTIFICATIONS + "/read-all", new JsonObject()));
+    }
+
+    public static ApiResponse<List<OperationLog>> getOperationLogs(int limit) throws IOException {
+        String response = get(ApiConfig.API_OPERATION_LOGS + "?limit=" + limit);
+        JsonArray rows = arrayOf(response);
+        Type type = new TypeToken<ApiResponse<List<OperationLog>>>() {
+        }.getType();
+        return gson.fromJson(wrapData(rows, response), type);
     }
 
     public static ApiResponse<Integer> getUnreadCount() throws IOException {

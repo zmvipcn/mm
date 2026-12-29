@@ -26,6 +26,7 @@ public class ApiConfig {
 
     public static final String API_FRIENDS_LIST = "/api/friend-list";
     public static final String API_NOTIFICATIONS = "/api/notifications";
+    public static final String API_OPERATION_LOGS = "/api/operation-logs";
 
     public static final String API_ACCOUNT_BINDINGS = "/api/account/bindings";
     public static final String MM_BASE_URL = "https://mm.zmvip.cn";

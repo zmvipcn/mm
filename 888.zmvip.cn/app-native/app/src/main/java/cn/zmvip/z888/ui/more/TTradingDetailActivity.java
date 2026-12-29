@@ -12,8 +12,8 @@ import android.text.Spanned;
 import android.text.style.ForegroundColorSpan;
 import android.text.style.StyleSpan;
 import android.view.View;
-import android.widget.Button;
 import android.widget.EditText;
+import android.widget.PopupMenu;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -22,6 +22,8 @@ import android.widget.Toast;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -59,6 +61,9 @@ public class TTradingDetailActivity extends BaseActivity {
     private TextView tvNote;
     private LinearLayout llTrades;
     private TextView tvNoTrades;
+    private LinearLayout llBuyLots;
+    private LinearLayout llSellTrades;
+    private TextView tvPositionEmpty;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -91,16 +96,35 @@ public class TTradingDetailActivity extends BaseActivity {
         tvNote = findViewById(R.id.tvDetailNote);
         llTrades = findViewById(R.id.llDetailTrades);
         tvNoTrades = findViewById(R.id.tvDetailNoTrades);
-        Button btnEdit = findViewById(R.id.btnDetailEdit);
-        Button btnDelete = findViewById(R.id.btnDetailDelete);
+        llBuyLots = findViewById(R.id.llBuyLots);
+        llSellTrades = findViewById(R.id.llSellTrades);
+        tvPositionEmpty = findViewById(R.id.tvPositionEmpty);
+        ImageView ivMore = findViewById(R.id.ivDetailMore);
 
         ivBack.setOnClickListener(v -> finish());
-        btnEdit.setOnClickListener(v -> {
-            if (plan != null) {
-                TTradingPlanFormDialog.show(this, executor, handler, plan, this::loadDetail);
+        if (ivMore != null) {
+            ivMore.setOnClickListener(this::showMoreMenu);
+        }
+    }
+
+    private void showMoreMenu(View anchor) {
+        PopupMenu popup = new PopupMenu(this, anchor);
+        popup.getMenu().add(0, 1, 0, "编辑");
+        popup.getMenu().add(0, 2, 1, "删除计划");
+        popup.setOnMenuItemClickListener(item -> {
+            if (item.getItemId() == 1) {
+                if (plan != null) {
+                    TTradingPlanFormDialog.show(this, executor, handler, plan, this::loadDetail);
+                }
+                return true;
             }
+            if (item.getItemId() == 2) {
+                confirmDeletePlan();
+                return true;
+            }
+            return false;
         });
-        btnDelete.setOnClickListener(v -> confirmDeletePlan());
+        popup.show();
     }
 
     private void loadDetail() {
@@ -161,6 +185,7 @@ public class TTradingDetailActivity extends BaseActivity {
                 trim(plan.currentPrice), plan.positionQty, trim(plan.avgCost),
                 signed(plan.realizedProfit), signed(plan.unrealizedProfit)));
         renderSuggest();
+        renderPositionBoard();
         if (plan.note == null || plan.note.trim().isEmpty()) {
             tvNote.setVisibility(View.GONE);
         } else {
@@ -221,6 +246,79 @@ public class TTradingDetailActivity extends BaseActivity {
     private static String shortDate(String value) {
         if (value == null || value.isEmpty()) return "";
         return value.length() >= 10 ? value.substring(5, 10) : value;
+    }
+
+    private void renderPositionBoard() {
+        if (llBuyLots == null) return;
+        llBuyLots.removeAllViews();
+        llSellTrades.removeAllViews();
+        TreeMap<Long, Integer> lots = new TreeMap<>();
+        List<TTradingTrade> sells = new ArrayList<>();
+        List<TTradingTrade> ordered = new ArrayList<>(trades == null ? new ArrayList<>() : trades);
+        ordered.sort((a, b) -> {
+            int byDate = (a.tradeDate == null ? "" : a.tradeDate)
+                    .compareTo(b.tradeDate == null ? "" : b.tradeDate);
+            return byDate != 0 ? byDate : Long.compare(a.id, b.id);
+        });
+        for (TTradingTrade trade : ordered) {
+            if (trade == null) continue;
+            long cents = Math.round(trade.price * 100);
+            if ("buy".equals(trade.side)) {
+                if (trade.qty > 0) {
+                    lots.merge(cents, trade.qty, Integer::sum);
+                }
+            } else if ("sell".equals(trade.side)) {
+                sells.add(trade);
+                int remaining = trade.qty;
+                while (remaining > 0 && !lots.isEmpty()) {
+                    Map.Entry<Long, Integer> first = lots.firstEntry();
+                    int take = Math.min(remaining, first.getValue());
+                    int left = first.getValue() - take;
+                    remaining -= take;
+                    if (left <= 0) {
+                        lots.remove(first.getKey());
+                    } else {
+                        lots.put(first.getKey(), left);
+                    }
+                }
+            }
+        }
+        if (lots.isEmpty()) {
+            addBoardLine(llBuyLots, "暂无持仓", R.color.text_secondary, false);
+        } else {
+            for (Map.Entry<Long, Integer> entry : lots.entrySet()) {
+                addBoardLine(llBuyLots,
+                        "¥" + trim(entry.getKey() / 100.0) + "  " + entry.getValue() + "股",
+                        R.color.text_primary, true);
+            }
+        }
+        if (sells.isEmpty()) {
+            addBoardLine(llSellTrades, "暂无卖出", R.color.text_secondary, false);
+        } else {
+            for (int i = sells.size() - 1; i >= 0; i--) {
+                TTradingTrade trade = sells.get(i);
+                addBoardLine(llSellTrades,
+                        "¥" + trim(trade.price) + "  ×" + trade.qty + "\n" + shortDate(trade.tradeDate),
+                        R.color.text_primary, false);
+            }
+        }
+        if (tvPositionEmpty != null) {
+            tvPositionEmpty.setVisibility(View.GONE);
+        }
+    }
+
+    private void addBoardLine(LinearLayout parent, String text, int colorRes, boolean bold) {
+        if (parent == null) return;
+        TextView view = new TextView(this);
+        view.setText(text);
+        view.setTextSize(12);
+        view.setTextColor(getColor(colorRes));
+        if (bold) {
+            view.setTypeface(null, Typeface.BOLD);
+        }
+        int pad = (int) (4 * getResources().getDisplayMetrics().density);
+        view.setPadding(0, pad, 0, pad);
+        parent.addView(view);
     }
 
     private void renderTrades() {

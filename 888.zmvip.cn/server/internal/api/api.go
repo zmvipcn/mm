@@ -99,6 +99,7 @@ func (a *App) Router() http.Handler {
 	mux.HandleFunc("GET /api/notifications", a.authed(a.notifications))
 	mux.HandleFunc("POST /api/notifications/{id}/read", a.authed(a.readNotification))
 	mux.HandleFunc("POST /api/notifications/read-all", a.authed(a.readAllNotifications))
+	mux.HandleFunc("GET /api/operation-logs", a.authed(a.operationLogs))
 	mux.HandleFunc("GET /api/trading-notes", a.authed(a.tradingNotes))
 	mux.HandleFunc("GET /api/t-trading-notes", a.authed(a.tTradingNotes))
 	mux.HandleFunc("GET /api/t-trading/plans", a.authed(a.listTPlans))
@@ -143,7 +144,7 @@ func (a *App) Router() http.Handler {
 	mux.HandleFunc("GET /api/admin/system-info", a.admin(a.adminSystemInfo))
 	mux.HandleFunc("GET /api/admin/scheduled-jobs", a.superAdmin(a.adminScheduledJobs))
 	mux.HandleFunc("PUT /api/admin/scheduled-jobs", a.superAdmin(a.adminSaveScheduledJobs))
-	return a.cors(a.logRequests(a.recoverer(mux)))
+	return a.cors(a.logRequests(a.recoverer(a.audit(mux))))
 }
 
 func (a *App) healthz(w http.ResponseWriter, r *http.Request) {
@@ -245,6 +246,133 @@ func (a *App) superAdmin(next http.HandlerFunc) http.HandlerFunc {
 		}
 		next(w, r)
 	})
+}
+
+type statusRecorder struct {
+	http.ResponseWriter
+	status int
+	wrote  bool
+}
+
+func (s *statusRecorder) WriteHeader(code int) {
+	if !s.wrote {
+		s.status = code
+		s.wrote = true
+	}
+	s.ResponseWriter.WriteHeader(code)
+}
+
+func (s *statusRecorder) Write(b []byte) (int, error) {
+	if !s.wrote {
+		s.status = http.StatusOK
+		s.wrote = true
+	}
+	return s.ResponseWriter.Write(b)
+}
+
+func (a *App) audit(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		method := r.Method
+		path := r.URL.Path
+		if method == http.MethodGet || method == http.MethodHead || method == http.MethodOptions ||
+			!strings.HasPrefix(path, "/api/") || strings.HasPrefix(path, "/api/auth/") ||
+			strings.HasPrefix(path, "/api/notifications") {
+			next.ServeHTTP(w, r)
+			return
+		}
+		rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
+		next.ServeHTTP(rec, r)
+		if rec.status < 200 || rec.status >= 300 {
+			return
+		}
+		token := strings.TrimSpace(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
+		claims, err := auth.Parse(a.cfg.JWTSecret, token)
+		if err != nil {
+			return
+		}
+		action := operationLabel(method, path)
+		go a.insertOperationLog(claims.UID, action, method, path)
+	})
+}
+
+func (a *App) insertOperationLog(uid int64, action, method, path string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if _, err := a.pool.Exec(ctx,
+		`INSERT INTO operation_logs (uid, action, method, path) VALUES ($1, $2, $3, $4)`,
+		uid, action, method, path); err != nil {
+		log.Printf("insert operation log failed: %v", err)
+	}
+}
+
+func operationLabel(method, path string) string {
+	switch {
+	case strings.HasPrefix(path, "/api/assets/daily"):
+		if method == http.MethodDelete {
+			return "删除资产记录"
+		}
+		return "记录资产"
+	case strings.HasPrefix(path, "/api/assets/cash"):
+		return "更新可用资金"
+	case strings.HasPrefix(path, "/api/transfers"):
+		if strings.HasSuffix(path, "/confirm") {
+			return "确认资金划转"
+		}
+		return "发起资金划转"
+	case strings.HasPrefix(path, "/api/my/watchlist"):
+		if method == http.MethodDelete {
+			return "移除自选股"
+		}
+		return "添加自选股"
+	case strings.HasPrefix(path, "/api/my/transactions"):
+		if method == http.MethodDelete {
+			return "删除股票交易"
+		}
+		return "添加股票交易"
+	case strings.HasPrefix(path, "/api/my/stock-settings"):
+		return "保存股票设置"
+	case strings.HasPrefix(path, "/api/account/bindings"):
+		if strings.HasSuffix(path, "/remove") {
+			return "解除账号绑定"
+		}
+		return "绑定账号"
+	case strings.HasPrefix(path, "/api/t-trading/plans"):
+		if strings.HasSuffix(path, "/trades") {
+			return "记录做T流水"
+		}
+		switch {
+		case strings.HasSuffix(path, "/remove"):
+			return "删除做T计划"
+		case method == http.MethodPut:
+			return "更新做T计划"
+		default:
+			return "创建做T计划"
+		}
+	case strings.HasPrefix(path, "/api/t-trading/trades"):
+		if strings.HasSuffix(path, "/remove") {
+			return "删除做T流水"
+		}
+		return "更新做T流水"
+	case strings.HasPrefix(path, "/api/trading-notes"):
+		switch method {
+		case http.MethodPut:
+			return "更新交易笔记"
+		case http.MethodDelete:
+			return "删除交易笔记"
+		default:
+			return "创建交易笔记"
+		}
+	case strings.HasPrefix(path, "/api/fund/"):
+		return "基金操作"
+	case strings.HasPrefix(path, "/api/invest/"):
+		return "投资操作"
+	case strings.HasPrefix(path, "/api/feedback"):
+		return "提交反馈"
+	case strings.HasPrefix(path, "/api/admin/"):
+		return "管理操作 " + path
+	default:
+		return "操作 " + path
+	}
 }
 
 type uidKey struct{}
