@@ -27,7 +27,7 @@ type corporateAction struct {
 	AllotPrice    float64
 }
 
-// StartCorporateActionWorker 每交易日收盘后（次日 00:08 起）拉取上一交易日
+// StartCorporateActionWorker 每交易日在配置的执行时间（默认次日 00:08）拉取上一交易日
 // 的除权除息数据，自动对普通持仓与做T持仓进行现金分红入账与送转股。
 func (a *App) StartCorporateActionWorker(ctx context.Context) {
 	go func() {
@@ -39,8 +39,12 @@ func (a *App) StartCorporateActionWorker(ctx context.Context) {
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
+				job := a.loadScheduledJobs(ctx).CorporateAction
+				if !job.Enabled {
+					continue
+				}
 				now := time.Now().In(shanghaiLoc)
-				if now.Hour() == 0 && now.Minute() < 8 {
+				if minutesOfDay(now) < hhmmMinutes(job.Time) {
 					continue
 				}
 				runDate := now.Format("2006-01-02")

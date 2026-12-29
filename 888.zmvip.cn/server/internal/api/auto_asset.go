@@ -6,9 +6,9 @@ import (
 	"time"
 )
 
-// StartAutoAssetWorker 每交易日 21:30（北京时间）将用户持仓统计卡片总资产
-// 自动写入 daily_assets，随后沿用 fund_notice_jobs 的延时推送（默认 30 分钟，
-// 即 22:00）向投资人发送订阅号日报，行为与手动添加资产一致。
+// StartAutoAssetWorker 每交易日在配置的执行时间（默认 21:30，北京时间）将用户持仓
+// 统计卡片总资产自动写入 daily_assets，随后沿用 fund_notice_jobs 的延时推送
+// （默认 30 分钟，即 22:00）向投资人发送订阅号日报，行为与手动添加资产一致。
 func (a *App) StartAutoAssetWorker(ctx context.Context) {
 	go func() {
 		ticker := time.NewTicker(time.Minute)
@@ -19,14 +19,15 @@ func (a *App) StartAutoAssetWorker(ctx context.Context) {
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
+				job := a.loadScheduledJobs(ctx).AutoAsset
+				if !job.Enabled {
+					continue
+				}
 				now := time.Now().In(shanghaiLoc)
 				if now.Weekday() == time.Saturday || now.Weekday() == time.Sunday {
 					continue
 				}
-				if now.Hour() < 21 || now.Hour() >= 23 {
-					continue
-				}
-				if now.Hour() == 21 && now.Minute() < 30 {
+				if minutesOfDay(now) < hhmmMinutes(job.Time) {
 					continue
 				}
 				date := now.Format("2006-01-02")

@@ -31,6 +31,7 @@ import {
   type Overview,
   type Profile,
   type ReturnChart,
+  type ScheduledJobs,
   type StockRow,
   type StockSettings,
   type TransactionRow,
@@ -54,6 +55,7 @@ type ViewId =
   | 'settings'
   | 'feedback'
   | 'admin'
+  | 'jobs'
 
 const nav = [
   { id: 'dashboard' as ViewId, label: '总览', section: '交易管理' },
@@ -68,6 +70,7 @@ const nav = [
   { id: 'settings' as ViewId, label: '个人设置', section: '个人中心' },
   { id: 'feedback' as ViewId, label: '帮助与反馈', section: '个人中心' },
   { id: 'admin' as ViewId, label: '管理后台', section: '管理' },
+  { id: 'jobs' as ViewId, label: '定时任务', section: '管理' },
 ]
 
 const token = ref(getToken())
@@ -195,6 +198,8 @@ const adminVersions = ref<AppVersionRow[]>([])
 const adminStocksList = ref<StockRow[]>([])
 const adminFeedback = ref<FeedbackRow[]>([])
 const adminMessage = ref('')
+const jobsConfig = ref<ScheduledJobs | null>(null)
+const jobsMessage = ref('')
 const appFile = ref<File | null>(null)
 const appFileKey = ref(0)
 const appUploading = ref(false)
@@ -234,7 +239,14 @@ const feedbackBusy = ref(false)
 const feedbackMessage = ref('')
 
 const isAdmin = computed(() => user.value?.role === 'admin' || user.value?.role === 'super_admin')
-const visibleNav = computed(() => nav.filter((item) => item.id !== 'admin' || isAdmin.value))
+const isSuperAdmin = computed(() => user.value?.role === 'super_admin')
+const visibleNav = computed(() =>
+  nav.filter((item) => {
+    if (item.id === 'admin') return isAdmin.value
+    if (item.id === 'jobs') return isSuperAdmin.value
+    return true
+  }),
+)
 const sections = computed(() => {
   const map = new Map<string, typeof nav>()
   for (const item of visibleNav.value) {
@@ -890,6 +902,9 @@ async function loadView(id: ViewId) {
       if (isAdmin.value) feedbackAll.value = (await api.adminFeedback(1, 100)).list
     } else if (id === 'admin') {
       await loadAdmin()
+    } else if (id === 'jobs') {
+      jobsMessage.value = ''
+      jobsConfig.value = await api.adminScheduledJobs()
     }
   } catch (err) {
     error.value = messageOf(err)
@@ -1735,6 +1750,17 @@ async function adminSaveSettings() {
     adminMessage.value = '系统设置已保存'
   } catch (err) {
     adminMessage.value = messageOf(err)
+  }
+}
+
+async function saveJobs() {
+  if (!jobsConfig.value) return
+  jobsMessage.value = ''
+  try {
+    jobsConfig.value = await api.adminSaveScheduledJobs(jobsConfig.value)
+    jobsMessage.value = '已保存，下一次调度周期自动生效（无需重启）'
+  } catch (err) {
+    jobsMessage.value = messageOf(err)
   }
 }
 
@@ -3163,6 +3189,36 @@ onMounted(loadMe)
                 <tr v-if="!feedbackAll.length"><td colspan="6" class="empty">暂无反馈</td></tr>
               </tbody>
             </table>
+          </div>
+        </div>
+      </section>
+
+      <section v-else-if="active === 'jobs'" class="view">
+        <div class="panel">
+          <div class="panel-head">
+            <div><p class="eyebrow">SCHEDULED JOBS</p><h2>定时任务</h2></div>
+            <button class="button primary" type="button" @click="saveJobs">保存设置</button>
+          </div>
+          <p class="muted">仅超级管理员可修改。时间为北京时间，保存后在下一次调度周期自动生效，无需重启服务。</p>
+          <p v-if="jobsMessage" class="muted">{{ jobsMessage }}</p>
+          <div v-if="jobsConfig" class="form-grid">
+            <label><span>自动写入资产（交易日）</span><select v-model="jobsConfig.auto_asset.enabled"><option :value="true">启用</option><option :value="false">停用</option></select></label>
+            <label><span>执行时间（HH:MM，建议收盘后）</span><input v-model="jobsConfig.auto_asset.time" placeholder="21:30" /></label>
+
+            <label><span>分红送转 / 配股处理</span><select v-model="jobsConfig.corporate_action.enabled"><option :value="true">启用</option><option :value="false">停用</option></select></label>
+            <label><span>执行时间（HH:MM）</span><input v-model="jobsConfig.corporate_action.time" placeholder="00:08" /></label>
+
+            <label><span>指数行情抓取</span><select v-model="jobsConfig.index_worker.enabled"><option :value="true">启用</option><option :value="false">停用</option></select></label>
+            <label><span>抓取间隔（分钟）</span><input v-model.number="jobsConfig.index_worker.interval_minutes" inputmode="numeric" /></label>
+            <label><span>抓取开始时间（HH:MM）</span><input v-model="jobsConfig.index_worker.start_time" placeholder="09:20" /></label>
+            <label><span>抓取结束时间（HH:MM）</span><input v-model="jobsConfig.index_worker.end_time" placeholder="15:10" /></label>
+
+            <label><span>基金日报推送</span><select v-model="jobsConfig.fund_notice.enabled"><option :value="true">启用</option><option :value="false">停用</option></select></label>
+            <label><span>轮询间隔（秒）</span><input v-model.number="jobsConfig.fund_notice.poll_seconds" inputmode="numeric" /></label>
+            <label><span>资产写入后延迟推送（分钟）</span><input v-model.number="jobsConfig.fund_notice.delay_minutes" inputmode="numeric" /></label>
+
+            <label><span>交易日历刷新</span><select v-model="jobsConfig.trading_calendar.enabled"><option :value="true">启用</option><option :value="false">停用</option></select></label>
+            <label><span>刷新间隔（小时）</span><input v-model.number="jobsConfig.trading_calendar.interval_hours" inputmode="numeric" /></label>
           </div>
         </div>
       </section>

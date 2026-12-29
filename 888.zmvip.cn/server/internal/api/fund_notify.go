@@ -32,14 +32,30 @@ type fundDailySnapshot struct {
 
 func (a *App) StartFundNoticeWorker(ctx context.Context) {
 	go func() {
-		ticker := time.NewTicker(30 * time.Second)
+		ticker := time.NewTicker(15 * time.Second)
 		defer ticker.Stop()
-		a.runFundNoticeJobs(ctx)
+		cfg := a.loadScheduledJobs(ctx).FundNotice
+		if cfg.Enabled {
+			a.runFundNoticeJobs(ctx)
+		}
+		var lastPoll time.Time
 		for {
 			select {
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
+				cfg = a.loadScheduledJobs(ctx).FundNotice
+				if !cfg.Enabled {
+					continue
+				}
+				poll := time.Duration(cfg.PollSeconds) * time.Second
+				if poll < 5*time.Second {
+					poll = 30 * time.Second
+				}
+				if !lastPoll.IsZero() && time.Since(lastPoll) < poll {
+					continue
+				}
+				lastPoll = time.Now()
 				a.runFundNoticeJobs(ctx)
 			}
 		}
@@ -47,11 +63,11 @@ func (a *App) StartFundNoticeWorker(ctx context.Context) {
 }
 
 func (a *App) enqueueFundDailyNotice(ctx context.Context, managerID int64, assetDate string) error {
-	delay := a.cfg.FundNoticeDelaySeconds
-	if delay < 0 {
-		delay = 0
+	delayMinutes := a.loadScheduledJobs(ctx).FundNotice.DelayMinutes
+	if delayMinutes < 0 {
+		delayMinutes = 0
 	}
-	dueAt := time.Now().In(shanghaiLoc).Add(time.Duration(delay) * time.Second)
+	dueAt := time.Now().In(shanghaiLoc).Add(time.Duration(delayMinutes) * time.Minute)
 	_, err := a.pool.Exec(ctx, `INSERT INTO fund_notice_jobs
 		(manager_id, asset_date, due_at, revision, status, attempts, sent_count, last_error)
 		VALUES ($1, $2, $3, 1, 'pending', 0, 0, '')

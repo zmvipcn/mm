@@ -20,24 +20,36 @@ var (
 	tradingCalAt     = map[string]time.Time{}
 )
 
-// StartTradingCalendarWarmer 启动时预热当月及下月，之后每日刷新，保证跨月/跨年可用。
+// StartTradingCalendarWarmer 启动时预热当月及下月，之后按配置间隔刷新，保证跨月/跨年可用。
 func (a *App) StartTradingCalendarWarmer(ctx context.Context) {
 	go func() {
 		now := time.Now().In(shanghaiLoc)
-		a.warmTradingCalendar(ctx, now)
-		ticker := time.NewTicker(time.Hour)
+		cfg := a.loadScheduledJobs(ctx).TradingCalendar
+		if cfg.Enabled {
+			a.warmTradingCalendar(ctx, now)
+		}
+		ticker := time.NewTicker(time.Minute)
 		defer ticker.Stop()
-		lastDay := now.Format("2006-01-02")
+		lastWarm := now
 		for {
 			select {
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
-				now = time.Now().In(shanghaiLoc)
-				if day := now.Format("2006-01-02"); day != lastDay {
-					lastDay = day
-					a.warmTradingCalendar(ctx, now)
+				cfg = a.loadScheduledJobs(ctx).TradingCalendar
+				if !cfg.Enabled {
+					continue
 				}
+				now = time.Now().In(shanghaiLoc)
+				interval := time.Duration(cfg.IntervalHours) * time.Hour
+				if interval < time.Hour {
+					interval = time.Hour
+				}
+				if now.Sub(lastWarm) < interval {
+					continue
+				}
+				lastWarm = now
+				a.warmTradingCalendar(ctx, now)
 			}
 		}
 	}()

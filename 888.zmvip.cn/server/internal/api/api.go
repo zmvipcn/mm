@@ -141,6 +141,8 @@ func (a *App) Router() http.Handler {
 	mux.HandleFunc("PUT /api/admin/settings", a.admin(a.adminSaveSettings))
 	mux.HandleFunc("GET /api/admin/trading-notes", a.admin(a.adminTradingNotes))
 	mux.HandleFunc("GET /api/admin/system-info", a.admin(a.adminSystemInfo))
+	mux.HandleFunc("GET /api/admin/scheduled-jobs", a.superAdmin(a.adminScheduledJobs))
+	mux.HandleFunc("PUT /api/admin/scheduled-jobs", a.superAdmin(a.adminSaveScheduledJobs))
 	return a.cors(a.logRequests(a.recoverer(mux)))
 }
 
@@ -224,6 +226,21 @@ func (a *App) admin(next http.HandlerFunc) http.HandlerFunc {
 		}
 		if user.Role != "admin" && user.Role != "super_admin" {
 			fail(w, http.StatusForbidden, 403, "需要管理员权限")
+			return
+		}
+		next(w, r)
+	})
+}
+
+func (a *App) superAdmin(next http.HandlerFunc) http.HandlerFunc {
+	return a.authed(func(w http.ResponseWriter, r *http.Request) {
+		user, err := a.mm.User(r.Context(), uid(r))
+		if err != nil {
+			fail(w, http.StatusBadGateway, 502, err.Error())
+			return
+		}
+		if user.Role != "super_admin" {
+			fail(w, http.StatusForbidden, 403, "需要超级管理员权限")
 			return
 		}
 		next(w, r)

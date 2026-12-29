@@ -564,6 +564,14 @@ export interface AdminSystemInfo {
   postgres_version: string
 }
 
+export interface ScheduledJobs {
+  auto_asset: { enabled: boolean; time: string }
+  corporate_action: { enabled: boolean; time: string }
+  index_worker: { enabled: boolean; start_time: string; end_time: string; interval_minutes: number }
+  fund_notice: { enabled: boolean; poll_seconds: number; delay_minutes: number }
+  trading_calendar: { enabled: boolean; interval_hours: number }
+}
+
 export interface Paged<T> {
   list: T[]
   total: number
@@ -922,5 +930,11 @@ export const api = {
   },
   adminSystemInfo() {
     return request<AdminSystemInfo>('/api/admin/system-info')
+  },
+  adminScheduledJobs() {
+    return request<ScheduledJobs>('/api/admin/scheduled-jobs')
+  },
+  adminSaveScheduledJobs(jobs: ScheduledJobs) {
+    return request<ScheduledJobs>('/api/admin/scheduled-jobs', { method: 'PUT', body: JSON.stringify(jobs) })
   },
 }

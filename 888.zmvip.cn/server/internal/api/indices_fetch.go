@@ -149,22 +149,38 @@ func absFloat(v float64) float64 {
 
 func (a *App) StartIndexWorker(ctx context.Context) {
 	go func() {
-		ticker := time.NewTicker(10 * time.Minute)
+		ticker := time.NewTicker(30 * time.Second)
 		defer ticker.Stop()
-		a.runIndexBackfill(ctx, 30)
-		a.runIndexFetch(ctx)
+		cfg := a.loadScheduledJobs(ctx).IndexWorker
 		lastBackfill := time.Now().In(shanghaiLoc).Format("2006-01-02")
+		if cfg.Enabled {
+			a.runIndexBackfill(ctx, 30)
+			a.runIndexFetch(ctx, cfg)
+		}
+		lastFetch := time.Now().In(shanghaiLoc)
 		for {
 			select {
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
+				cfg = a.loadScheduledJobs(ctx).IndexWorker
+				if !cfg.Enabled {
+					continue
+				}
 				now := time.Now().In(shanghaiLoc)
 				if today := now.Format("2006-01-02"); today != lastBackfill && now.Hour() >= 9 {
 					a.runIndexBackfill(ctx, 30)
 					lastBackfill = today
 				}
-				a.runIndexFetch(ctx)
+				interval := time.Duration(cfg.IntervalMinutes) * time.Minute
+				if interval < time.Minute {
+					interval = time.Minute
+				}
+				if now.Sub(lastFetch) < interval {
+					continue
+				}
+				lastFetch = now
+				a.runIndexFetch(ctx, cfg)
 			}
 		}
 	}()
@@ -181,20 +197,20 @@ func (a *App) runIndexBackfill(ctx context.Context, days int) {
 	}
 }
 
-func (a *App) runIndexFetch(ctx context.Context) {
+func (a *App) runIndexFetch(ctx context.Context, cfg indexWorkerJob) {
 	now := time.Now().In(shanghaiLoc)
 	if now.Weekday() == time.Saturday || now.Weekday() == time.Sunday {
 		return
 	}
-	minutes := now.Hour()*60 + now.Minute()
-	if minutes < 9*60+20 {
+	minutes := minutesOfDay(now)
+	if minutes < hhmmMinutes(cfg.StartTime) {
 		return
 	}
 	a.refreshTPlanQuotes(ctx, 0)
 	date := now.Format("2006-01-02")
 	var beijingIndex float64
 	_ = a.pool.QueryRow(ctx, `SELECT COALESCE((SELECT beijing_index FROM stock_indices WHERE index_date = $1), 0)`, date).Scan(&beijingIndex)
-	if beijingIndex > 0 && minutes > 15*60+10 {
+	if beijingIndex > 0 && minutes > hhmmMinutes(cfg.EndTime) {
 		return
 	}
 	result, err := a.fetchTodayIndices(ctx)
