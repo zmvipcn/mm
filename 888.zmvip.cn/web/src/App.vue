@@ -55,7 +55,6 @@ type ViewId =
   | 'settings'
   | 'feedback'
   | 'admin'
-  | 'jobs'
 
 const nav = [
   { id: 'dashboard' as ViewId, label: '总览', section: '交易管理' },
@@ -70,14 +69,14 @@ const nav = [
   { id: 'settings' as ViewId, label: '个人设置', section: '个人中心' },
   { id: 'feedback' as ViewId, label: '帮助与反馈', section: '个人中心' },
   { id: 'admin' as ViewId, label: '管理后台', section: '管理' },
-  { id: 'jobs' as ViewId, label: '定时任务', section: '管理' },
 ]
 
 const token = ref(getToken())
 const user = ref<MMUser | null>(null)
 const profile = ref<Profile | null>(null)
 const booting = ref(true)
-const active = ref<ViewId>('dashboard')
+const adminMode = window.location.pathname.replace(/\/+$/, '').toLowerCase().startsWith('/admin')
+const active = ref<ViewId>(adminMode ? 'admin' : 'dashboard')
 const loading = ref(false)
 const error = ref('')
 const sidebarOpen = ref(false)
@@ -183,7 +182,7 @@ const noteBusy = ref(false)
 const noteMessage = ref('')
 
 const adminTab = ref<
-  'overview' | 'users' | 'products' | 'indices' | 'settings' | 'stocks' | 'notes' | 'transfers' | 'notifications' | 'versions' | 'feedback'
+  'overview' | 'users' | 'products' | 'indices' | 'settings' | 'stocks' | 'notes' | 'transfers' | 'notifications' | 'versions' | 'jobs' | 'feedback'
 >('overview')
 const adminOverview = ref<Record<string, number>>({})
 const adminSystem = ref<AdminSystemInfo | null>(null)
@@ -240,13 +239,29 @@ const feedbackMessage = ref('')
 
 const isAdmin = computed(() => user.value?.role === 'admin' || user.value?.role === 'super_admin')
 const isSuperAdmin = computed(() => user.value?.role === 'super_admin')
-const visibleNav = computed(() =>
-  nav.filter((item) => {
-    if (item.id === 'admin') return isAdmin.value
-    if (item.id === 'jobs') return isSuperAdmin.value
-    return true
-  }),
-)
+const visibleNav = computed(() => {
+  if (adminMode) {
+    return isAdmin.value ? nav.filter((item) => item.id === 'admin') : []
+  }
+  return nav.filter((item) => item.id !== 'admin')
+})
+const adminTabs = computed<Array<[typeof adminTab.value, string]>>(() => {
+  const tabs: Array<[typeof adminTab.value, string]> = [
+    ['overview', '总览'],
+    ['users', '用户管理'],
+    ['products', '产品管理'],
+    ['indices', '指数管理'],
+    ['settings', '系统设置'],
+    ['stocks', '股票数据'],
+    ['notes', '交易笔记'],
+    ['transfers', '转让'],
+    ['notifications', '通知'],
+    ['versions', 'APP管理'],
+    ['jobs', '定时任务'],
+    ['feedback', '反馈'],
+  ]
+  return isSuperAdmin.value ? tabs : tabs.filter((tab) => tab[0] !== 'jobs')
+})
 const sections = computed(() => {
   const map = new Map<string, typeof nav>()
   for (const item of visibleNav.value) {
@@ -569,6 +584,10 @@ async function loadMe() {
     const result = await api.me()
     user.value = result.user
     profile.value = result.profile
+    if (adminMode && !isAdmin.value) {
+      window.location.replace('/')
+      return
+    }
     await loadView(active.value)
   } catch {
     setToken('')
@@ -591,8 +610,13 @@ async function doLogin() {
     const me = await api.me()
     profile.value = me.profile
     booting.value = false
-    active.value = 'dashboard'
-    await loadView('dashboard')
+    if (adminMode && !isAdmin.value) {
+      window.location.replace('/')
+      return
+    }
+    const landing: ViewId = adminMode ? 'admin' : 'dashboard'
+    active.value = landing
+    await loadView(landing)
   } catch (err) {
     loginError.value = messageOf(err)
   } finally {
@@ -606,6 +630,10 @@ function logout() {
   user.value = null
   profile.value = null
   overview.value = null
+}
+
+function goMode(toAdmin: boolean) {
+  window.location.href = toAdmin ? '/admin' : '/'
 }
 
 async function loadTTrading() {
@@ -902,9 +930,6 @@ async function loadView(id: ViewId) {
       if (isAdmin.value) feedbackAll.value = (await api.adminFeedback(1, 100)).list
     } else if (id === 'admin') {
       await loadAdmin()
-    } else if (id === 'jobs') {
-      jobsMessage.value = ''
-      jobsConfig.value = await api.adminScheduledJobs()
     }
   } catch (err) {
     error.value = messageOf(err)
@@ -1654,6 +1679,10 @@ async function loadAdmin() {
   if (adminTab.value === 'transfers') adminTransfers.value = (await api.adminTransfers()).list
   if (adminTab.value === 'notifications') adminNotifications.value = (await api.adminNotifications()).list
   if (adminTab.value === 'versions') adminVersions.value = await api.adminAppVersions()
+  if (adminTab.value === 'jobs') {
+    jobsMessage.value = ''
+    jobsConfig.value = await api.adminScheduledJobs()
+  }
   if (adminTab.value === 'feedback') adminFeedback.value = (await api.adminFeedback()).list
 }
 
@@ -1966,6 +1995,7 @@ onMounted(loadMe)
         </div>
         <div class="topbar-actions">
           <span class="pill">{{ user.user_group === 'formal' ? '正式会员' : user.user_group === 'early' ? '早鸟会员' : '测试会员' }}</span>
+          <button v-if="isAdmin" class="button ghost" type="button" @click="goMode(!adminMode)">{{ adminMode ? '返回前台' : '进入后台' }}</button>
           <button class="button ghost" type="button" @click="reloadDates">刷新</button>
         </div>
       </header>
@@ -3193,41 +3223,83 @@ onMounted(loadMe)
         </div>
       </section>
 
-      <section v-else-if="active === 'jobs'" class="view">
-        <div class="panel">
-          <div class="panel-head">
-            <div><p class="eyebrow">SCHEDULED JOBS</p><h2>定时任务</h2></div>
-            <button class="button primary" type="button" @click="saveJobs">保存设置</button>
-          </div>
-          <p class="muted">仅超级管理员可修改。时间为北京时间，保存后在下一次调度周期自动生效，无需重启服务。</p>
-          <p v-if="jobsMessage" class="muted">{{ jobsMessage }}</p>
-          <div v-if="jobsConfig" class="form-grid">
-            <label><span>自动写入资产（交易日）</span><select v-model="jobsConfig.auto_asset.enabled"><option :value="true">启用</option><option :value="false">停用</option></select></label>
-            <label><span>执行时间（HH:MM，建议收盘后）</span><input v-model="jobsConfig.auto_asset.time" placeholder="21:30" /></label>
-
-            <label><span>分红送转 / 配股处理</span><select v-model="jobsConfig.corporate_action.enabled"><option :value="true">启用</option><option :value="false">停用</option></select></label>
-            <label><span>执行时间（HH:MM）</span><input v-model="jobsConfig.corporate_action.time" placeholder="00:08" /></label>
-
-            <label><span>指数行情抓取</span><select v-model="jobsConfig.index_worker.enabled"><option :value="true">启用</option><option :value="false">停用</option></select></label>
-            <label><span>抓取间隔（分钟）</span><input v-model.number="jobsConfig.index_worker.interval_minutes" inputmode="numeric" /></label>
-            <label><span>抓取开始时间（HH:MM）</span><input v-model="jobsConfig.index_worker.start_time" placeholder="09:20" /></label>
-            <label><span>抓取结束时间（HH:MM）</span><input v-model="jobsConfig.index_worker.end_time" placeholder="15:10" /></label>
-
-            <label><span>基金日报推送</span><select v-model="jobsConfig.fund_notice.enabled"><option :value="true">启用</option><option :value="false">停用</option></select></label>
-            <label><span>轮询间隔（秒）</span><input v-model.number="jobsConfig.fund_notice.poll_seconds" inputmode="numeric" /></label>
-            <label><span>资产写入后延迟推送（分钟）</span><input v-model.number="jobsConfig.fund_notice.delay_minutes" inputmode="numeric" /></label>
-
-            <label><span>交易日历刷新</span><select v-model="jobsConfig.trading_calendar.enabled"><option :value="true">启用</option><option :value="false">停用</option></select></label>
-            <label><span>刷新间隔（小时）</span><input v-model.number="jobsConfig.trading_calendar.interval_hours" inputmode="numeric" /></label>
-          </div>
-        </div>
-      </section>
 
       <section v-else-if="active === 'admin'" class="view">
         <div class="admin-tabs">
-          <button v-for="tab in ([['overview','总览'],['users','用户管理'],['products','产品管理'],['indices','指数管理'],['settings','系统设置'],['stocks','股票数据'],['notes','交易笔记'],['transfers','转让'],['notifications','通知'],['versions','APP管理'],['feedback','反馈']] as const)" :key="tab[0]" class="button" :class="{ primary: adminTab === tab[0] }" type="button" @click="switchAdmin(tab[0])">{{ tab[1] }}</button>
+          <button v-for="tab in adminTabs" :key="tab[0]" class="button" :class="{ primary: adminTab === tab[0] }" type="button" @click="switchAdmin(tab[0])">{{ tab[1] }}</button>
         </div>
         <p v-if="adminMessage" class="form-message">{{ adminMessage }}</p>
+
+        <template v-if="adminTab === 'jobs'">
+          <div class="panel">
+            <div class="panel-head">
+              <div><p class="eyebrow">SCHEDULED JOBS</p><h2>定时任务</h2></div>
+              <button class="button primary" type="button" @click="saveJobs">保存设置</button>
+            </div>
+            <p class="muted">仅超级管理员可修改。时间为北京时间，保存后在下一次调度周期自动生效，无需重启服务。</p>
+            <p v-if="jobsMessage" class="form-message">{{ jobsMessage }}</p>
+            <div v-if="jobsConfig" class="job-list">
+              <div class="job-card">
+                <div class="job-index">01</div>
+                <div class="job-body">
+                  <div class="job-title">分红送转 / 配股处理</div>
+                  <p class="job-desc">拉取上一交易日除权除息，处理现金分红入账、送转股与配股提醒。</p>
+                  <div class="form-grid">
+                    <label><span>状态</span><select v-model="jobsConfig.corporate_action.enabled"><option :value="true">启用</option><option :value="false">停用</option></select></label>
+                    <label><span>执行时间（HH:MM）</span><input v-model="jobsConfig.corporate_action.time" placeholder="00:08" /></label>
+                  </div>
+                </div>
+              </div>
+              <div class="job-card">
+                <div class="job-index">02</div>
+                <div class="job-body">
+                  <div class="job-title">指数行情抓取</div>
+                  <p class="job-desc">交易时段内按间隔抓取大盘指数行情。</p>
+                  <div class="form-grid">
+                    <label><span>状态</span><select v-model="jobsConfig.index_worker.enabled"><option :value="true">启用</option><option :value="false">停用</option></select></label>
+                    <label><span>抓取间隔（分钟）</span><input v-model.number="jobsConfig.index_worker.interval_minutes" inputmode="numeric" /></label>
+                    <label><span>开始时间（HH:MM）</span><input v-model="jobsConfig.index_worker.start_time" placeholder="09:20" /></label>
+                    <label><span>结束时间（HH:MM）</span><input v-model="jobsConfig.index_worker.end_time" placeholder="15:10" /></label>
+                  </div>
+                </div>
+              </div>
+              <div class="job-card">
+                <div class="job-index">03</div>
+                <div class="job-body">
+                  <div class="job-title">自动写入资产（交易日）</div>
+                  <p class="job-desc">到点汇总持仓市值+可用资金写入资产记录，并触发日报推送入队。</p>
+                  <div class="form-grid">
+                    <label><span>状态</span><select v-model="jobsConfig.auto_asset.enabled"><option :value="true">启用</option><option :value="false">停用</option></select></label>
+                    <label><span>执行时间（HH:MM，建议收盘后）</span><input v-model="jobsConfig.auto_asset.time" placeholder="21:30" /></label>
+                  </div>
+                </div>
+              </div>
+              <div class="job-card">
+                <div class="job-index">04</div>
+                <div class="job-body">
+                  <div class="job-title">基金日报推送</div>
+                  <p class="job-desc">资产写入后按设定延迟向投资人推送订阅号日报。</p>
+                  <div class="form-grid">
+                    <label><span>状态</span><select v-model="jobsConfig.fund_notice.enabled"><option :value="true">启用</option><option :value="false">停用</option></select></label>
+                    <label><span>轮询间隔（秒）</span><input v-model.number="jobsConfig.fund_notice.poll_seconds" inputmode="numeric" /></label>
+                    <label><span>资产写入后延迟（分钟）</span><input v-model.number="jobsConfig.fund_notice.delay_minutes" inputmode="numeric" /></label>
+                  </div>
+                </div>
+              </div>
+              <div class="job-card">
+                <div class="job-index">05</div>
+                <div class="job-body">
+                  <div class="job-title">交易日历刷新</div>
+                  <p class="job-desc">缓存当月与下月交易日历，保证跨月/跨年可用。</p>
+                  <div class="form-grid">
+                    <label><span>状态</span><select v-model="jobsConfig.trading_calendar.enabled"><option :value="true">启用</option><option :value="false">停用</option></select></label>
+                    <label><span>刷新间隔（小时）</span><input v-model.number="jobsConfig.trading_calendar.interval_hours" inputmode="numeric" /></label>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </template>
 
         <template v-if="adminTab === 'overview'">
           <div class="stat-grid">
