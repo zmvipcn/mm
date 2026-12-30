@@ -101,14 +101,16 @@ func (a *App) runAutoAssetUpdate(ctx context.Context, date string) {
 	log.Printf("auto asset update done date=%s users=%d", date, updated)
 }
 
-// holdingsStockValue 计算用户持仓总市值，包含普通持仓与做T计划持仓
-// （做T持仓若与普通持仓同代码则不重复计算），与“持仓”页统计卡片口径一致。
+// holdingsStockValue 计算用户持仓总市值，包含普通持仓与做T计划持仓。
+// 同一代码若存在做T计划，以做T计划持仓为准（添加页买卖直接记入做T流水），
+// 普通持仓不再重复计入，与“持仓”页统计卡片口径一致。
 func (a *App) holdingsStockValue(ctx context.Context, u int64) float64 {
 	var value float64
 	_ = a.pool.QueryRow(ctx, `SELECT
 		COALESCE((SELECT SUM(us.total_shares * COALESCE(s.current_price, 0))
 			FROM user_stocks us LEFT JOIN stocks s ON s.stock_code = us.stock_code
-			WHERE us.uid = $1 AND us.is_watchlist = 0), 0)
+			WHERE us.uid = $1 AND us.is_watchlist = 0
+			AND us.stock_code NOT IN (SELECT stock_code FROM t_trading_plans WHERE uid = $1 AND status = 1)), 0)
 		+ COALESCE((SELECT SUM(p.position * p.current_price) FROM (
 			SELECT tp.current_price, tp.stock_code,
 				COALESCE(SUM(CASE WHEN tt.side IN ('buy','bonus') THEN tt.qty WHEN tt.side = 'sell' THEN -tt.qty ELSE 0 END), 0) AS position
@@ -117,8 +119,7 @@ func (a *App) holdingsStockValue(ctx context.Context, u int64) float64 {
 			WHERE tp.uid = $1 AND tp.status = 1
 			GROUP BY tp.id, tp.current_price, tp.stock_code
 		) p
-		WHERE p.position > 0
-			AND p.stock_code NOT IN (SELECT stock_code FROM user_stocks WHERE uid = $1 AND is_watchlist = 0)), 0)
+		WHERE p.position > 0), 0)
 	`, u).Scan(&value)
 	return round2(value)
 }

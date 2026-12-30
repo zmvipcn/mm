@@ -504,6 +504,32 @@ func (a *App) addTransaction(w http.ResponseWriter, r *http.Request) {
 		notes += fmt.Sprintf("卖出补扣红利税%.2f元", divTax)
 	}
 
+	// 若该股票已有进行中的做T计划，添加页的买卖直接记入做T流水，
+	// 不再生成普通交易/持仓，避免同一笔买卖被记录两次。
+	if req.TradeType == "buy" || req.TradeType == "sell" {
+		var planID int64
+		if perr := a.pool.QueryRow(r.Context(), `SELECT id FROM t_trading_plans
+			WHERE uid = $1 AND stock_code = $2 AND status = 1
+			ORDER BY updated_at DESC, id DESC LIMIT 1`, u, req.StockCode).Scan(&planID); perr == nil {
+			qty := int(math.Round(req.Shares))
+			fee := round2(commission + stampDuty + transferFee)
+			if _, terr := a.pool.Exec(r.Context(), `INSERT INTO t_trading_trades
+				(plan_id, uid, trade_date, side, price, qty, fee, commission, stamp_duty, transfer_fee, note)
+				VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+				planID, u, req.TradeDate, req.TradeType, req.TradePrice, qty, fee,
+				round2(commission), round2(stampDuty), round2(transferFee), notes); terr != nil {
+				fail(w, 500, 500, "保存做T流水失败")
+				return
+			}
+			_, _ = a.pool.Exec(r.Context(), `UPDATE t_trading_plans SET current_price=$1, updated_at=NOW()
+				WHERE id=$2 AND uid=$3`, req.TradePrice, planID, u)
+			a.recomputeTPlan(r.Context(), planID)
+			a.recomputeAvailableCash(r.Context(), u, req.TradeDate)
+			ok(w, map[string]any{"success": true, "message": "已记入做T流水"})
+			return
+		}
+	}
+
 	_, err := a.pool.Exec(r.Context(), `INSERT INTO transactions
 		(uid, stock_code, stock_name, trade_type, trade_date, trade_price, shares, commission, stamp_duty, transfer_fee, total_amount, notes)
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
@@ -516,8 +542,6 @@ func (a *App) addTransaction(w http.ResponseWriter, r *http.Request) {
 	if req.TradeType != "dividend" {
 		a.recalcHoldingCost(r.Context(), u, req.StockCode)
 	}
-	a.recordTransactionTTrade(r.Context(), u, req.StockCode, req.TradeType, req.TradeDate,
-		req.TradePrice, req.Shares, commission, stampDuty, transferFee, strings.TrimSpace(req.Notes))
 	a.recomputeAvailableCash(r.Context(), u, req.TradeDate)
 	ok(w, map[string]any{"success": true, "message": "交易记录保存成功！"})
 }

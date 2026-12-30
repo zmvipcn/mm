@@ -127,14 +127,10 @@ public class HomeHoldingsFragment extends Fragment {
                     }
                 }
 
-                // 统计口径：普通持仓全部计入；做T计划仅对普通持仓中没有的代码计入，
-                // 与服务器资产记录一致（同代码做T持仓不重复计入总资产）。
+                // 统计口径：同一代码若存在做T计划，以做T计划持仓为准（列表与做T详情一致）；
+                // 其余普通持仓照常计入。统计在合并完做T计划后统一按 merged 累加。
                 double calcMarketValue = 0;
                 double calcProfit = 0;
-                for (Holding holding : merged) {
-                    calcMarketValue += holding.getMarketValue();
-                    calcProfit += holding.getProfit();
-                }
 
                 ApiResponse<TTradingPlansResult> tResp = ApiService.getTTradingPlans(null, "1");
                 if (tResp != null && tResp.isSuccess() && tResp.getData() != null
@@ -166,9 +162,13 @@ public class HomeHoldingsFragment extends Fragment {
                         Holding holding = fromTPlan(plan);
                         merged.add(holding);
                         byCode.put(code, holding);
-                        calcMarketValue += holding.getMarketValue();
-                        calcProfit += holding.getProfit();
                     }
+                }
+
+                // 合并完成后统一累加统计：重叠代码已替换为做T计划数据，普通持仓不重复计入。
+                for (Holding holding : merged) {
+                    calcMarketValue += holding.getMarketValue();
+                    calcProfit += holding.getProfit();
                 }
 
                 ApiResponse<List<Map<String, Object>>> txAll = ApiService.getStockTransactions();

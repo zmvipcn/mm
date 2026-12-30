@@ -21,7 +21,13 @@ func (a *App) cashFlowsBetween(ctx context.Context, u int64, fromDate, toDate st
 			AND ($3 = '' OR trade_date > $3)), 0)::float8
 		+ COALESCE((SELECT SUM(CASE WHEN transfer_type = 'in' THEN amount ELSE -amount END)
 			FROM transfers WHERE from_uid = $1 AND confirmed = 1 AND transfer_date <= $2
-			AND ($3 = '' OR transfer_date > $3)), 0)::float8`,
+			AND ($3 = '' OR transfer_date > $3)), 0)::float8
+		+ COALESCE((SELECT SUM(CASE
+			WHEN side = 'buy' THEN -(price * qty + fee)
+			WHEN side = 'sell' THEN (price * qty - fee)
+			ELSE 0 END)
+			FROM t_trading_trades WHERE uid = $1 AND trade_date <= $2
+			AND ($3 = '' OR trade_date > $3)), 0)::float8`,
 		u, toDate, fromDate)
 	if err != nil {
 		return 0
