@@ -1,6 +1,5 @@
 package cn.zmvip.z888.ui.home;
 
-import android.content.Intent;
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -29,7 +28,7 @@ import cn.zmvip.z888.model.Holding;
 import cn.zmvip.z888.model.TTradingPlan;
 import cn.zmvip.z888.model.TTradingPlansResult;
 import cn.zmvip.z888.ui.adapter.HoldingAdapter;
-import cn.zmvip.z888.ui.more.TTradingDetailActivity;
+import cn.zmvip.z888.ui.more.HoldingNav;
 import cn.zmvip.z888.utils.FormatUtils;
 
 public class HomeHoldingsFragment extends Fragment {
@@ -74,13 +73,8 @@ public class HomeHoldingsFragment extends Fragment {
 
         executor = Executors.newSingleThreadExecutor();
         adapter = new HoldingAdapter();
-        adapter.setOnItemClickListener(holding -> {
-            if (holding.getPlanId() > 0) {
-                Intent intent = new Intent(requireContext(), TTradingDetailActivity.class);
-                intent.putExtra("plan_id", holding.getPlanId());
-                startActivity(intent);
-            }
-        });
+        adapter.setOnItemClickListener(holding ->
+                startActivity(HoldingNav.detailIntent(requireContext(), holding)));
         rvHoldings.setLayoutManager(new LinearLayoutManager(requireContext()));
         rvHoldings.setAdapter(adapter);
 
@@ -214,6 +208,7 @@ public class HomeHoldingsFragment extends Fragment {
                 }
                 requireActivity().runOnUiThread(() -> {
                     dirty = false;
+                    HoldingNav.set(result);
                     adapter.setData(result);
                     tvEmpty.setVisibility(result.isEmpty() ? View.VISIBLE : View.GONE);
                     tvMarketValue.setText("¥" + FormatUtils.formatMoney(totalMarketValue));

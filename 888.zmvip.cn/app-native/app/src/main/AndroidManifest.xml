@@ -254,6 +254,11 @@
             android:name=".ui.more.TTradingDetailActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
+            android:name=".ui.more.HoldingDetailActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
             
         <activity
             android:name=".ui.home.InvestFundDetailActivity"

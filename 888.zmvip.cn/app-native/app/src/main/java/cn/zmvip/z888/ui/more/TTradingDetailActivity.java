@@ -11,6 +11,8 @@ import android.text.SpannableString;
 import android.text.Spanned;
 import android.text.style.ForegroundColorSpan;
 import android.text.style.StyleSpan;
+import android.view.GestureDetector;
+import android.view.MotionEvent;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.PopupMenu;
@@ -68,16 +70,55 @@ public class TTradingDetailActivity extends BaseActivity {
     private TextView tvRecentBuy;
     private TextView tvRecentSellTitle;
     private TextView tvRecentSell;
+    private ImageView ivPrevHolding;
+    private ImageView ivNextHolding;
+    private GestureDetector gestureDetector;
+    private String currentCode = "";
+    private int swipeThreshold;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_ttrading_detail);
         planId = getIntent().getLongExtra("plan_id", 0);
+        String extraCode = getIntent().getStringExtra("stock_code");
+        currentCode = extraCode == null ? "" : extraCode;
+        swipeThreshold = (int) (80 * getResources().getDisplayMetrics().density);
         executor = Executors.newSingleThreadExecutor();
         handler = new Handler(Looper.getMainLooper());
         initViews();
+        setupSwipe();
         loadDetail();
+    }
+
+    private void setupSwipe() {
+        gestureDetector = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
+            @Override
+            public boolean onFling(MotionEvent e1, MotionEvent e2, float velocityX, float velocityY) {
+                if (e1 == null || e2 == null || currentCode.isEmpty()) {
+                    return false;
+                }
+                float dx = e2.getX() - e1.getX();
+                float dy = e2.getY() - e1.getY();
+                if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > swipeThreshold) {
+                    if (dx < 0) {
+                        HoldingNav.switchTo(TTradingDetailActivity.this, currentCode, 1);
+                    } else {
+                        HoldingNav.switchTo(TTradingDetailActivity.this, currentCode, -1);
+                    }
+                    return true;
+                }
+                return false;
+            }
+        });
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        if (gestureDetector != null) {
+            gestureDetector.onTouchEvent(ev);
+        }
+        return super.dispatchTouchEvent(ev);
     }
 
     private void initViews() {
@@ -108,10 +149,33 @@ public class TTradingDetailActivity extends BaseActivity {
         tvRecentSellTitle = findViewById(R.id.tvRecentSellTitle);
         tvRecentSell = findViewById(R.id.tvRecentSell);
         ImageView ivMore = findViewById(R.id.ivDetailMore);
+        ivPrevHolding = findViewById(R.id.ivPrevHolding);
+        ivNextHolding = findViewById(R.id.ivNextHolding);
 
         ivBack.setOnClickListener(v -> finish());
         if (ivMore != null) {
             ivMore.setOnClickListener(this::showMoreMenu);
+        }
+        if (ivPrevHolding != null) {
+            ivPrevHolding.setOnClickListener(v -> HoldingNav.switchTo(this, currentCode, -1));
+        }
+        if (ivNextHolding != null) {
+            ivNextHolding.setOnClickListener(v -> HoldingNav.switchTo(this, currentCode, 1));
+        }
+    }
+
+    private void setupHoldingArrows() {
+        if (currentCode == null || currentCode.isEmpty()) {
+            return;
+        }
+        boolean visible = HoldingNav.navigable(currentCode);
+        if (ivPrevHolding != null) {
+            ivPrevHolding.setVisibility(visible ? View.VISIBLE : View.GONE);
+            ivPrevHolding.setAlpha(HoldingNav.canGo(currentCode, -1) ? 1f : 0.25f);
+        }
+        if (ivNextHolding != null) {
+            ivNextHolding.setVisibility(visible ? View.VISIBLE : View.GONE);
+            ivNextHolding.setAlpha(HoldingNav.canGo(currentCode, 1) ? 1f : 0.25f);
         }
     }
 
@@ -176,6 +240,10 @@ public class TTradingDetailActivity extends BaseActivity {
         if (plan == null) return;
         tvLoading.setVisibility(View.GONE);
         llContent.setVisibility(View.VISIBLE);
+        if (plan.stockCode != null && !plan.stockCode.isEmpty()) {
+            currentCode = plan.stockCode;
+        }
+        setupHoldingArrows();
         String title = plan.stockName == null || plan.stockName.isEmpty() ? plan.stockCode : plan.stockName;
         tvStock.setText(title == null ? "" : title);
         tvCode.setText(plan.stockCode == null ? "" : plan.stockCode);
