@@ -53,7 +53,13 @@ public class TTradingDetailActivity extends BaseActivity {
     private TextView tvProfit;
     private TextView tvBasic;
     private TextView tvFees;
-    private TextView tvSummary;
+    private TextView tvMarketValue;
+    private TextView tvShares;
+    private TextView tvCost;
+    private TextView tvPrice;
+    private TextView tvCostAmount;
+    private TextView tvRealized;
+    private TextView tvUnrealized;
     private TextView tvSuggestTitle;
     private TextView tvSell2;
     private TextView tvSell1;
@@ -131,7 +137,13 @@ public class TTradingDetailActivity extends BaseActivity {
         tvProfit = findViewById(R.id.tvDetailProfit);
         tvBasic = findViewById(R.id.tvDetailBasic);
         tvFees = findViewById(R.id.tvDetailFees);
-        tvSummary = findViewById(R.id.tvDetailSummary);
+        tvMarketValue = findViewById(R.id.tvDetailMarketValue);
+        tvShares = findViewById(R.id.tvDetailShares);
+        tvCost = findViewById(R.id.tvDetailCost);
+        tvPrice = findViewById(R.id.tvDetailPrice);
+        tvCostAmount = findViewById(R.id.tvDetailCostAmount);
+        tvRealized = findViewById(R.id.tvDetailRealized);
+        tvUnrealized = findViewById(R.id.tvDetailUnrealized);
         tvSuggestTitle = findViewById(R.id.tvDetailSuggestTitle);
         tvSell2 = findViewById(R.id.tvDetailSell2);
         tvSell1 = findViewById(R.id.tvDetailSell1);
@@ -249,17 +261,25 @@ public class TTradingDetailActivity extends BaseActivity {
         tvCode.setText(plan.stockCode == null ? "" : plan.stockCode);
         tvStatus.setText(plan.status == 0 ? "已结束" : "进行中");
         tvStatus.setTextColor(plan.status == 0 ? getColor(R.color.text_secondary) : getColor(R.color.primary));
-        tvProfit.setText(String.format(Locale.CHINA, "合计 ¥%s", signed(plan.totalProfit)));
+        tvMarketValue.setText("¥" + trim(plan.positionQty * plan.currentPrice));
+        tvProfit.setText("盈亏 " + signed(plan.totalProfit));
         tvProfit.setTextColor(plan.totalProfit > 0 ? getColor(R.color.profit_positive)
                 : plan.totalProfit < 0 ? getColor(R.color.profit_negative) : getColor(R.color.profit_zero));
+        tvShares.setText(plan.positionQty + " 股");
+        tvCost.setText("¥" + trim(plan.avgCost));
+        tvPrice.setText("¥" + trim(plan.currentPrice));
+        tvCostAmount.setText("¥" + trim(plan.avgCost * plan.positionQty));
+        tvRealized.setText(signed(plan.realizedProfit));
+        tvRealized.setTextColor(plan.realizedProfit > 0 ? getColor(R.color.profit_positive)
+                : plan.realizedProfit < 0 ? getColor(R.color.profit_negative) : getColor(R.color.text_primary));
+        tvUnrealized.setText(signed(plan.unrealizedProfit));
+        tvUnrealized.setTextColor(plan.unrealizedProfit > 0 ? getColor(R.color.profit_positive)
+                : plan.unrealizedProfit < 0 ? getColor(R.color.profit_negative) : getColor(R.color.text_primary));
         String mode = "grid".equals(plan.suggestMode) ? "固定价网格" : "方向模式";
         tvBasic.setText(String.format(Locale.CHINA, "开始日期 %s · 比例 %s%% · %s",
                 plan.startDate == null ? "" : plan.startDate, trim(plan.ratio), mode));
         tvFees.setText(String.format(Locale.CHINA, "佣金 %s（最低 ¥%s） · 印花税 %s%%（仅卖出） · 过户费 %s%%（双向）",
                 formatCommission(plan.feeRate), trim(plan.minFee), trim(plan.stampDutyRate), trim(plan.transferFeeRate)));
-        tvSummary.setText(String.format(Locale.CHINA, "当前价 ¥%s · 持仓 %d 股 · 成本 ¥%s\n已实现 ¥%s · 浮动 ¥%s",
-                trim(plan.currentPrice), plan.positionQty, trim(plan.avgCost),
-                signed(plan.realizedProfit), signed(plan.unrealizedProfit)));
         renderSuggest();
         renderPositionBoard();
         if (plan.note == null || plan.note.trim().isEmpty()) {
