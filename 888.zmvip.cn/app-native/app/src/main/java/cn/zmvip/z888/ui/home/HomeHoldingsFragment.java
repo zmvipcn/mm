@@ -1,5 +1,6 @@
 package cn.zmvip.z888.ui.home;
 
+import android.app.AlertDialog;
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -14,6 +15,8 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -48,9 +51,14 @@ public class HomeHoldingsFragment extends Fragment {
     private TextView tvEmpty;
     private volatile double lastAvailableCash = 0;
     private RecyclerView rvHoldings;
+    private TextView tvSort;
 
     private HoldingAdapter adapter;
     private ExecutorService executor;
+
+    private static volatile String sortMode = "default";
+    private List<Holding> allHoldings = new ArrayList<>();
+    private Map<String, String> lastTradeDates = new HashMap<>();
 
     @Nullable
     @Override
@@ -70,6 +78,9 @@ public class HomeHoldingsFragment extends Fragment {
         tvAvailable = view.findViewById(R.id.tvHoldingAvailable);
         tvEmpty = view.findViewById(R.id.tvHoldingEmpty);
         rvHoldings = view.findViewById(R.id.rvHoldings);
+        tvSort = view.findViewById(R.id.tvHoldingSort);
+        tvSort.setText("排序：" + sortLabel(sortMode) + " ▾");
+        tvSort.setOnClickListener(v -> showSortDialog());
 
         executor = Executors.newSingleThreadExecutor();
         adapter = new HoldingAdapter();
@@ -105,6 +116,7 @@ public class HomeHoldingsFragment extends Fragment {
             try {
                 List<Holding> merged = new ArrayList<>();
                 Map<String, Holding> byCode = new HashMap<>();
+                Map<String, String> tradeDates = new HashMap<>();
 
                 ApiResponse<List<Map<String, Object>>> stockResp = ApiService.getHoldings();
                 if (stockResp != null && stockResp.isSuccess() && stockResp.getData() != null) {
@@ -120,6 +132,10 @@ public class HomeHoldingsFragment extends Fragment {
                         && tResp.getData().plans != null) {
                     for (TTradingPlan plan : tResp.getData().plans) {
                         String code = normalizeCode(plan.stockCode);
+                        if (!code.isEmpty() && plan.lastTradeDate != null
+                                && !plan.lastTradeDate.isEmpty()) {
+                            putLatestDate(tradeDates, code, plan.lastTradeDate);
+                        }
                         Holding exist = byCode.get(code);
                         if (exist != null) {
                             exist.setSource(exist.getSource().isEmpty() ? "做T" : exist.getSource() + "·做T");
@@ -132,15 +148,17 @@ public class HomeHoldingsFragment extends Fragment {
                     }
                 }
 
-                // 需求：普通持仓排在前面，做T持仓排在后面；同类按市值降序
-                merged.sort((a, b) -> {
-                    boolean aT = a.getPlanId() > 0 || (a.getSource() != null && a.getSource().contains("做T"));
-                    boolean bT = b.getPlanId() > 0 || (b.getSource() != null && b.getSource().contains("做T"));
-                    if (aT != bT) {
-                        return aT ? 1 : -1;
+                ApiResponse<List<Map<String, Object>>> txAll = ApiService.getStockTransactions();
+                if (txAll != null && txAll.isSuccess() && txAll.getData() != null) {
+                    for (Map<String, Object> trade : txAll.getData()) {
+                        putLatestDate(tradeDates,
+                                normalizeCode(stringValue(trade.get("stock_code"))),
+                                stringValue(trade.get("trade_date")));
                     }
-                    return Double.compare(b.getMarketValue(), a.getMarketValue());
-                });
+                }
+                lastTradeDates = tradeDates;
+
+                merged.sort(defaultComparator());
 
                 double marketValue = 0;
                 double profit = 0;
@@ -208,8 +226,8 @@ public class HomeHoldingsFragment extends Fragment {
                 }
                 requireActivity().runOnUiThread(() -> {
                     dirty = false;
-                    HoldingNav.set(result);
-                    adapter.setData(result);
+                    allHoldings = new ArrayList<>(result);
+                    applySort();
                     tvEmpty.setVisibility(result.isEmpty() ? View.VISIBLE : View.GONE);
                     tvMarketValue.setText("¥" + FormatUtils.formatMoney(totalMarketValue));
                     tvProfit.setText(FormatUtils.formatMoneyWithSign(totalProfit));
@@ -226,6 +244,125 @@ public class HomeHoldingsFragment extends Fragment {
                 android.util.Log.e("HomeHoldingsFragment", "加载持仓失败", e);
             }
         });
+    }
+
+    private void applySort() {
+        if (adapter == null) {
+            return;
+        }
+        List<Holding> list = new ArrayList<>(allHoldings);
+        Collections.sort(list, comparatorForMode(sortMode));
+        HoldingNav.set(list);
+        adapter.setData(list);
+        if (tvSort != null) {
+            tvSort.setText("排序：" + sortLabel(sortMode) + " ▾");
+        }
+    }
+
+    private void showSortDialog() {
+        final String[] labels = {"默认", "股价从高到低", "股价从低到高", "按类型", "按买卖时间", "按股票代码"};
+        final String[] modes = {"default", "price_high", "price_low", "type", "trade_time", "code"};
+        int checked = 0;
+        for (int i = 0; i < modes.length; i++) {
+            if (modes[i].equals(sortMode)) {
+                checked = i;
+            }
+        }
+        new AlertDialog.Builder(requireContext())
+                .setTitle("持仓排序")
+                .setSingleChoiceItems(labels, checked, (dialog, which) -> {
+                    sortMode = modes[which];
+                    applySort();
+                    dialog.dismiss();
+                })
+                .show();
+    }
+
+    private static String sortLabel(String mode) {
+        switch (mode) {
+            case "price_high":
+                return "股价从高到低";
+            case "price_low":
+                return "股价从低到高";
+            case "type":
+                return "类型";
+            case "trade_time":
+                return "买卖时间";
+            case "code":
+                return "股票代码";
+            default:
+                return "默认";
+        }
+    }
+
+    private Comparator<Holding> comparatorForMode(String mode) {
+        switch (mode) {
+            case "price_high":
+                return (a, b) -> {
+                    int c = Double.compare(b.getCurrentPrice(), a.getCurrentPrice());
+                    return c != 0 ? c : Double.compare(b.getMarketValue(), a.getMarketValue());
+                };
+            case "price_low":
+                return (a, b) -> {
+                    int c = Double.compare(a.getCurrentPrice(), b.getCurrentPrice());
+                    return c != 0 ? c : Double.compare(b.getMarketValue(), a.getMarketValue());
+                };
+            case "type":
+                return (a, b) -> {
+                    boolean aT = isTTrading(a);
+                    boolean bT = isTTrading(b);
+                    if (aT != bT) {
+                        return aT ? 1 : -1;
+                    }
+                    int c = normalizeCode(a.getStockCode()).compareTo(normalizeCode(b.getStockCode()));
+                    return c != 0 ? c : Double.compare(b.getMarketValue(), a.getMarketValue());
+                };
+            case "trade_time":
+                return (a, b) -> {
+                    String ta = tradeDateOf(a.getStockCode());
+                    String tb = tradeDateOf(b.getStockCode());
+                    int c = tb.compareTo(ta);
+                    if (c != 0) {
+                        return c;
+                    }
+                    return normalizeCode(a.getStockCode()).compareTo(normalizeCode(b.getStockCode()));
+                };
+            case "code":
+                return (a, b) -> normalizeCode(a.getStockCode()).compareTo(normalizeCode(b.getStockCode()));
+            default:
+                return defaultComparator();
+        }
+    }
+
+    private static Comparator<Holding> defaultComparator() {
+        return (a, b) -> {
+            boolean aT = isTTrading(a);
+            boolean bT = isTTrading(b);
+            if (aT != bT) {
+                return aT ? 1 : -1;
+            }
+            return Double.compare(b.getMarketValue(), a.getMarketValue());
+        };
+    }
+
+    private static boolean isTTrading(Holding holding) {
+        return holding.getPlanId() > 0
+                || (holding.getSource() != null && holding.getSource().contains("做T"));
+    }
+
+    private String tradeDateOf(String code) {
+        String date = lastTradeDates.get(normalizeCode(code));
+        return date == null ? "" : date;
+    }
+
+    private static void putLatestDate(Map<String, String> map, String code, String date) {
+        if (code.isEmpty() || date == null || date.isEmpty()) {
+            return;
+        }
+        String prev = map.get(code);
+        if (prev == null || date.compareTo(prev) > 0) {
+            map.put(code, date);
+        }
     }
 
     private Holding fromStockRow(Map<String, Object> item) {

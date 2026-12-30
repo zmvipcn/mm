@@ -56,12 +56,7 @@ public final class HoldingNav {
     }
 
     public static boolean canGo(String code, int direction) {
-        int index = indexOfCode(code);
-        if (index < 0) {
-            return false;
-        }
-        int target = index + direction;
-        return target >= 0 && target < items.size();
+        return indexOfCode(code) >= 0 && items.size() > 1;
     }
 
     public static boolean navigable(String code) {
@@ -82,13 +77,11 @@ public final class HoldingNav {
 
     public static void switchTo(Activity activity, String code, int direction) {
         int index = indexOfCode(code);
-        if (index < 0) {
+        if (index < 0 || items.size() <= 1) {
             return;
         }
-        int target = index + direction;
-        if (target < 0 || target >= items.size()) {
-            return;
-        }
+        int count = items.size();
+        int target = ((index + direction) % count + count) % count;
         Holding next = items.get(target);
         activity.startActivity(detailIntent(activity, next));
         if (direction > 0) {
