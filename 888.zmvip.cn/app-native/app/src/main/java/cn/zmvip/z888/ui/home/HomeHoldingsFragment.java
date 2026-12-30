@@ -127,6 +127,15 @@ public class HomeHoldingsFragment extends Fragment {
                     }
                 }
 
+                // 统计口径：普通持仓全部计入；做T计划仅对普通持仓中没有的代码计入，
+                // 与服务器资产记录一致（同代码做T持仓不重复计入总资产）。
+                double calcMarketValue = 0;
+                double calcProfit = 0;
+                for (Holding holding : merged) {
+                    calcMarketValue += holding.getMarketValue();
+                    calcProfit += holding.getProfit();
+                }
+
                 ApiResponse<TTradingPlansResult> tResp = ApiService.getTTradingPlans(null, "1");
                 if (tResp != null && tResp.isSuccess() && tResp.getData() != null
                         && tResp.getData().plans != null) {
@@ -138,16 +147,27 @@ public class HomeHoldingsFragment extends Fragment {
                         }
                         Holding exist = byCode.get(code);
                         if (exist != null) {
-                            // 数量/市值/盈亏沿用普通持仓口径（与总资产、资产记录一致），
-                            // 仅成本价取做T摊薄成本，保证列表与做T详情显示一致。
-                            exist.setSource(exist.getSource().isEmpty() ? "做T" : exist.getSource() + "·做T");
-                            exist.setPlanId(plan.id);
-                            exist.setCostPrice(plan.avgCost);
+                            // 列表展示统一为做T计划数据（数量/成本/市值/盈亏与做T详情一致）；
+                            // 总资产等统计已在上方按普通持仓口径累计，不受展示替换影响。
+                            Holding holding = fromTPlan(plan);
+                            String src = exist.getSource();
+                            holding.setSource(src == null || src.isEmpty() ? "做T" : src + "·做T");
+                            if ((holding.getStockName() == null || holding.getStockName().isEmpty())
+                                    && exist.getStockName() != null) {
+                                holding.setStockName(exist.getStockName());
+                            }
+                            int idx = merged.indexOf(exist);
+                            if (idx >= 0) {
+                                merged.set(idx, holding);
+                            }
+                            byCode.put(code, holding);
                             continue;
                         }
                         Holding holding = fromTPlan(plan);
                         merged.add(holding);
                         byCode.put(code, holding);
+                        calcMarketValue += holding.getMarketValue();
+                        calcProfit += holding.getProfit();
                     }
                 }
 
@@ -163,12 +183,8 @@ public class HomeHoldingsFragment extends Fragment {
 
                 merged.sort(defaultComparator());
 
-                double marketValue = 0;
-                double profit = 0;
-                for (Holding holding : merged) {
-                    marketValue += holding.getMarketValue();
-                    profit += holding.getProfit();
-                }
+                double marketValue = calcMarketValue;
+                double profit = calcProfit;
 
                 String today = LocalDate.now().toString();
 
