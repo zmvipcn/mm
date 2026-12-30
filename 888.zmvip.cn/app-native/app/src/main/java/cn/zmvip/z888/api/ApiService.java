@@ -153,6 +153,14 @@ public class ApiService {
         return exec(builder(path).delete().build());
     }
 
+    private static String deleteJson(String path, JsonObject body) throws IOException {
+        RequestBody requestBody = RequestBody.create(body == null ? "{}" : body.toString(), JSON);
+        Request request = builder(path).delete(requestBody)
+                .header("Content-Type", "application/json")
+                .build();
+        return exec(request);
+    }
+
     private static String envelope(JsonElement data) {
         JsonObject outer = new JsonObject();
         outer.addProperty("code", 200);
@@ -594,7 +602,15 @@ public class ApiService {
     }
 
     public static ApiResponse<Object> deleteAsset(int assetId) throws IOException {
-        String response = delete(ApiConfig.API_ASSETS + "/" + assetId);
+        return deleteAsset(assetId, null);
+    }
+
+    public static ApiResponse<Object> deleteAsset(int assetId, String password) throws IOException {
+        com.google.gson.JsonObject body = new com.google.gson.JsonObject();
+        if (password != null) {
+            body.addProperty("password", password);
+        }
+        String response = deleteJson(ApiConfig.API_ASSETS + "/" + assetId, body);
         return simple(response);
     }
 

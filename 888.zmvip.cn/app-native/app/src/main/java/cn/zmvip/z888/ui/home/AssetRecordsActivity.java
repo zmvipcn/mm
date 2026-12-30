@@ -61,7 +61,7 @@ public class AssetRecordsActivity extends BaseActivity {
         tvDateFilter = findViewById(R.id.tvDateFilter);
 
         adapter = new AssetRecordsAdapter();
-        adapter.setOnItemLongClickListener((asset, position) -> showCashDialog(asset.getAssetDate()));
+        adapter.setOnItemLongClickListener((asset, position) -> showDeleteDialog(asset));
         rvAssetRecords.setLayoutManager(new LinearLayoutManager(this));
         rvAssetRecords.setAdapter(adapter);
 
@@ -246,6 +246,59 @@ public class AssetRecordsActivity extends BaseActivity {
         }));
 
         dialog.show();
+    }
+
+    private void showDeleteDialog(DailyAsset asset) {
+        new AlertDialog.Builder(this)
+                .setTitle("删除资产记录")
+                .setMessage("确定删除 " + asset.getAssetDate() + " 的资产记录吗？")
+                .setPositiveButton("删除", (dialog, which) -> showDeletePasswordDialog(asset))
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
+    private void showDeletePasswordDialog(DailyAsset asset) {
+        EditText etPwd = new EditText(this);
+        etPwd.setHint("请输入交易密码");
+        etPwd.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        int pad = (int) (getResources().getDisplayMetrics().density * 16);
+        etPwd.setPadding(pad, pad / 2, pad, 0);
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("删除资产记录")
+                .setView(etPwd)
+                .setPositiveButton("确认删除", null)
+                .setNegativeButton("取消", null)
+                .create();
+        dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String password = etPwd.getText().toString().trim();
+            if (password.isEmpty()) {
+                Toast.makeText(this, "请输入交易密码", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            dialog.dismiss();
+            deleteAssetRecord(asset, password);
+        }));
+        dialog.show();
+    }
+
+    private void deleteAssetRecord(DailyAsset asset, String password) {
+        executor.execute(() -> {
+            try {
+                ApiResponse<Object> resp = ApiService.deleteAsset(asset.getId(), password);
+                runOnUiThread(() -> {
+                    if (resp != null && resp.isSuccess()) {
+                        Toast.makeText(this, "资产记录已删除", Toast.LENGTH_SHORT).show();
+                        loadAll();
+                    } else {
+                        Toast.makeText(this, resp != null ? resp.getMessage() : "删除失败", Toast.LENGTH_SHORT).show();
+                    }
+                });
+            } catch (Exception e) {
+                e.printStackTrace();
+                runOnUiThread(() -> Toast.makeText(this, "删除失败，请重试", Toast.LENGTH_SHORT).show());
+            }
+        });
     }
 
     private void saveCash(String date, double cash, AlertDialog dialog) {

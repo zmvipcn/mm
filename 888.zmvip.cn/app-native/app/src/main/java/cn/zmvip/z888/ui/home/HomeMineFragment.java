@@ -1027,10 +1027,6 @@ public class HomeMineFragment extends Fragment {
             });
         }
         
-        assetAdapter.setOnItemLongClickListener((asset, position) -> {
-            showDeleteConfirmDialog(asset, position);
-        });
-        
         dailyProfitWeekAdapter = new DailyProfitWeekAdapter();
         if (rvDayCalendarWeeks != null) {
             rvDayCalendarWeeks.setLayoutManager(new LinearLayoutManager(requireContext()));
@@ -1818,40 +1814,6 @@ public class HomeMineFragment extends Fragment {
         if (executor != null) {
             executor.shutdown();
         }
-    }
-    
-    private void showDeleteConfirmDialog(DailyAsset asset, int position) {
-        new AlertDialog.Builder(requireContext())
-                .setTitle("确认删除")
-                .setMessage("确定要删除该资产记录吗？")
-                .setPositiveButton("删除", (dialog, which) -> {
-                    deleteAsset(asset, position);
-                })
-                .setNegativeButton("取消", null)
-                .show();
-    }
-    
-    private void deleteAsset(DailyAsset asset, int position) {
-        executor.execute(() -> {
-            try {
-                ApiResponse<Object> response = ApiService.deleteAsset(asset.getId());
-                if (response.isSuccess()) {
-                    requireActivity().runOnUiThread(() -> {
-                        Toast.makeText(requireContext(), "删除成功", Toast.LENGTH_SHORT).show();
-                        loadData();
-                    });
-                } else {
-                    requireActivity().runOnUiThread(() -> {
-                        Toast.makeText(requireContext(), response.getMessage(), Toast.LENGTH_SHORT).show();
-                    });
-                }
-            } catch (Exception e) {
-                e.printStackTrace();
-                requireActivity().runOnUiThread(() -> {
-                    Toast.makeText(requireContext(), "删除失败，请重试", Toast.LENGTH_SHORT).show();
-                });
-            }
-        });
     }
     
     private void loadIndices() {
