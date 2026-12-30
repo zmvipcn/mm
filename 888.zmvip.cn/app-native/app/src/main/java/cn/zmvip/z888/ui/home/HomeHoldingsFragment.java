@@ -138,18 +138,11 @@ public class HomeHoldingsFragment extends Fragment {
                         }
                         Holding exist = byCode.get(code);
                         if (exist != null) {
-                            Holding holding = fromTPlan(plan);
-                            String src = exist.getSource();
-                            holding.setSource(src == null || src.isEmpty() ? "做T" : src + "·做T");
-                            if ((holding.getStockName() == null || holding.getStockName().isEmpty())
-                                    && exist.getStockName() != null) {
-                                holding.setStockName(exist.getStockName());
-                            }
-                            int idx = merged.indexOf(exist);
-                            if (idx >= 0) {
-                                merged.set(idx, holding);
-                            }
-                            byCode.put(code, holding);
+                            // 数量/市值/盈亏沿用普通持仓口径（与总资产、资产记录一致），
+                            // 仅成本价取做T摊薄成本，保证列表与做T详情显示一致。
+                            exist.setSource(exist.getSource().isEmpty() ? "做T" : exist.getSource() + "·做T");
+                            exist.setPlanId(plan.id);
+                            exist.setCostPrice(plan.avgCost);
                             continue;
                         }
                         Holding holding = fromTPlan(plan);
