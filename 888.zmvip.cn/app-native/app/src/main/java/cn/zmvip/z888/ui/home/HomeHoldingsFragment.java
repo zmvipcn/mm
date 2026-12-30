@@ -138,8 +138,18 @@ public class HomeHoldingsFragment extends Fragment {
                         }
                         Holding exist = byCode.get(code);
                         if (exist != null) {
-                            exist.setSource(exist.getSource().isEmpty() ? "做T" : exist.getSource() + "·做T");
-                            exist.setPlanId(plan.id);
+                            Holding holding = fromTPlan(plan);
+                            String src = exist.getSource();
+                            holding.setSource(src == null || src.isEmpty() ? "做T" : src + "·做T");
+                            if ((holding.getStockName() == null || holding.getStockName().isEmpty())
+                                    && exist.getStockName() != null) {
+                                holding.setStockName(exist.getStockName());
+                            }
+                            int idx = merged.indexOf(exist);
+                            if (idx >= 0) {
+                                merged.set(idx, holding);
+                            }
+                            byCode.put(code, holding);
                             continue;
                         }
                         Holding holding = fromTPlan(plan);

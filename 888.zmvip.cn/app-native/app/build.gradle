@@ -18,8 +18,8 @@ android {
         applicationId "cn.zmvip.m888"
         minSdk 29
         targetSdk 34
-        versionCode 46
-        versionName "2.3.9"
+        versionCode 47
+        versionName "2.3.10"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
