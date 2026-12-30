@@ -266,8 +266,26 @@
                             android:orientation="vertical">
 
                             <TextView
+                                android:id="@+id/tvRecentBuyTitle"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
+                                android:text="最近买入  --"
+                                android:textColor="@color/text_secondary"
+                                android:textSize="11sp" />
+
+                            <TextView
+                                android:id="@+id/tvRecentBuy"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:text="--"
+                                android:textColor="@color/text_primary"
+                                android:textSize="12sp" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp"
                                 android:text="买入持仓"
                                 android:textColor="@color/profit_positive"
                                 android:textSize="12sp"
@@ -289,9 +307,27 @@
                             android:orientation="vertical">
 
                             <TextView
+                                android:id="@+id/tvRecentSellTitle"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="卖出记录"
+                                android:text="最近卖出  --"
+                                android:textColor="@color/text_secondary"
+                                android:textSize="11sp" />
+
+                            <TextView
+                                android:id="@+id/tvRecentSell"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:text="--"
+                                android:textColor="@color/text_primary"
+                                android:textSize="12sp" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp"
+                                android:text="卖出建议"
                                 android:textColor="@color/profit_negative"
                                 android:textSize="12sp"
                                 android:textStyle="bold" />

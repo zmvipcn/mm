@@ -64,6 +64,10 @@ public class TTradingDetailActivity extends BaseActivity {
     private LinearLayout llBuyLots;
     private LinearLayout llSellTrades;
     private TextView tvPositionEmpty;
+    private TextView tvRecentBuyTitle;
+    private TextView tvRecentBuy;
+    private TextView tvRecentSellTitle;
+    private TextView tvRecentSell;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -99,6 +103,10 @@ public class TTradingDetailActivity extends BaseActivity {
         llBuyLots = findViewById(R.id.llBuyLots);
         llSellTrades = findViewById(R.id.llSellTrades);
         tvPositionEmpty = findViewById(R.id.tvPositionEmpty);
+        tvRecentBuyTitle = findViewById(R.id.tvRecentBuyTitle);
+        tvRecentBuy = findViewById(R.id.tvRecentBuy);
+        tvRecentSellTitle = findViewById(R.id.tvRecentSellTitle);
+        tvRecentSell = findViewById(R.id.tvRecentSell);
         ImageView ivMore = findViewById(R.id.ivDetailMore);
 
         ivBack.setOnClickListener(v -> finish());
@@ -210,21 +218,21 @@ public class TTradingDetailActivity extends BaseActivity {
             buy2 = buy1 > 0 ? (grid ? buy1 / (1 + ratio) : buy1 * (1 - ratio)) : 0;
             sell2 = sell1 > 0 ? (grid ? sell1 * (1 + ratio) : sell1 * (1 + ratio)) : 0;
         }
-        bindSuggestRow(tvSell2, "卖2", sell2, R.color.profit_negative);
-        bindSuggestRow(tvSell1, "卖1", sell1, R.color.profit_negative);
-        bindSuggestLast(tvLast, plan.lastTradePrice);
-        bindSuggestRow(tvBuy1, "买1", buy1, R.color.profit_positive);
-        bindSuggestRow(tvBuy2, "买2", buy2, R.color.profit_positive);
+        bindSuggestRow(tvSell2, "卖2", sell2, R.color.profit_negative, "卖出");
+        bindSuggestRow(tvSell1, "卖1", sell1, R.color.profit_negative, "卖出");
+        bindSuggestLast(tvLast, plan.lastTradePrice, plan.lastTradeSide);
+        bindSuggestRow(tvBuy1, "买1", buy1, R.color.profit_positive, "买入");
+        bindSuggestRow(tvBuy2, "买2", buy2, R.color.profit_positive, "买入");
     }
 
-    private void bindSuggestRow(TextView view, String label, double price, int colorRes) {
+    private void bindSuggestRow(TextView view, String label, double price, int colorRes, String side) {
         if (view == null) return;
         if (price <= 0) {
             view.setVisibility(View.GONE);
             return;
         }
         view.setVisibility(View.VISIBLE);
-        String text = label + "  ¥" + trim(price);
+        String text = label + "  ¥" + trim(price) + "（" + side + "）";
         SpannableString span = new SpannableString(text);
         int end = label.length();
         span.setSpan(new ForegroundColorSpan(getColor(colorRes)), 0, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
@@ -232,11 +240,13 @@ public class TTradingDetailActivity extends BaseActivity {
         view.setText(span);
     }
 
-    private void bindSuggestLast(TextView view, double price) {
+    private void bindSuggestLast(TextView view, double price, String side) {
         if (view == null) return;
         String datePart = shortDate(plan.lastTradeDate);
         String label = datePart.isEmpty() ? "最近成交" : "最近成交 " + datePart;
-        String text = "--  " + label + "  ¥" + trim(price) + "  --";
+        String sideLabel = tradeSideLabel(side);
+        String suffix = sideLabel.isEmpty() ? "" : "（" + sideLabel + "）";
+        String text = "--  " + label + "  ¥" + trim(price) + suffix + "  --";
         SpannableString span = new SpannableString(text);
         span.setSpan(new ForegroundColorSpan(getColor(R.color.orange)), 0, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         span.setSpan(new StyleSpan(Typeface.BOLD), 0, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
@@ -253,7 +263,8 @@ public class TTradingDetailActivity extends BaseActivity {
         llBuyLots.removeAllViews();
         llSellTrades.removeAllViews();
         TreeMap<Long, Integer> lots = new TreeMap<>();
-        List<TTradingTrade> sells = new ArrayList<>();
+        TTradingTrade lastBuy = null;
+        TTradingTrade lastSell = null;
         List<TTradingTrade> ordered = new ArrayList<>(trades == null ? new ArrayList<>() : trades);
         ordered.sort((a, b) -> {
             int byDate = (a.tradeDate == null ? "" : a.tradeDate)
@@ -264,11 +275,12 @@ public class TTradingDetailActivity extends BaseActivity {
             if (trade == null) continue;
             long cents = Math.round(trade.price * 100);
             if ("buy".equals(trade.side)) {
+                lastBuy = trade;
                 if (trade.qty > 0) {
                     lots.merge(cents, trade.qty, Integer::sum);
                 }
             } else if ("sell".equals(trade.side)) {
-                sells.add(trade);
+                lastSell = trade;
                 int remaining = trade.qty;
                 while (remaining > 0 && !lots.isEmpty()) {
                     Map.Entry<Long, Integer> first = lots.firstEntry();
@@ -283,28 +295,53 @@ public class TTradingDetailActivity extends BaseActivity {
                 }
             }
         }
+        bindRecent(tvRecentBuyTitle, tvRecentBuy, "最近买入", lastBuy);
+        bindRecent(tvRecentSellTitle, tvRecentSell, "最近卖出", lastSell);
         if (lots.isEmpty()) {
             addBoardLine(llBuyLots, "暂无持仓", R.color.text_secondary, false);
+            addBoardLine(llSellTrades, "暂无建议", R.color.text_secondary, false);
         } else {
             for (Map.Entry<Long, Integer> entry : lots.entrySet()) {
+                double buyPrice = entry.getKey() / 100.0;
                 addBoardLine(llBuyLots,
-                        "¥" + trim(entry.getKey() / 100.0) + "  " + entry.getValue() + "股",
+                        "￥" + trim(buyPrice) + "  " + entry.getValue() + "股",
                         R.color.text_primary, true);
-            }
-        }
-        if (sells.isEmpty()) {
-            addBoardLine(llSellTrades, "暂无卖出", R.color.text_secondary, false);
-        } else {
-            for (int i = sells.size() - 1; i >= 0; i--) {
-                TTradingTrade trade = sells.get(i);
                 addBoardLine(llSellTrades,
-                        "¥" + trim(trade.price) + "  ×" + trade.qty + "\n" + shortDate(trade.tradeDate),
+                        "￥" + trim(sellSuggestionPrice(buyPrice)) + "  " + entry.getValue() + "股",
                         R.color.text_primary, false);
             }
         }
         if (tvPositionEmpty != null) {
             tvPositionEmpty.setVisibility(View.GONE);
         }
+    }
+
+    private void bindRecent(TextView titleView, TextView valueView, String label, TTradingTrade trade) {
+        if (titleView != null) {
+            String date = trade == null ? "" : shortDate(trade.tradeDate);
+            titleView.setText(date.isEmpty() ? label + "  --" : label + "  " + date);
+        }
+        if (valueView != null) {
+            if (trade == null) {
+                valueView.setText("--");
+            } else {
+                valueView.setText("￥" + trim(trade.price) + "  " + trade.qty + "股");
+            }
+        }
+    }
+
+    private double sellSuggestionPrice(double buyPrice) {
+        double ratio = plan == null ? 0 : plan.ratio / 100.0;
+        if (ratio <= 0 || ratio >= 10 || buyPrice <= 0) {
+            return buyPrice;
+        }
+        double step = 1 + ratio;
+        if (plan != null && "grid".equals(plan.suggestMode) && plan.basePrice > 0) {
+            double k = Math.round(Math.log(buyPrice / plan.basePrice) / Math.log(step));
+            double center = plan.basePrice * Math.pow(step, k);
+            return Math.round(center * step * 100.0) / 100.0;
+        }
+        return Math.round(buyPrice * step * 100.0) / 100.0;
     }
 
     private void addBoardLine(LinearLayout parent, String text, int colorRes, boolean bold) {
