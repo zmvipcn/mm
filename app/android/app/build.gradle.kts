@@ -4,6 +4,7 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
+apply(plugin = "com.huawei.agconnect")
 
 val keystoreFile = rootProject.file("keystore.properties")
 val keystoreProps = Properties().apply {
@@ -18,8 +19,8 @@ android {
         applicationId = "cn.zmvip.mm"
         minSdk = 24
         targetSdk = 34
-        versionCode = 47
-        versionName = "1.0.46"
+        versionCode = 48
+        versionName = "1.0.47"
         vectorDrawables.useSupportLibrary = true
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
@@ -89,6 +90,8 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.google.code.gson:gson:2.11.0")
     implementation("io.github.webrtc-sdk:android:125.6422.07")
+    implementation("com.huawei.agconnect:agconnect-core:1.9.1.300")
+    implementation("com.huawei.hms:push:6.12.0.300")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

@@ -1580,6 +1580,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun connectWs() {
         val token = store.token ?: return
         if (ws != null) return
+        PushTokenManager.registerAsync(getApplication())
         callManager.startLocal()
         manualClose = false
         val request = Request.Builder()

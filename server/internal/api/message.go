@@ -112,6 +112,20 @@ func (a *App) SendMessage(c *gin.Context) {
 	}
 	ids, _ := a.conversationMemberIDs(convID)
 	a.Hub.SendToUsers(ids, ws.Event{Type: "message", Data: msg})
+	recipients := make([]int, 0, len(ids))
+	for _, uid := range ids {
+		if uid != currentUID(c) {
+			recipients = append(recipients, uid)
+		}
+	}
+	if len(recipients) > 0 {
+		title := strings.TrimSpace(msg.SenderName)
+		if title == "" {
+			title = "MM"
+		}
+		data := map[string]string{"conversation_id": strconv.FormatInt(convID, 10)}
+		go a.nativePushToUsers(recipients, title, pushMessagePreview(msg.Type, msg.Content), data)
+	}
 	util.OK(c, msg)
 }
 

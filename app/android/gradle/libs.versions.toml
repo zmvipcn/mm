@@ -1,0 +1,7 @@
+[versions]
+android-application = "8.5.2"
+
+[libraries]
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "android-application" }

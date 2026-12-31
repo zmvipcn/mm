@@ -1275,6 +1275,18 @@ func (a *App) deliverSystemTask(task *systemPushTask) (int, error) {
 		}
 		a.Hub.SendToUser(item.uid, ws.Event{Type: "message", Data: msg})
 	}
+	if len(created) > 0 {
+		uids := make([]int, 0, len(created))
+		for _, item := range created {
+			uids = append(uids, item.uid)
+		}
+		title := strings.TrimSpace(task.Title)
+		if title == "" {
+			title = sub.Name
+		}
+		data := map[string]string{"event": task.EventKey, "system_push": "1"}
+		go a.nativePushToUsers(uids, title, task.Content, data)
+	}
 	a.sendSystemWebhooks(task, len(created))
 	return len(created), nil
 }
