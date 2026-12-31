@@ -240,7 +240,8 @@ const vendors: PushVendor[] = [
       { key: 'push_huawei_client_id', label: 'Client ID', required: true, secret: false, placeholder: 'AGC OAuth Client ID' },
       { key: 'push_huawei_client_secret', label: 'Client Secret', required: true, secret: true, placeholder: '' },
       { key: 'push_huawei_app_secret', label: 'AppSecret', required: true, secret: true, placeholder: '' },
-      { key: 'push_huawei_uplink_hmac', label: '上行回调验签密钥', required: false, secret: true, placeholder: 'AGC 接收上行消息的 HMAC 密钥（选填）' }
+      { key: 'push_huawei_uplink_hmac', label: '上行回调验签密钥', required: false, secret: true, placeholder: 'AGC 接收上行消息的 HMAC 密钥（选填）' },
+      { key: 'push_huawei_receipt_key', label: '回执回调密钥', required: false, secret: true, placeholder: 'AGC 回执配置里的回调密钥（选填）' }
     ],
     vendorNeeds: ['应用分类：即时通讯', '在 AGC 添加 Android 应用与签名指纹'],
     steps: [

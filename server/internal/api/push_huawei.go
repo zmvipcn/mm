@@ -41,7 +41,11 @@ func (a *App) huaweiCallback(c *gin.Context, kind string) {
 		return
 	}
 
-	secret := strings.TrimSpace(a.settingValue("push_huawei_uplink_hmac"))
+	secretKey := "push_huawei_uplink_hmac"
+	if kind == "receipt" {
+		secretKey = "push_huawei_receipt_key"
+	}
+	secret := strings.TrimSpace(a.settingValue(secretKey))
 	signature := firstHeader(c,
 		"X-Huawei-Signature",
 		"X-HW-Signature",
