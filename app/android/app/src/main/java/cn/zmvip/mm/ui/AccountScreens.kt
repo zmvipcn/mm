@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.input.KeyboardType
@@ -84,6 +85,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import cn.zmvip.mm.BuildConfig
+import cn.zmvip.mm.PushDemoActivity
 import cn.zmvip.mm.MainViewModel
 import cn.zmvip.mm.data.SavedAccount
 import cn.zmvip.mm.data.UpdateDownloadPhase
@@ -674,6 +676,15 @@ fun PersonalCenterScreen(vm: MainViewModel, onBack: () -> Unit) {
                         title = "绑定邮箱",
                         subtitle = vm.contacts?.email?.takeIf { it.isNotBlank() } ?: "未绑定"
                     ) { contactMode = "email" }
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 52.dp),
+                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                    )
+                    AccountRow(
+                        icon = Icons.Rounded.Notifications,
+                        title = "推送截图演示",
+                        subtitle = "内部使用：订阅号列表 / 详情 / 通知栏"
+                    ) { context.startActivity(Intent(context, PushDemoActivity::class.java)) }
                 }
             }
 
