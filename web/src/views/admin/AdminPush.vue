@@ -239,7 +239,8 @@ const vendors: PushVendor[] = [
       { key: 'push_huawei_app_id', label: 'AppID', required: true, secret: false, placeholder: 'AGC 项目 AppID' },
       { key: 'push_huawei_client_id', label: 'Client ID', required: true, secret: false, placeholder: 'AGC OAuth Client ID' },
       { key: 'push_huawei_client_secret', label: 'Client Secret', required: true, secret: true, placeholder: '' },
-      { key: 'push_huawei_app_secret', label: 'AppSecret', required: true, secret: true, placeholder: '' }
+      { key: 'push_huawei_app_secret', label: 'AppSecret', required: true, secret: true, placeholder: '' },
+      { key: 'push_huawei_uplink_hmac', label: '上行回调验签密钥', required: false, secret: true, placeholder: 'AGC 接收上行消息的 HMAC 密钥（选填）' }
     ],
     vendorNeeds: ['应用分类：即时通讯', '在 AGC 添加 Android 应用与签名指纹'],
     steps: [
@@ -251,7 +252,11 @@ const vendors: PushVendor[] = [
       '将参数填入本页并启用华为通道；非华为设备不会使用该通道。'
     ],
     badgeNote: 'HMS Push 支持角标参数（如 badgeAddNum / badgeClass），需要在通知 payload 中按华为文档设置；桌面支持情况因机型而异。',
-    notes: ['华为设备通常自带 HMS Core；部分荣耀新机已改用荣耀推送。', 'agconnect-services.json 属于构建期配置，新增或更换项目后需要重新发版。']
+    notes: [
+      '华为设备通常自带 HMS Core；部分荣耀新机已改用荣耀推送。',
+      'agconnect-services.json 属于构建期配置，新增或更换项目后需要重新发版。',
+      '如需接收上行消息/回执，在 AGC「推送服务 → 配置 → 接收上行消息 → 接收地址」填写 https://mm.zmvip.cn/api/push/huawei/uplink，并把页面上的 HMAC 密钥填到上面的「上行回调验签密钥」。'
+    ]
   },
   {
     key: 'honor',

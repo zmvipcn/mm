@@ -81,6 +81,8 @@ func (a *App) Router() *gin.Engine {
 		api.GET("/healthz", func(c *gin.Context) {
 			util.OK(c, gin.H{"status": "ok"})
 		})
+		api.GET("/push/huawei/uplink", a.HuaweiUplink)
+		api.POST("/push/huawei/uplink", a.HuaweiUplink)
 		api.GET("/site/config", a.SiteConfig)
 		api.GET("/app/latest", a.AppLatest)
 		api.GET("/app/download/:id", a.AppDownload)
