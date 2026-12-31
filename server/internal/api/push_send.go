@@ -27,25 +27,22 @@ func (a *App) nativePushToUsers(uids []int, title, body string, data map[string]
 	if strings.TrimSpace(s["push_enabled"]) != "1" || strings.TrimSpace(s["push_huawei_enabled"]) != "1" {
 		return
 	}
-	offline := make([]int, 0, len(uids))
+	targets := make([]int, 0, len(uids))
 	for _, uid := range uids {
 		if uid <= 0 {
 			continue
 		}
-		if a.Hub != nil && a.Hub.IsOnline(uid) {
-			continue
-		}
-		offline = append(offline, uid)
+		targets = append(targets, uid)
 	}
-	if len(offline) == 0 {
+	if len(targets) == 0 {
 		return
 	}
-	tokens := a.deviceTokensForUsers(offline)
+	tokens := a.deviceTokensForUsers(targets)
 	if len(tokens) == 0 {
 		return
 	}
 	if err := a.sendHuaweiPush(tokens, title, body, data); err != nil {
-		log.Printf("[huawei-push] users=%v err=%v", offline, err)
+		log.Printf("[huawei-push] users=%v err=%v", targets, err)
 	}
 }
 
@@ -179,8 +176,15 @@ func (a *App) sendHuaweiPushBatch(tokens []string, title, body string, data map[
 			"urgency":      "NORMAL",
 			"ttl":          "86400s",
 			"notification": map[string]any{
-				"foreground_show": true,
+				"title":           title,
+				"body":            body,
+				"foreground_show": false,
 				"channel_id":      "mm_messages",
+				"click_action":    map[string]any{"type": 3},
+				"badge": map[string]any{
+					"add_num": 1,
+					"class":   "cn.zmvip.mm.MainActivity",
+				},
 			},
 		},
 		"token": tokens,

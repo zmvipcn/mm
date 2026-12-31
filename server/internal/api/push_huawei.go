@@ -29,6 +29,16 @@ func (a *App) HuaweiReceipt(c *gin.Context) {
 	a.huaweiCallback(c, "receipt")
 }
 
+// HuaweiDiag 接收客户端 HMS token 获取失败时的诊断信息，便于排查推送问题。
+func (a *App) HuaweiDiag(c *gin.Context) {
+	var req struct {
+		Message string `json:"message"`
+	}
+	_ = c.ShouldBindJSON(&req)
+	log.Printf("[huawei-push] diag uid=%d msg=%s", currentUID(c), truncateForLog(strings.TrimSpace(req.Message), 200))
+	c.JSON(http.StatusOK, gin.H{"code": 0, "message": "ok"})
+}
+
 func (a *App) huaweiCallback(c *gin.Context, kind string) {
 	if c.Request.Method == http.MethodGet {
 		c.JSON(http.StatusOK, gin.H{"code": 0, "message": "success"})

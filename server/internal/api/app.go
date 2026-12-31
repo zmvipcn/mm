@@ -169,6 +169,7 @@ func (a *App) Router() *gin.Engine {
 
 			auth.POST("/upload", a.Upload)
 			auth.POST("/devices", a.RegisterDevice)
+			auth.POST("/push/huawei/diag", a.HuaweiDiag)
 			auth.POST("/feedback", a.SubmitFeedback)
 
 			auth.GET("/wallet", a.WalletInfo)
