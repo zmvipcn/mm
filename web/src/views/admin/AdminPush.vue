@@ -255,7 +255,8 @@ const vendors: PushVendor[] = [
     notes: [
       '华为设备通常自带 HMS Core；部分荣耀新机已改用荣耀推送。',
       'agconnect-services.json 属于构建期配置，新增或更换项目后需要重新发版。',
-      '如需接收上行消息/回执，在 AGC「推送服务 → 配置 → 接收上行消息 → 接收地址」填写 https://mm.zmvip.cn/api/push/huawei/uplink，并把页面上的 HMAC 密钥填到上面的「上行回调验签密钥」。'
+      '如需接收上行消息，在 AGC「推送服务 → 配置 → 接收上行消息 → 接收地址」填写 https://mm.zmvip.cn/api/push/huawei/uplink，并把页面上的 HMAC 密钥填到上面的「上行回调验签密钥」。',
+      '如需送达回执，在 AGC「推送服务 → 配置 → 应用回执状态 → 新建回执」的回执地址填写 https://mm.zmvip.cn/api/push/huawei/receipt。'
     ]
   },
   {

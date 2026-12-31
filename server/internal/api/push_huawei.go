@@ -19,6 +19,17 @@ const huaweiUplinkMaxBody = 1 << 20
 // 在 AGC 推送服务 -> 配置 -> 接收上行消息 -> 接收地址 填写：
 // https://mm.zmvip.cn/api/push/huawei/uplink
 func (a *App) HuaweiUplink(c *gin.Context) {
+	a.huaweiCallback(c, "uplink")
+}
+
+// HuaweiReceipt 接收华为 Push Kit 的推送送达回执。
+// 在 AGC 推送服务 -> 配置 -> 应用回执状态 -> 回执地址 填写：
+// https://mm.zmvip.cn/api/push/huawei/receipt
+func (a *App) HuaweiReceipt(c *gin.Context) {
+	a.huaweiCallback(c, "receipt")
+}
+
+func (a *App) huaweiCallback(c *gin.Context, kind string) {
 	if c.Request.Method == http.MethodGet {
 		c.JSON(http.StatusOK, gin.H{"code": 0, "message": "success"})
 		return
@@ -47,8 +58,8 @@ func (a *App) HuaweiUplink(c *gin.Context) {
 		}
 	}
 
-	log.Printf("[huawei-push] uplink ip=%s bytes=%d sig=%t verify=%s body=%s",
-		c.ClientIP(), len(body), signature != "", verify, truncateForLog(string(body), 512))
+	log.Printf("[huawei-push] %s ip=%s bytes=%d sig=%t verify=%s body=%s",
+		kind, c.ClientIP(), len(body), signature != "", verify, truncateForLog(string(body), 512))
 
 	c.JSON(http.StatusOK, gin.H{"code": 0, "message": "success"})
 }

@@ -83,6 +83,8 @@ func (a *App) Router() *gin.Engine {
 		})
 		api.GET("/push/huawei/uplink", a.HuaweiUplink)
 		api.POST("/push/huawei/uplink", a.HuaweiUplink)
+		api.GET("/push/huawei/receipt", a.HuaweiReceipt)
+		api.POST("/push/huawei/receipt", a.HuaweiReceipt)
 		api.GET("/site/config", a.SiteConfig)
 		api.GET("/app/latest", a.AppLatest)
 		api.GET("/app/download/:id", a.AppDownload)
