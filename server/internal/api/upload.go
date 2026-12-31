@@ -3,6 +3,7 @@ package api
 import (
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -93,9 +94,10 @@ func (a *App) RegisterDevice(c *gin.Context) {
 		return
 	}
 	_, err := a.DB.Exec(`INSERT INTO device_tokens (user_uid, platform, token) VALUES (?, ?, ?)
-		ON DUPLICATE KEY UPDATE user_uid = VALUES(user_uid), platform = VALUES(platform), updated_at = NOW()`,
+		ON CONFLICT (token) DO UPDATE SET user_uid = EXCLUDED.user_uid, platform = EXCLUDED.platform, updated_at = NOW()`,
 		currentUID(c), req.Platform, req.Token)
 	if err != nil {
+		log.Printf("register device: uid=%d platform=%s: %v", currentUID(c), req.Platform, err)
 		util.ServerError(c, "保存设备令牌失败")
 		return
 	}
