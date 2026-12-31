@@ -32,6 +32,7 @@ import androidx.core.widget.NestedScrollView;
 import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
+import androidx.viewpager2.widget.ViewPager2;
 
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
 import com.google.android.material.tabs.TabLayout;
@@ -101,6 +102,18 @@ public class MoreFragment extends Fragment {
 
     private View moreMainContent;
     private FrameLayout investFundContainer;
+    private ViewPager2 morePager;
+    private View fundContent;
+    private FrameLayout notesPage;
+    private OnTopTabChangedListener topTabListener;
+
+    public interface OnTopTabChangedListener {
+        void onTopTabChanged(int position);
+    }
+
+    public void setOnTopTabChangedListener(OnTopTabChangedListener listener) {
+        this.topTabListener = listener;
+    }
     private HomeFundFragment homeFundFragment;
     private int topTabPosition = 0;
 
@@ -139,7 +152,8 @@ public class MoreFragment extends Fragment {
         handler = new Handler(Looper.getMainLooper());
 
         android.util.Log.d("MoreFragment", "开始初始化视图...");
-        initViews(view);
+        setupTopPager(view);
+        initViews(fundContent != null ? fundContent : view);
         android.util.Log.d("MoreFragment", "开始设置标签页...");
         int userId = PreferenceManager.getUserId();
         android.util.Log.d("MoreFragment", "当前登录用户ID: " + userId);
@@ -210,7 +224,6 @@ public class MoreFragment extends Fragment {
         nestedScrollView = view.findViewById(R.id.nestedScrollView);
         fabScrollTop = view.findViewById(R.id.fabScrollTop);
         moreMainContent = view.findViewById(R.id.moreMainContent);
-        investFundContainer = view.findViewById(R.id.investFundContainer);
 
         View menuFundProduct = view.findViewById(R.id.menuFundProduct);
         View menuMyInvestors = view.findViewById(R.id.menuMyInvestors);
@@ -272,7 +285,6 @@ public class MoreFragment extends Fragment {
         tabLayout.removeAllTabs();
 
         tabLayout.addTab(tabLayout.newTab().setText("投资记录"));
-        tabLayout.addTab(tabLayout.newTab().setText("炒股笔记"));
         tabLayout.addTab(tabLayout.newTab().setText("资金记录"));
 
         android.util.Log.d("MoreFragment", "标签数量: " + tabLayout.getTabCount());
@@ -290,7 +302,7 @@ public class MoreFragment extends Fragment {
                 layoutTTrading.setVisibility(View.GONE);
                 layoutHoldingsPlaceholder.setVisibility(View.GONE);
                 if (layoutFundFlowStats != null) {
-                    layoutFundFlowStats.setVisibility(position == 2 ? View.VISIBLE : View.GONE);
+                    layoutFundFlowStats.setVisibility(position == 1 ? View.VISIBLE : View.GONE);
                 }
 
                 switch (position) {
@@ -301,10 +313,6 @@ public class MoreFragment extends Fragment {
                         android.util.Log.d("MoreFragment", "fundAdapter数量: " + (fundAdapter != null ? fundAdapter.getItemCount() : 0));
                         break;
                     case 1:
-                        android.util.Log.d("MoreFragment", "=== 显示炒股笔记 ===");
-                        layoutHoldingsPlaceholder.setVisibility(View.VISIBLE);
-                        break;
-                    case 2:
                         android.util.Log.d("MoreFragment", "显示我发起的资金记录");
                         rvMyTransfers.setVisibility(View.VISIBLE);
                         break;
@@ -398,56 +406,133 @@ public class MoreFragment extends Fragment {
     }
 
     public void switchTopTab(int position) {
-        int previous = topTabPosition;
         topTabPosition = position;
-        if (moreMainContent == null || investFundContainer == null) {
+        if (morePager == null) {
             return;
         }
-        final View show = position == 1 ? investFundContainer : moreMainContent;
-        final View hide = position == 1 ? moreMainContent : investFundContainer;
         if (position == 1) {
             ensureInvestFundFragment();
         }
-        if (previous == position && show.getVisibility() == View.VISIBLE && hide.getVisibility() != View.VISIBLE) {
+        if (morePager.getCurrentItem() != position) {
+            morePager.setCurrentItem(position, true);
+        }
+    }
+
+    private void setupTopPager(View root) {
+        if (!(root instanceof ViewGroup)) {
             return;
         }
-        int width = show.getWidth();
-        if (width <= 0 || !isAdded()) {
-            hide.animate().cancel();
-            show.animate().cancel();
-            hide.setVisibility(View.GONE);
-            hide.setTranslationX(0f);
-            hide.setAlpha(1f);
-            show.setVisibility(View.VISIBLE);
-            show.setTranslationX(0f);
-            show.setAlpha(1f);
+        ViewGroup rootGroup = (ViewGroup) root;
+        View fundView = root.findViewById(R.id.moreMainContent);
+        View investView = root.findViewById(R.id.investFundContainer);
+        if (fundView == null || investView == null) {
             return;
         }
-        int direction = position > previous ? 1 : -1;
-        show.animate().cancel();
-        hide.animate().cancel();
-        // 与首页 ViewPager2 一致的整屏平移：两页同速整宽滑动，不做缩放/淡化
-        show.setVisibility(View.VISIBLE);
-        show.setTranslationX(direction * width);
-        show.setAlpha(1f);
-        hide.setVisibility(View.VISIBLE);
-        hide.setTranslationX(0f);
-        hide.setAlpha(1f);
-        show.animate()
-                .translationX(0f)
-                .setInterpolator(new DecelerateInterpolator())
-                .setDuration(260)
-                .start();
-        hide.animate()
-                .translationX(-direction * width)
-                .setInterpolator(new DecelerateInterpolator())
-                .setDuration(260)
-                .withEndAction(() -> {
-                    hide.setVisibility(View.GONE);
-                    hide.setTranslationX(0f);
-                    hide.setAlpha(1f);
-                })
-                .start();
+        rootGroup.removeAllViews();
+
+        morePager = new ViewPager2(requireContext());
+        morePager.setId(View.generateViewId());
+        morePager.setLayoutParams(new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        rootGroup.addView(morePager);
+
+        FrameLayout pageFund = new FrameLayout(requireContext());
+        pageFund.setLayoutParams(new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        pageFund.addView(fundView, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
+        FrameLayout pageOutbound = new FrameLayout(requireContext());
+        pageOutbound.setLayoutParams(new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        investView.setVisibility(View.VISIBLE);
+        pageOutbound.addView(investView, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
+        notesPage = buildNotesPage();
+        notesPage.setLayoutParams(new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        fundContent = fundView;
+        investFundContainer = (FrameLayout) investView;
+
+        List<View> pages = new ArrayList<>();
+        pages.add(pageFund);
+        pages.add(pageOutbound);
+        pages.add(notesPage);
+        morePager.setAdapter(new FixedPagerAdapter(pages));
+        morePager.setOffscreenPageLimit(2);
+        morePager.registerOnPageChangeCallback(new ViewPager2.OnPageChangeCallback() {
+            @Override
+            public void onPageSelected(int position) {
+                topTabPosition = position;
+                if (topTabListener != null) {
+                    topTabListener.onTopTabChanged(position);
+                }
+                if (position == 1) {
+                    ensureInvestFundFragment();
+                }
+            }
+        });
+    }
+
+    private FrameLayout buildNotesPage() {
+        FrameLayout page = new FrameLayout(requireContext());
+        page.setBackgroundColor(getResources().getColor(R.color.background));
+        LinearLayout box = new LinearLayout(requireContext());
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(android.view.Gravity.CENTER);
+        int pad = (int) (getResources().getDisplayMetrics().density * 32);
+        box.setPadding(pad, pad, pad, pad);
+        TextView title = new TextView(requireContext());
+        title.setText("炒股笔记");
+        title.setTextColor(getResources().getColor(R.color.text_primary));
+        title.setTextSize(18);
+        title.setGravity(android.view.Gravity.CENTER);
+        TextView hint = new TextView(requireContext());
+        hint.setText("功能正在开发中");
+        hint.setTextColor(getResources().getColor(R.color.text_secondary));
+        hint.setTextSize(14);
+        hint.setGravity(android.view.Gravity.CENTER);
+        box.addView(title);
+        box.addView(hint);
+        page.addView(box, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        return page;
+    }
+
+    private static class FixedPagerAdapter extends RecyclerView.Adapter<FixedPagerAdapter.VH> {
+        private final List<View> pages;
+
+        FixedPagerAdapter(List<View> pages) {
+            this.pages = pages;
+        }
+
+        static class VH extends RecyclerView.ViewHolder {
+            VH(View itemView) {
+                super(itemView);
+            }
+        }
+
+        @Override
+        public int getItemViewType(int position) {
+            return position;
+        }
+
+        @NonNull
+        @Override
+        public VH onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+            return new VH(pages.get(viewType));
+        }
+
+        @Override
+        public void onBindViewHolder(@NonNull VH holder, int position) {
+        }
+
+        @Override
+        public int getItemCount() {
+            return pages.size();
+        }
     }
 
     private void ensureInvestFundFragment() {

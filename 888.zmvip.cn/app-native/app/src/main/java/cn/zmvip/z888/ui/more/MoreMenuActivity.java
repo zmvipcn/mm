@@ -30,11 +30,5 @@ public class MoreMenuActivity extends AppCompatActivity {
             Intent intent = new Intent(this, MyInvestorsActivity.class);
             startActivity(intent);
         });
-        
-        View menuHoldings = findViewById(R.id.menuHoldings);
-        menuHoldings.setOnClickListener(v -> {
-            Intent intent = new Intent(this, HoldingsActivity.class);
-            startActivity(intent);
-        });
     }
 }

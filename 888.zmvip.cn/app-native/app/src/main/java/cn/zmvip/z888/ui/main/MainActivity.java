@@ -91,6 +91,7 @@ public class MainActivity extends BaseActivity {
     private LinearLayout llMoreTabs;
     private TextView tvTabFundManage;
     private TextView tvTabOutbound;
+    private TextView tvTabStockNotes;
     private LinearLayout llAddTabs;
     private TextView tvTabAddAsset;
     private TextView tvTabAddTransfer;
@@ -329,18 +330,6 @@ public class MainActivity extends BaseActivity {
                         openDrawer();
                         swipeConsuming = true;
                         return true;
-                    }
-                    if (currentFragment == moreFragment) {
-                        if (dx < 0 && currentMoreTabPosition != 1) {
-                            switchMoreTopTab(1);
-                            swipeConsuming = true;
-                            return true;
-                        }
-                        if (dx > 0 && currentMoreTabPosition != 0) {
-                            switchMoreTopTab(0);
-                            swipeConsuming = true;
-                            return true;
-                        }
                     }
                 }
                 break;
@@ -611,6 +600,7 @@ public class MainActivity extends BaseActivity {
             llMoreTabs = findViewById(R.id.llMoreTabs);
             tvTabFundManage = findViewById(R.id.tvTabFundManage);
             tvTabOutbound = findViewById(R.id.tvTabOutbound);
+            tvTabStockNotes = findViewById(R.id.tvTabStockNotes);
             llAddTabs = findViewById(R.id.llAddTabs);
             tvTabAddAsset = findViewById(R.id.tvTabAddAsset);
             tvTabAddTransfer = findViewById(R.id.tvTabAddTransfer);
@@ -776,6 +766,10 @@ public class MainActivity extends BaseActivity {
             if (tvTabOutbound != null) {
                 tvTabOutbound.setOnClickListener(v -> switchMoreTopTab(1));
             }
+
+            if (tvTabStockNotes != null) {
+                tvTabStockNotes.setOnClickListener(v -> switchMoreTopTab(2));
+            }
             
             if (tvTabAddAsset != null) {
                 tvTabAddAsset.setOnClickListener(v -> switchAddTab(0));
@@ -833,7 +827,7 @@ public class MainActivity extends BaseActivity {
     private void switchMoreTopTab(int position) {
         currentMoreTabPosition = position;
         updateMoreTabUI(position);
-        PreferenceManager.setMoreTopTab(position == 1 ? "outbound" : "fund");
+        PreferenceManager.setMoreTopTab(position == 1 ? "outbound" : (position == 2 ? "notes" : "fund"));
         if (moreFragment != null) {
             moreFragment.switchTopTab(position);
         }
@@ -893,6 +887,10 @@ public class MainActivity extends BaseActivity {
             tvTabOutbound.setAlpha(position == 1 ? 1.0f : 0.6f);
             tvTabOutbound.setTextColor(getResources().getColor(R.color.white));
         }
+        if (tvTabStockNotes != null) {
+            tvTabStockNotes.setAlpha(position == 2 ? 1.0f : 0.6f);
+            tvTabStockNotes.setTextColor(getResources().getColor(R.color.white));
+        }
     }
     
     private void updateAddTabUI(int position) {
@@ -914,7 +912,13 @@ public class MainActivity extends BaseActivity {
             addFragment = new cn.zmvip.z888.ui.add.AddFragment();
             android.util.Log.d("MainActivity", "Fragment实例创建完成");
 
-            currentMoreTabPosition = "outbound".equals(PreferenceManager.getMoreTopTab()) ? 1 : 0;
+            String savedMoreTab = PreferenceManager.getMoreTopTab();
+            currentMoreTabPosition = "outbound".equals(savedMoreTab) ? 1 : ("notes".equals(savedMoreTab) ? 2 : 0);
+            moreFragment.setOnTopTabChangedListener(position -> {
+                currentMoreTabPosition = position;
+                updateMoreTabUI(position);
+                PreferenceManager.setMoreTopTab(position == 1 ? "outbound" : (position == 2 ? "notes" : "fund"));
+            });
 
             try {
                 ((HomeFragment) homeFragment).setOnViewPagerReadyListener(viewPager -> {
@@ -1132,7 +1136,7 @@ public class MainActivity extends BaseActivity {
         try {
             PreferenceManager.setHomeTab(homeTabName(currentTabPosition));
             PreferenceManager.setAddTab(currentAddTabPosition);
-            PreferenceManager.setMoreTopTab(currentMoreTabPosition == 1 ? "outbound" : "fund");
+            PreferenceManager.setMoreTopTab(currentMoreTabPosition == 1 ? "outbound" : (currentMoreTabPosition == 2 ? "notes" : "fund"));
         } catch (Exception e) {
             e.printStackTrace();
         }

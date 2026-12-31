@@ -142,6 +142,21 @@
                             android:clickable="true"
                             android:focusable="true" />
 
+                        <TextView
+                            android:id="@+id/tvTabStockNotes"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:paddingStart="14dp"
+                            android:paddingEnd="14dp"
+                            android:paddingTop="8dp"
+                            android:paddingBottom="8dp"
+                            android:text="炒股笔记"
+                            android:textColor="@color/white"
+                            android:textSize="16sp"
+                            android:alpha="0.6"
+                            android:clickable="true"
+                            android:focusable="true" />
+
                     </LinearLayout>
 
                     <LinearLayout

@@ -59,6 +59,7 @@ import cn.zmvip.z888.utils.FormatUtils;
 public class HomeMineFragment extends Fragment {
     
     private TextView tvTotalAsset;
+    private TextView tvOverviewDate;
     private TextView tvDailyProfit;
     private TextView tvDailyRate;
     private TextView tvDailyProfitCalendar;
@@ -205,6 +206,7 @@ public class HomeMineFragment extends Fragment {
     private void initViews(View view) {
         try {
             tvTotalAsset = view.findViewById(R.id.tvTotalAsset);
+            tvOverviewDate = view.findViewById(R.id.tvOverviewDate);
             tvDailyProfit = view.findViewById(R.id.tvDailyProfit);
             tvDailyRate = view.findViewById(R.id.tvDailyRate);
             tvDailyProfitCalendar = view.findViewById(R.id.tvDailyProfitCalendar);
@@ -1374,6 +1376,15 @@ public class HomeMineFragment extends Fragment {
             
             DailyAsset latest = assets.get(0);
             tvTotalAsset.setText("¥" + FormatUtils.formatMoney(latest.getTotalAsset()));
+            if (tvOverviewDate != null) {
+                String assetDate = latest.getAssetDate();
+                if (assetDate != null && !assetDate.isEmpty()) {
+                    tvOverviewDate.setText(assetDate);
+                    tvOverviewDate.setVisibility(View.VISIBLE);
+                } else {
+                    tvOverviewDate.setVisibility(View.GONE);
+                }
+            }
             
             double dailyProfit = latest.getDailyProfit();
             tvDailyProfit.setText(FormatUtils.formatMoneyWithSign(dailyProfit));

@@ -13,7 +13,10 @@ import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -46,6 +49,7 @@ public class HomeHoldingsFragment extends Fragment {
     private TextView tvProfit;
     private TextView tvCount;
     private TextView tvTodayProfit;
+    private TextView tvHoldingDate;
     private TextView tvTotalAsset;
     private TextView tvAvailable;
     private TextView tvEmpty;
@@ -74,6 +78,7 @@ public class HomeHoldingsFragment extends Fragment {
         tvProfit = view.findViewById(R.id.tvHoldingProfit);
         tvCount = view.findViewById(R.id.tvHoldingCount);
         tvTodayProfit = view.findViewById(R.id.tvHoldingTodayProfit);
+        tvHoldingDate = view.findViewById(R.id.tvHoldingDate);
         tvTotalAsset = view.findViewById(R.id.tvHoldingTotalAsset);
         tvAvailable = view.findViewById(R.id.tvHoldingAvailable);
         tvEmpty = view.findViewById(R.id.tvHoldingEmpty);
@@ -186,12 +191,20 @@ public class HomeHoldingsFragment extends Fragment {
                 double marketValue = calcMarketValue;
                 double profit = calcProfit;
 
-                String today = LocalDate.now().toString();
+                ZoneId zone = ZoneId.of("Asia/Shanghai");
+                LocalDate todayDate = LocalDate.now(zone);
+                String today = todayDate.toString();
+                boolean weekend = todayDate.getDayOfWeek() == DayOfWeek.SATURDAY
+                        || todayDate.getDayOfWeek() == DayOfWeek.SUNDAY;
+                boolean beforeEight = LocalTime.now(zone).isBefore(LocalTime.of(8, 0));
 
                 // 当日盈亏 = 持仓当前总资产(实时市值+实时可用资金) - 上一交易日资产管理的总资产
                 double liveCash = fetchAvailableCash();
                 double latestRecordedCash = -1;
                 double prevTotalAsset = 0;
+                String prevRecordDate = "";
+                double prevRecordDailyProfit = 0;
+                boolean prevRecordFound = false;
                 ApiResponse<Map<String, Object>> assetResp = ApiService.getAssets(1);
                 if (assetResp != null && assetResp.isSuccess() && assetResp.getData() != null) {
                     Object listRaw = assetResp.getData().get("list");
@@ -207,6 +220,9 @@ public class HomeHoldingsFragment extends Fragment {
                             String date = stringValue(row.get("assetDate"));
                             if (!date.isEmpty() && date.compareTo(today) < 0) {
                                 prevTotalAsset = doubleValue(row.get("totalAsset"));
+                                prevRecordDate = date;
+                                prevRecordDailyProfit = doubleValue(row.get("dailyProfit"));
+                                prevRecordFound = true;
                                 break;
                             }
                         }
@@ -218,7 +234,12 @@ public class HomeHoldingsFragment extends Fragment {
                 lastAvailableCash = liveCash;
                 double totalAsset = marketValue + liveCash;
                 double todayProfit;
-                if (prevTotalAsset > 0) {
+                String displayDate = today;
+                if ((weekend || beforeEight) && prevRecordFound) {
+                    // 交易日 8 点前、或非交易日：仍显示上一交易日的数据
+                    todayProfit = prevRecordDailyProfit;
+                    displayDate = prevRecordDate;
+                } else if (prevTotalAsset > 0) {
                     todayProfit = totalAsset - prevTotalAsset;
                 } else {
                     // 无上一交易日记录（首日）时沿用按当日行情/成交估算的旧口径
@@ -238,6 +259,7 @@ public class HomeHoldingsFragment extends Fragment {
                 final double totalProfit = profit;
                 final double totalTodayProfit = todayProfit;
                 final double totalAssetValue = totalAsset;
+                final String displayAssetDate = displayDate;
                 final List<Holding> result = merged;
 
                 if (!isAdded()) {
@@ -254,6 +276,14 @@ public class HomeHoldingsFragment extends Fragment {
                     tvCount.setText(String.valueOf(result.size()));
                     tvTodayProfit.setText(FormatUtils.formatMoneyWithSign(totalTodayProfit));
                     tvTodayProfit.setTextColor(FormatUtils.getColorByValue(totalTodayProfit));
+                    if (tvHoldingDate != null) {
+                        if (displayAssetDate != null && !displayAssetDate.isEmpty()) {
+                            tvHoldingDate.setText(displayAssetDate);
+                            tvHoldingDate.setVisibility(View.VISIBLE);
+                        } else {
+                            tvHoldingDate.setVisibility(View.GONE);
+                        }
+                    }
                     if (tvAvailable != null) {
                         tvAvailable.setText("¥" + FormatUtils.formatMoney(lastAvailableCash));
                     }

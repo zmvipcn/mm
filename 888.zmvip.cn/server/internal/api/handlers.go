@@ -283,7 +283,11 @@ func (a *App) stockIndices(w http.ResponseWriter, r *http.Request) {
 func (a *App) products(w http.ResponseWriter, r *http.Request) {
 	rows, err := a.queryMaps(r.Context(), `SELECT p.id, p.product_type, p.name, p.dividend_method, p.dividend_ratio::float8,
 		p.status, p.can_disable, p.remark, p.sort_order,
-		COALESCE(up.status, 0) AS owned, COALESCE(up.id, 0) AS user_product_id
+		COALESCE(up.status, 0) AS owned, COALESCE(up.id, 0) AS user_product_id,
+		CASE WHEN COALESCE(up.status, -1) = 1 THEN 1
+			WHEN COALESCE(up.status, -1) = -1 AND p.name IN ('AA', 'BB', 'A0') THEN 1
+			ELSE 0 END AS user_status,
+		(CAST($1 AS text) || p.name) AS display_name
 		FROM products p LEFT JOIN user_products up ON up.product_id = p.id AND up.uid = $1
 		ORDER BY p.sort_order, p.id`, uid(r))
 	if err != nil {
