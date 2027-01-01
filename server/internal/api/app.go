@@ -15,10 +15,11 @@ import (
 )
 
 type App struct {
-	Cfg   *config.Config
-	DB    *mmdb.DB
-	Cache *cache.Cache
-	Hub   *ws.Hub
+	Cfg     *config.Config
+	DB      *mmdb.DB
+	Cache   *cache.Cache
+	Hub     *ws.Hub
+	invites inviteStore
 }
 
 func New(cfg *config.Config, database *mmdb.DB, c *cache.Cache, hub *ws.Hub) *App {

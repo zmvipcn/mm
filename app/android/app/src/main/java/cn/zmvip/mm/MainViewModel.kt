@@ -196,6 +196,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var heartbeatJob: Job? = null
     private var reconnectJob: Job? = null
     private var manualClose = false
+    private var backgroundWsSuspended = false
     private var lastTypingAt = 0L
     private var hasCachedHome = false
     private val typingJobs = mutableMapOf<Int, Job>()
@@ -214,6 +215,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     MessageNotifier.notifyIncomingCall(getApplication(), inc)
                 } else {
                     MessageNotifier.cancelIncomingCall(getApplication())
+                }
+            }
+        }
+        viewModelScope.launch {
+            snapshotFlow {
+                callManager.session.value != null || callManager.incoming.value != null
+            }.collect { inCall ->
+                if (!appInForeground && user != null) {
+                    if (inCall) {
+                        KeepAliveService.start(getApplication())
+                    } else {
+                        KeepAliveService.stop(getApplication())
+                        suspendWsForBackground()
+                    }
                 }
             }
         }
@@ -240,7 +255,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun startOnline() {
-        KeepAliveService.start(getApplication())
         connectWs()
         callManager.startLocal()
         startConversationPolling()
@@ -255,10 +269,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun onAppForeground() {
         appInForeground = true
+        backgroundWsSuspended = false
         MessageNotifier.clearAll(getApplication())
         MessageNotifier.cancelIncomingCall(getApplication())
         if (user == null) return
-        KeepAliveService.start(getApplication())
+        KeepAliveService.stop(getApplication())
         callManager.startLocal()
         active?.takeIf { !it.isGroup && !it.isSubscription }?.let { conversation ->
             directPeerUid(conversation)?.let { startLocalPresence(it) }
@@ -289,6 +304,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         conversationPollJob = null
         stopLocalPresence()
         callManager.incoming.value?.let { MessageNotifier.notifyIncomingCall(getApplication(), it) }
+        if (hasActiveCall()) {
+            KeepAliveService.start(getApplication())
+        } else {
+            KeepAliveService.stop(getApplication())
+            suspendWsForBackground()
+        }
     }
 
     private fun directPeerUid(conversation: Conversation): Int? =
@@ -371,7 +392,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 refreshRequests()
                 refreshAccountBindings()
                 refreshMiniApps()
-                KeepAliveService.start(getApplication())
                 connectWs()
                 startConversationPolling()
             } catch (e: Exception) {
@@ -403,7 +423,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 refreshRequests()
                 refreshAccountBindings()
                 refreshMiniApps()
-                KeepAliveService.start(getApplication())
                 connectWs()
                 startConversationPolling()
             } catch (e: Exception) {
@@ -481,7 +500,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 refreshRequests()
                 refreshAccountBindings()
                 refreshMiniApps()
-                KeepAliveService.start(getApplication())
                 connectWs()
                 startConversationPolling()
             } catch (e: Exception) {
@@ -800,7 +818,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun onNetworkAvailable() {
         if (user == null) return
         clearNetworkErrors()
-        if (!wsConnected) {
+        if (!wsConnected && !backgroundWsSuspended) {
             reconnectJob?.cancel()
             reconnectJob = null
             connectWs()
@@ -1609,9 +1627,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         cacheConversations()
     }
 
+    private fun hasActiveCall(): Boolean =
+        callManager.session.value != null || callManager.incoming.value != null
+
+    private fun suspendWsForBackground() {
+        backgroundWsSuspended = true
+        heartbeatJob?.cancel()
+        heartbeatJob = null
+        reconnectJob?.cancel()
+        reconnectJob = null
+        val socket = ws
+        ws = null
+        wsConnected = false
+        socket?.close(1000, "background")
+    }
+
     private fun connectWs() {
         val token = store.token ?: return
         if (ws != null) return
+        if (backgroundWsSuspended) return
         PushTokenManager.registerAsync(getApplication())
         callManager.startLocal()
         manualClose = false
@@ -1660,14 +1694,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         wsConnected = false
         heartbeatJob?.cancel()
         heartbeatJob = null
-        if (!manualClose && user != null) scheduleReconnect()
+        if (!manualClose && !backgroundWsSuspended && user != null) scheduleReconnect()
     }
 
     private fun scheduleReconnect() {
         if (reconnectJob?.isActive == true) return
         reconnectJob = viewModelScope.launch {
             var wait = 2_000L
-            while (isActive && !manualClose && user != null) {
+            while (isActive && !manualClose && !backgroundWsSuspended && user != null) {
                 if (wsConnected) break
                 if (ws == null) connectWs()
                 delay(wait)
@@ -1680,6 +1714,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         callManager.reset()
         callManager.stopLocal()
         manualClose = true
+        backgroundWsSuspended = false
         heartbeatJob?.cancel()
         reconnectJob?.cancel()
         typingJobs.values.forEach { it.cancel() }

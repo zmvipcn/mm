@@ -26,11 +26,12 @@ type CallSignal struct {
 }
 
 type Hub struct {
-	mu       sync.RWMutex
-	clients  map[int]map[*Client]bool
-	Cache    *cache.Cache
-	OnTyping func(uid int, conversationID int64)
-	OnCall   func(uid int, signal CallSignal)
+	mu        sync.RWMutex
+	clients   map[int]map[*Client]bool
+	Cache     *cache.Cache
+	OnTyping  func(uid int, conversationID int64)
+	OnCall    func(uid int, signal CallSignal)
+	OnConnect func(uid int)
 }
 
 func NewHub(c *cache.Cache) *Hub {
@@ -47,6 +48,9 @@ func (h *Hub) Add(c *Client) {
 	h.mu.Unlock()
 	log.Printf("ws add uid=%d clients=%d", c.UID, count)
 	h.Cache.SetOnline(context.Background(), c.UID)
+	if h.OnConnect != nil {
+		h.OnConnect(c.UID)
+	}
 }
 
 func (h *Hub) Remove(c *Client) bool {

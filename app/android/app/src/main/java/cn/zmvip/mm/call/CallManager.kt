@@ -215,7 +215,7 @@ class CallManager(
             channel.value = CallChannelState(
                 signaling = if (activeRoute == SignalRoute.LOCAL) SignalingPath.LOCAL else SignalingPath.CLOUD
             )
-            startTimeout(45_000) {
+            startTimeout(60_000) {
                 if (session.value?.callId == callId && session.value?.connected != true) {
                     finish("无人接听", showToast = true)
                 }

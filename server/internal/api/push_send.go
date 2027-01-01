@@ -161,10 +161,6 @@ func (a *App) sendHuaweiPush(tokens []string, title, body string, data map[strin
 }
 
 func (a *App) sendHuaweiPushBatch(tokens []string, title, body string, data map[string]string) error {
-	accessToken, clientID, err := a.huaweiAccessToken(false)
-	if err != nil {
-		return err
-	}
 	message := map[string]any{
 		"notification": map[string]any{
 			"title":        title,
@@ -188,6 +184,59 @@ func (a *App) sendHuaweiPushBatch(tokens []string, title, body string, data map[
 	if len(data) > 0 {
 		encoded, _ := json.Marshal(data)
 		message["data"] = string(encoded)
+	}
+	return a.postHuaweiMessage(message, len(tokens))
+}
+
+func (a *App) nativeCallPushToUser(uid int, title, body string, data map[string]string) {
+	s := a.settingsMap()
+	if strings.TrimSpace(s["push_enabled"]) != "1" || strings.TrimSpace(s["push_huawei_enabled"]) != "1" {
+		return
+	}
+	if uid <= 0 {
+		return
+	}
+	tokens := a.deviceTokensForUsers([]int{uid})
+	if len(tokens) == 0 {
+		return
+	}
+	if err := a.sendHuaweiCallPush(tokens, title, body, data); err != nil {
+		log.Printf("[huawei-push] call uid=%d err=%v", uid, err)
+	}
+}
+
+func (a *App) sendHuaweiCallPush(tokens []string, title, body string, data map[string]string) error {
+	message := map[string]any{
+		"notification": map[string]any{
+			"title":        title,
+			"body":         body,
+			"click_action": map[string]any{"type": 3},
+		},
+		"android": map[string]any{
+			"collapse_key": -1,
+			"urgency":      "HIGH",
+			"ttl":          "60s",
+			"notification": map[string]any{
+				"title":           title,
+				"body":            body,
+				"foreground_show": false,
+				"channel_id":      "mm_messages",
+				"click_action":    map[string]any{"type": 3},
+			},
+		},
+		"token": tokens,
+	}
+	if len(data) > 0 {
+		encoded, _ := json.Marshal(data)
+		message["data"] = string(encoded)
+	}
+	return a.postHuaweiMessage(message, len(tokens))
+}
+
+func (a *App) postHuaweiMessage(message map[string]any, tokenCount int) error {
+	accessToken, clientID, err := a.huaweiAccessToken(false)
+	if err != nil {
+		return err
 	}
 	payload := map[string]any{"validate_only": false, "message": message}
 	raw, _ := json.Marshal(payload)
@@ -215,7 +264,7 @@ func (a *App) sendHuaweiPushBatch(tokens []string, title, body string, data map[
 		_, _, _ = a.huaweiAccessToken(true)
 	}
 	if resp.StatusCode >= 300 || (result.Code != "" && result.Code != "80000000") {
-		log.Printf("[huawei-push] failed http=%d code=%s msg=%s tokens=%d", resp.StatusCode, result.Code, result.Msg, len(tokens))
+		log.Printf("[huawei-push] failed http=%d code=%s msg=%s tokens=%d", resp.StatusCode, result.Code, result.Msg, tokenCount)
 		return fmt.Errorf("华为推送失败：%s %s", result.Code, result.Msg)
 	}
 	return nil

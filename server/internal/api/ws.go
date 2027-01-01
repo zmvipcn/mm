@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
@@ -40,6 +42,9 @@ func (a *App) ServeWS(c *gin.Context) {
 	conn, err := upgrader.Upgrade(c.Writer, c.Request, nil)
 	if err != nil {
 		return
+	}
+	a.Hub.OnConnect = func(uid int) {
+		a.deliverPendingInvite(uid)
 	}
 	a.Hub.OnTyping = func(uid int, conversationID int64) {
 		member, _, err := a.isConversationMember(conversationID, uid)
@@ -99,12 +104,41 @@ func (a *App) ServeWS(c *gin.Context) {
 			log.Printf("call sdp from=%d target=%d action=%s payload=%s", uid, signal.TargetUID, signal.Action, string(payload))
 		}
 		if !online {
+			if signal.Action == "hangup" || signal.Action == "cancel" || signal.Action == "end" {
+				a.clearPendingInvite(signal.TargetUID)
+			}
 			if signal.Action == "invite" {
+				a.storePendingInvite(signal.TargetUID, uid, signal, payload)
+				var meta struct {
+					FromName   string `json:"from_name"`
+					FromAvatar string `json:"from_avatar"`
+				}
+				_ = json.Unmarshal(payload, &meta)
+				fromName := strings.TrimSpace(meta.FromName)
+				if fromName == "" {
+					fromName = "MM 用户"
+				}
+				title := "语音通话邀请"
+				if signal.Media == "video" {
+					title = "视频通话邀请"
+				}
+				body := fromName + " 正在呼叫你，点击接听"
+				data := map[string]string{
+					"type":            "call_invite",
+					"call_id":         signal.CallID,
+					"conversation_id": strconv.FormatInt(signal.ConversationID, 10),
+					"media":           signal.Media,
+					"from_uid":        strconv.Itoa(uid),
+				}
+				go a.nativeCallPushToUser(signal.TargetUID, title, body, data)
+				if a.Hub.IsOnline(signal.TargetUID) {
+					a.deliverPendingInvite(signal.TargetUID)
+				}
 				a.Hub.SendToUser(uid, ws.Event{Type: "call", Data: gin.H{
 					"call_id":         signal.CallID,
 					"conversation_id": signal.ConversationID,
 					"from_uid":        signal.TargetUID,
-					"action":          "unavailable",
+					"action":          "ringing",
 					"media":           signal.Media,
 					"payload":         json.RawMessage("{}"),
 				}})
