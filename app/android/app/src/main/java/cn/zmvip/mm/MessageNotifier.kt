@@ -9,6 +9,8 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.RingtoneManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -23,6 +25,8 @@ object MessageNotifier {
     private const val GROUP_KEY = "mm_messages"
     private const val CALL_CHANNEL_ID = "mm_calls"
     private const val CALL_CHANNEL_NAME = "语音视频来电"
+    private const val CALL_PUSH_CHANNEL_ID = "mm_calls_push"
+    private const val CALL_PUSH_CHANNEL_NAME = "语音视频来电推送"
     private const val CALL_NOTIFY_ID = 2000001
 
     fun ensureChannel(context: Context) {
@@ -40,6 +44,8 @@ object MessageNotifier {
             lockscreenVisibility = Notification.VISIBILITY_PRIVATE
         }
         manager.createNotificationChannel(channel)
+        ensureCallChannel(context)
+        ensureCallPushChannel(context)
     }
 
     @SuppressLint("MissingPermission")
@@ -126,6 +132,31 @@ object MessageNotifier {
             enableVibration(true)
             setShowBadge(false)
             setSound(null, null)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        }
+        manager.createNotificationChannel(channel)
+    }
+
+    private fun ensureCallPushChannel(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        if (manager.getNotificationChannel(CALL_PUSH_CHANNEL_ID) != null) return
+        val soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+            ?: android.provider.Settings.System.DEFAULT_RINGTONE_URI
+        val attrs = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+        val channel = NotificationChannel(
+            CALL_PUSH_CHANNEL_ID,
+            CALL_PUSH_CHANNEL_NAME,
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = "后台收到语音或视频来电时的铃声提醒"
+            setSound(soundUri, attrs)
+            enableVibration(true)
+            vibrationPattern = longArrayOf(0, 1000, 800, 1000)
+            setShowBadge(false)
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
         manager.createNotificationChannel(channel)

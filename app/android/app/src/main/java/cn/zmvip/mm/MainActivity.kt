@@ -84,9 +84,15 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleConversationIntent(intent: Intent?) {
-        val conversationId = intent?.getLongExtra("conversation_id", 0L) ?: 0L
+        val extraId = intent?.getLongExtra("conversation_id", 0L) ?: 0L
+        val dataId = intent?.data
+            ?.takeIf { it.scheme == "mm" }
+            ?.getQueryParameter("conversation_id")
+            ?.toLongOrNull()
+            ?: 0L
+        val conversationId = if (extraId > 0) extraId else dataId
         if (conversationId > 0) {
-            intent?.removeExtra("conversation_id")
+            if (extraId > 0) intent?.removeExtra("conversation_id")
             vm.openConversationById(conversationId)
         }
     }

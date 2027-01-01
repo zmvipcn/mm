@@ -8,6 +8,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -160,24 +161,57 @@ func (a *App) sendHuaweiPush(tokens []string, title, body string, data map[strin
 	return lastErr
 }
 
+func huaweiClickAction(data map[string]string) map[string]any {
+	conv := strings.TrimSpace(data["conversation_id"])
+	if conv == "" {
+		return map[string]any{"type": 3}
+	}
+	uri := "intent://open?conversation_id=" + url.QueryEscape(conv) +
+		"#Intent;scheme=mm;package=cn.zmvip.mm;end"
+	return map[string]any{"type": 1, "intent": uri}
+}
+
+func huaweiNotifyID(data map[string]string) int {
+	raw := strings.TrimSpace(data["conversation_id"])
+	if raw == "" {
+		return 0
+	}
+	id, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || id <= 0 || id > 2147483647 {
+		return 0
+	}
+	return int(id)
+}
+
 func (a *App) sendHuaweiPushBatch(tokens []string, title, body string, data map[string]string) error {
+	click := huaweiClickAction(data)
+	androidNotification := map[string]any{
+		"title":                   title,
+		"body":                    body,
+		"foreground_show":         false,
+		"channel_id":              "mm_messages",
+		"click_action":            click,
+		"badge":                   map[string]any{"add_num": 1, "class": "cn.zmvip.mm.MainActivity"},
+		"default_sound":           true,
+		"default_vibrate_timings": true,
+		"use_default_vibrate":     true,
+		"use_default_light":       true,
+	}
+	if id := huaweiNotifyID(data); id > 0 {
+		androidNotification["notify_id"] = id
+	}
 	message := map[string]any{
 		"notification": map[string]any{
 			"title":        title,
 			"body":         body,
-			"click_action": map[string]any{"type": 3},
+			"click_action": click,
 		},
 		"android": map[string]any{
 			"collapse_key": -1,
-			"urgency":      "NORMAL",
+			"urgency":      "HIGH",
+			"category":     "IM",
 			"ttl":          "86400s",
-			"notification": map[string]any{
-				"title":           title,
-				"body":            body,
-				"foreground_show": false,
-				"channel_id":      "mm_messages",
-				"click_action":    map[string]any{"type": 3},
-			},
+			"notification": androidNotification,
 		},
 		"token": tokens,
 	}
@@ -206,23 +240,31 @@ func (a *App) nativeCallPushToUser(uid int, title, body string, data map[string]
 }
 
 func (a *App) sendHuaweiCallPush(tokens []string, title, body string, data map[string]string) error {
+	click := huaweiClickAction(data)
+	notification := map[string]any{
+		"title":                   title,
+		"body":                    body,
+		"foreground_show":         false,
+		"channel_id":              "mm_calls_push",
+		"click_action":            click,
+		"notify_id":               2000001,
+		"visibility":              "PUBLIC",
+		"default_vibrate_timings": true,
+		"use_default_vibrate":     true,
+		"use_default_light":       true,
+	}
 	message := map[string]any{
 		"notification": map[string]any{
 			"title":        title,
 			"body":         body,
-			"click_action": map[string]any{"type": 3},
+			"click_action": click,
 		},
 		"android": map[string]any{
 			"collapse_key": -1,
 			"urgency":      "HIGH",
+			"category":     "VOIP",
 			"ttl":          "60s",
-			"notification": map[string]any{
-				"title":           title,
-				"body":            body,
-				"foreground_show": false,
-				"channel_id":      "mm_messages",
-				"click_action":    map[string]any{"type": 3},
-			},
+			"notification": notification,
 		},
 		"token": tokens,
 	}

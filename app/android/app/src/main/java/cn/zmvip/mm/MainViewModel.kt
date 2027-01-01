@@ -270,7 +270,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun onAppForeground() {
         appInForeground = true
         backgroundWsSuspended = false
-        MessageNotifier.clearAll(getApplication())
         MessageNotifier.cancelIncomingCall(getApplication())
         if (user == null) return
         KeepAliveService.stop(getApplication())
@@ -310,6 +309,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             KeepAliveService.stop(getApplication())
             suspendWsForBackground()
         }
+        syncBadge()
     }
 
     private fun directPeerUid(conversation: Conversation): Int? =
@@ -983,7 +983,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun openConversation(conversation: Conversation) {
-        MessageNotifier.clearAll(getApplication())
+        MessageNotifier.cancel(getApplication(), conversation.id)
         active = conversation
         if (!conversation.isGroup && !conversation.isSubscription) {
             directPeerUid(conversation)?.let { startLocalPresence(it) } ?: stopLocalPresence()
