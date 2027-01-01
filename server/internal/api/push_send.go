@@ -249,6 +249,7 @@ func (a *App) sendHuaweiCallPush(tokens []string, title, body string, data map[s
 		"click_action":            click,
 		"notify_id":               2000001,
 		"visibility":              "PUBLIC",
+		"default_sound":           true,
 		"default_vibrate_timings": true,
 		"use_default_vibrate":     true,
 		"use_default_light":       true,
