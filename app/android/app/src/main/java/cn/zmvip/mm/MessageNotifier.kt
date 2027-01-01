@@ -31,6 +31,7 @@ object MessageNotifier {
     private const val CALL_PUSH_VERSION_KEY = "version"
     private const val CALL_PUSH_CHANNEL_VERSION = 2
     private const val CALL_NOTIFY_ID = 2000001
+    private const val CALL_FALLBACK_NOTIFY_ID = 2000002
 
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -224,8 +225,61 @@ object MessageNotifier {
         NotificationManagerCompat.from(context).notify(CALL_NOTIFY_ID, notification)
     }
 
+    @SuppressLint("MissingPermission")
+    fun notifyIncomingCallPush(
+        context: Context,
+        callId: String,
+        conversationId: Long,
+        video: Boolean,
+        peerName: String,
+        fromUid: Int
+    ) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        ensureChannel(context)
+        val uri = android.net.Uri.parse(
+            "mm://open?conversation_id=$conversationId&call_id=$callId&action=incoming"
+        )
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP
+            data = uri
+            putExtra("conversation_id", conversationId)
+            putExtra("call_id", callId)
+            putExtra("call_incoming", true)
+            putExtra("from_uid", fromUid)
+        }
+        val pending = PendingIntent.getActivity(
+            context,
+            CALL_NOTIFY_ID,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val title = if (video) "视频通话邀请" else "语音通话邀请"
+        val notification = NotificationCompat.Builder(context, CALL_PUSH_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(title)
+            .setContentText("$peerName 正在呼叫…")
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setCategory(NotificationCompat.CATEGORY_CALL)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setOngoing(true)
+            .setAutoCancel(false)
+            .setContentIntent(pending)
+            .setFullScreenIntent(pending, true)
+            .build()
+        NotificationManagerCompat.from(context).notify(CALL_NOTIFY_ID, notification)
+    }
+
     fun cancelIncomingCall(context: Context) {
-        NotificationManagerCompat.from(context).cancel(CALL_NOTIFY_ID)
+        val manager = NotificationManagerCompat.from(context)
+        manager.cancel(CALL_NOTIFY_ID)
+        manager.cancel(CALL_FALLBACK_NOTIFY_ID)
     }
 
     private fun preview(message: Message): String = when (message.type) {

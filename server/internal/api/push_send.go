@@ -241,13 +241,34 @@ func (a *App) nativeCallPushToUser(uid int, title, body string, data map[string]
 
 func (a *App) sendHuaweiCallPush(tokens []string, title, body string, data map[string]string) error {
 	click := huaweiClickAction(data)
+	encoded, _ := json.Marshal(data)
+
+	// 数据消息：应用在后台时由 HmsMessageService 接收，本地发全屏来电通知并响铃。
+	dataMessage := map[string]any{
+		"android": map[string]any{
+			"collapse_key": -1,
+			"urgency":      "HIGH",
+			"category":     "VOIP",
+			"ttl":          "60s",
+		},
+		"token": tokens,
+	}
+	if len(data) > 0 {
+		dataMessage["data"] = string(encoded)
+	}
+	dataErr := a.postHuaweiMessage(dataMessage, len(tokens))
+	if dataErr != nil {
+		log.Printf("[huawei-push] call data uid-tokens=%d err=%v", len(tokens), dataErr)
+	}
+
+	// 通知消息兜底：应用进程不在时由华为展示通知，避免完全错过来电。
 	notification := map[string]any{
 		"title":                   title,
 		"body":                    body,
 		"foreground_show":         false,
 		"channel_id":              "mm_calls_push",
 		"click_action":            click,
-		"notify_id":               2000001,
+		"notify_id":               2000002,
 		"visibility":              "PUBLIC",
 		"default_sound":           true,
 		"default_vibrate_timings": true,
@@ -270,7 +291,6 @@ func (a *App) sendHuaweiCallPush(tokens []string, title, body string, data map[s
 		"token": tokens,
 	}
 	if len(data) > 0 {
-		encoded, _ := json.Marshal(data)
 		message["data"] = string(encoded)
 	}
 	return a.postHuaweiMessage(message, len(tokens))

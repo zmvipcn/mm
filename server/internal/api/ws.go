@@ -129,6 +129,10 @@ func (a *App) ServeWS(c *gin.Context) {
 					"conversation_id": strconv.FormatInt(signal.ConversationID, 10),
 					"media":           signal.Media,
 					"from_uid":        strconv.Itoa(uid),
+					"from_name":       fromName,
+					"from_avatar":     meta.FromAvatar,
+					"title":           title,
+					"body":            body,
 				}
 				go a.nativeCallPushToUser(signal.TargetUID, title, body, data)
 				if a.Hub.IsOnline(signal.TargetUID) {

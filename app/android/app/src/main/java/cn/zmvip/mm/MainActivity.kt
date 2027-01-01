@@ -59,6 +59,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         MessageNotifier.ensureChannel(this)
         requestNotificationPermission()
+        applyIncomingCallIntent(intent)
         handleConversationIntent(intent)
         setContent {
             MMTheme {
@@ -80,7 +81,16 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        applyIncomingCallIntent(intent)
         handleConversationIntent(intent)
+    }
+
+    private fun applyIncomingCallIntent(intent: Intent?) {
+        val incoming = intent?.getBooleanExtra("call_incoming", false) == true ||
+            (intent?.data?.scheme == "mm" && intent.data?.getQueryParameter("action") == "incoming")
+        if (!incoming || Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1) return
+        setShowWhenLocked(true)
+        setTurnScreenOn(true)
     }
 
     private fun handleConversationIntent(intent: Intent?) {
