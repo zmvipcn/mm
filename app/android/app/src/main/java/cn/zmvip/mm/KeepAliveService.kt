@@ -21,7 +21,7 @@ class KeepAliveService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         startForeground(NOTIFY_ID, buildNotification())
-        return START_NOT_STICKY
+        return START_STICKY
     }
 
     private fun buildNotification(): Notification {

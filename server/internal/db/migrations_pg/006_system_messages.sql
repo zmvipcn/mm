@@ -81,9 +81,3 @@ DROP TRIGGER IF EXISTS trg_system_push_rules_updated ON system_push_rules;
 CREATE TRIGGER trg_system_push_rules_updated BEFORE UPDATE ON system_push_rules FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 DROP TRIGGER IF EXISTS trg_system_webhook_targets_updated ON system_webhook_targets;
 CREATE TRIGGER trg_system_webhook_targets_updated BEFORE UPDATE ON system_webhook_targets FOR EACH ROW EXECUTE FUNCTION set_updated_at();
-
-INSERT INTO system_push_endpoints (account_id, name, slug, description)
-SELECT a.id, '888 项目', '888', '接收 888 项目的系统消息推送'
-FROM subscription_accounts a
-WHERE a.type = 'system'
-  AND NOT EXISTS (SELECT 1 FROM system_push_endpoints e WHERE e.slug = '888');

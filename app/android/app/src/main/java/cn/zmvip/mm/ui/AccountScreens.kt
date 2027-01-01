@@ -126,14 +126,23 @@ private fun NotificationSettingsScreen(onBack: () -> Unit) {
 
     fun openBatterySettings() {
         runCatching {
-            context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-        }.onFailure {
             context.startActivity(
                 Intent(
-                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
                     Uri.parse("package:${context.packageName}")
                 )
             )
+        }.onFailure {
+            runCatching {
+                context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+            }.onFailure {
+                context.startActivity(
+                    Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:${context.packageName}")
+                    )
+                )
+            }
         }
     }
 
@@ -181,7 +190,7 @@ private fun NotificationSettingsScreen(onBack: () -> Unit) {
                         batteryIgnored
                     )
                     Text(
-                        "当前版本仅在前台显示新消息通知；后台推送需要后续接入厂商通道后生效。",
+                        "后台消息已接入厂商推送；语音/视频来电需要允许 MM 在后台运行，建议点击下方“电池设置”设为不限制，并在系统“应用启动管理”中允许自启动和后台活动。",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 11.5.sp,
                         modifier = Modifier.padding(top = 10.dp)

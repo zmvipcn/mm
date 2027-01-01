@@ -43,22 +43,27 @@ func (h *Hub) Add(c *Client) {
 		h.clients[c.UID] = make(map[*Client]bool)
 	}
 	h.clients[c.UID][c] = true
+	count := len(h.clients[c.UID])
 	h.mu.Unlock()
+	log.Printf("ws add uid=%d clients=%d", c.UID, count)
 	h.Cache.SetOnline(context.Background(), c.UID)
 }
 
 func (h *Hub) Remove(c *Client) bool {
 	h.mu.Lock()
 	online := false
+	remaining := 0
 	if set, ok := h.clients[c.UID]; ok {
 		delete(set, c)
-		if len(set) > 0 {
+		remaining = len(set)
+		if remaining > 0 {
 			online = true
 		} else {
 			delete(h.clients, c.UID)
 		}
 	}
 	h.mu.Unlock()
+	log.Printf("ws remove uid=%d remaining=%d", c.UID, remaining)
 	if !online {
 		h.Cache.SetOffline(context.Background(), c.UID)
 	}

@@ -258,6 +258,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         MessageNotifier.clearAll(getApplication())
         MessageNotifier.cancelIncomingCall(getApplication())
         if (user == null) return
+        KeepAliveService.start(getApplication())
         callManager.startLocal()
         active?.takeIf { !it.isGroup && !it.isSubscription }?.let { conversation ->
             directPeerUid(conversation)?.let { startLocalPresence(it) }
