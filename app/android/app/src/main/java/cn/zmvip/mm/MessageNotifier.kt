@@ -13,6 +13,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import cn.zmvip.mm.call.IncomingCall
 import cn.zmvip.mm.data.Conversation
 import cn.zmvip.mm.data.Message
 
@@ -20,6 +21,9 @@ object MessageNotifier {
     private const val CHANNEL_ID = "mm_messages"
     private const val CHANNEL_NAME = "聊天消息"
     private const val GROUP_KEY = "mm_messages"
+    private const val CALL_CHANNEL_ID = "mm_calls"
+    private const val CALL_CHANNEL_NAME = "语音视频来电"
+    private const val CALL_NOTIFY_ID = 2000001
 
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -107,6 +111,65 @@ object MessageNotifier {
 
     fun clearAll(context: Context) {
         NotificationManagerCompat.from(context).cancelAll()
+    }
+
+    private fun ensureCallChannel(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        if (manager.getNotificationChannel(CALL_CHANNEL_ID) != null) return
+        val channel = NotificationChannel(
+            CALL_CHANNEL_ID,
+            CALL_CHANNEL_NAME,
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = "语音或视频通话来电提醒"
+            enableVibration(true)
+            setShowBadge(false)
+            setSound(null, null)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        }
+        manager.createNotificationChannel(channel)
+    }
+
+    @SuppressLint("MissingPermission")
+    fun notifyIncomingCall(context: Context, call: IncomingCall) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        ensureCallChannel(context)
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra("conversation_id", call.conversationId)
+        }
+        val pending = PendingIntent.getActivity(
+            context,
+            CALL_NOTIFY_ID,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val title = if (call.video) "视频通话邀请" else "语音通话邀请"
+        val notification = NotificationCompat.Builder(context, CALL_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(title)
+            .setContentText("${call.peerName} 正在呼叫…")
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_CALL)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setOngoing(true)
+            .setAutoCancel(false)
+            .setFullScreenIntent(pending, true)
+            .setContentIntent(pending)
+            .build()
+        NotificationManagerCompat.from(context).notify(CALL_NOTIFY_ID, notification)
+    }
+
+    fun cancelIncomingCall(context: Context) {
+        NotificationManagerCompat.from(context).cancel(CALL_NOTIFY_ID)
     }
 
     private fun preview(message: Message): String = when (message.type) {

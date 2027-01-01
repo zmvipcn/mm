@@ -374,7 +374,7 @@ func (a *App) AdminDeleteUser(c *gin.Context) {
 		return
 	}
 	defer tx.Rollback()
-	if _, err := tx.Exec("INSERT IGNORE INTO uid_free (uid) VALUES (?)", uid); err != nil {
+	if _, err := tx.Exec("INSERT INTO uid_free (uid) VALUES (?) ON CONFLICT (uid) DO NOTHING", uid); err != nil {
 		util.ServerError(c, "删除用户失败")
 		return
 	}

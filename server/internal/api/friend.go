@@ -117,7 +117,7 @@ func (a *App) SendFriendRequest(c *gin.Context) {
 		msg = string([]rune(msg)[:100])
 	}
 	_, err = a.DB.Exec(`INSERT INTO friend_requests (from_uid, to_uid, message, status) VALUES (?, ?, ?, 'pending')
-		ON DUPLICATE KEY UPDATE message = VALUES(message), status = 'pending', created_at = NOW()`,
+		ON CONFLICT (from_uid, to_uid) DO UPDATE SET message = EXCLUDED.message, status = 'pending', created_at = NOW()`,
 		currentUID(c), req.ToUID, msg)
 	if err != nil {
 		util.ServerError(c, "发送好友申请失败")
@@ -167,7 +167,7 @@ func (a *App) acceptFriendRequest(id int64, uid int) error {
 		return err
 	}
 	if _, err := tx.Exec(`INSERT INTO friendships (user_uid, friend_uid) VALUES (?, ?), (?, ?)
-		ON DUPLICATE KEY UPDATE created_at = created_at`, fromUID, toUID, toUID, fromUID); err != nil {
+		ON CONFLICT (user_uid, friend_uid) DO NOTHING`, fromUID, toUID, toUID, fromUID); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {

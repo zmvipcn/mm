@@ -9,6 +9,7 @@ import android.provider.OpenableColumns
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import cn.zmvip.mm.call.CallManager
@@ -207,6 +208,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         MessageNotifier.ensureChannel(app)
+        viewModelScope.launch {
+            snapshotFlow { callManager.incoming.value }.collect { inc ->
+                if (inc != null && !appInForeground) {
+                    MessageNotifier.notifyIncomingCall(getApplication(), inc)
+                } else {
+                    MessageNotifier.cancelIncomingCall(getApplication())
+                }
+            }
+        }
         runCatching { connectivityManager?.registerDefaultNetworkCallback(networkCallback) }
         refreshAccounts()
         val savedToken = store.token
@@ -230,6 +240,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun startOnline() {
+        KeepAliveService.start(getApplication())
         connectWs()
         callManager.startLocal()
         startConversationPolling()
@@ -244,6 +255,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun onAppForeground() {
         appInForeground = true
+        MessageNotifier.cancelIncomingCall(getApplication())
         if (user == null) return
         callManager.startLocal()
         active?.takeIf { !it.isGroup && !it.isSubscription }?.let { conversation ->
@@ -274,6 +286,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         conversationPollJob?.cancel()
         conversationPollJob = null
         stopLocalPresence()
+        callManager.incoming.value?.let { MessageNotifier.notifyIncomingCall(getApplication(), it) }
     }
 
     private fun directPeerUid(conversation: Conversation): Int? =
@@ -356,6 +369,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 refreshRequests()
                 refreshAccountBindings()
                 refreshMiniApps()
+                KeepAliveService.start(getApplication())
                 connectWs()
                 startConversationPolling()
             } catch (e: Exception) {
@@ -387,6 +401,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 refreshRequests()
                 refreshAccountBindings()
                 refreshMiniApps()
+                KeepAliveService.start(getApplication())
                 connectWs()
                 startConversationPolling()
             } catch (e: Exception) {
@@ -401,9 +416,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             repo.logout()
             disconnectWs()
+            KeepAliveService.stop(getApplication())
             conversationPollJob?.cancel()
             pendingConversationId = 0L
             MessageNotifier.clearAll(getApplication())
+            AppBadge.update(getApplication(), 0)
             store.logoutActive()
             user = null
             showLoginScreen = false
@@ -454,6 +471,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 resetChatData()
                 resetUpdateState()
                 MessageNotifier.clearAll(getApplication())
+                AppBadge.update(getApplication(), 0)
                 applyCachedHome(me.user.uid)
                 refreshAccounts()
                 refreshConversations()
@@ -461,6 +479,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 refreshRequests()
                 refreshAccountBindings()
                 refreshMiniApps()
+                KeepAliveService.start(getApplication())
                 connectWs()
                 startConversationPolling()
             } catch (e: Exception) {
@@ -740,9 +759,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun clearLocalSession() {
         disconnectWs()
+        KeepAliveService.stop(getApplication())
         conversationPollJob?.cancel()
         pendingConversationId = 0L
         MessageNotifier.clearAll(getApplication())
+        AppBadge.update(getApplication(), 0)
         store.logoutActive()
         user = null
         showLoginScreen = false
@@ -797,6 +818,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     val updated = it.sortedByDescending { c -> c.updatedAt ?: "" }
                     conversations = updated
                     cacheConversations()
+                    syncBadge()
                     MessageNotifier.cancelForRead(getApplication(), conversations)
                     if (!wsConnected) {
                         updated.forEach { conv ->
@@ -820,6 +842,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 .onFailure { if (it is ApiException && it.code == 401) clearLocalSession() }
         }
+    }
+
+    private fun syncBadge() {
+        AppBadge.update(getApplication(), conversations.sumOf { it.unreadCount })
     }
 
     private fun startConversationPolling() {
@@ -966,6 +992,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     if (it.id == conversation.id) it.copy(unreadCount = 0) else it
                 }
                 cacheConversations()
+                syncBadge()
                 loaded.lastOrNull()?.let { repo.markRead(conversation.id, it.id) }
             } catch (e: Exception) {
                 if (active?.id == conversation.id) {
@@ -1549,6 +1576,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             } else conv
         }.sortedByDescending { it.updatedAt ?: "" }
         cacheConversations()
+        syncBadge()
         if (conversations.none { it.id == msg.conversationId }) refreshConversations()
         if (appInForeground && !fromMe && msg.senderUid != user?.uid && !viewingActive) {
             val conversation = conversations.firstOrNull { it.id == msg.conversationId }
@@ -1736,6 +1764,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     override fun onCleared() {
         runCatching { connectivityManager?.unregisterNetworkCallback(networkCallback) }
         disconnectWs()
+        KeepAliveService.stop(getApplication())
         callManager.dispose()
         super.onCleared()
     }

@@ -328,7 +328,7 @@ func (a *App) AddGroupMembers(c *gin.Context) {
 		if _, err := a.userByUID(uid); err != nil {
 			continue
 		}
-		res, err := a.DB.Exec("INSERT IGNORE INTO conversation_members (conversation_id, user_uid, role) VALUES (?, ?, 'member')", id, uid)
+		res, err := a.DB.Exec("INSERT INTO conversation_members (conversation_id, user_uid, role) VALUES (?, ?, 'member') ON CONFLICT (conversation_id, user_uid) DO NOTHING", id, uid)
 		if err == nil {
 			if n, _ := res.RowsAffected(); n > 0 {
 				added = append(added, uid)
