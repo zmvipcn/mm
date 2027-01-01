@@ -27,6 +27,9 @@ object MessageNotifier {
     private const val CALL_CHANNEL_NAME = "语音视频来电"
     private const val CALL_PUSH_CHANNEL_ID = "mm_calls_push"
     private const val CALL_PUSH_CHANNEL_NAME = "语音视频来电推送"
+    private const val CALL_PUSH_PREFS = "mm_call_push_channel"
+    private const val CALL_PUSH_VERSION_KEY = "version"
+    private const val CALL_PUSH_CHANNEL_VERSION = 2
     private const val CALL_NOTIFY_ID = 2000001
 
     fun ensureChannel(context: Context) {
@@ -140,9 +143,17 @@ object MessageNotifier {
     private fun ensureCallPushChannel(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
-        if (manager.getNotificationChannel(CALL_PUSH_CHANNEL_ID) != null) return
-        val soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
-            ?: android.provider.Settings.System.DEFAULT_RINGTONE_URI
+        val prefs = context.getSharedPreferences(CALL_PUSH_PREFS, Context.MODE_PRIVATE)
+        val channelVersion = prefs.getInt(CALL_PUSH_VERSION_KEY, 0)
+        if (channelVersion >= CALL_PUSH_CHANNEL_VERSION &&
+            manager.getNotificationChannel(CALL_PUSH_CHANNEL_ID) != null
+        ) {
+            return
+        }
+        if (manager.getNotificationChannel(CALL_PUSH_CHANNEL_ID) != null) {
+            manager.deleteNotificationChannel(CALL_PUSH_CHANNEL_ID)
+        }
+        val soundUri = resolveCallRingtoneUri(context)
         val attrs = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
@@ -160,6 +171,20 @@ object MessageNotifier {
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
         manager.createNotificationChannel(channel)
+        prefs.edit().putInt(CALL_PUSH_VERSION_KEY, CALL_PUSH_CHANNEL_VERSION).apply()
+    }
+
+    private fun resolveCallRingtoneUri(context: Context): android.net.Uri {
+        val ringtone = runCatching {
+            RingtoneManager.getActualDefaultRingtoneUri(context, RingtoneManager.TYPE_RINGTONE)
+        }.getOrNull()
+        if (ringtone != null) return ringtone
+        val notification = runCatching {
+            RingtoneManager.getActualDefaultRingtoneUri(context, RingtoneManager.TYPE_NOTIFICATION)
+        }.getOrNull()
+        if (notification != null) return notification
+        return RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+            ?: android.provider.Settings.System.DEFAULT_NOTIFICATION_URI
     }
 
     @SuppressLint("MissingPermission")
