@@ -255,6 +255,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun onAppForeground() {
         appInForeground = true
+        MessageNotifier.clearAll(getApplication())
         MessageNotifier.cancelIncomingCall(getApplication())
         if (user == null) return
         callManager.startLocal()
@@ -845,7 +846,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun syncBadge() {
-        AppBadge.update(getApplication(), conversations.sumOf { it.unreadCount })
+        val total = conversations.sumOf { it.unreadCount }
+        if (total <= 0) MessageNotifier.clearAll(getApplication())
+        AppBadge.update(getApplication(), total)
     }
 
     private fun startConversationPolling() {
@@ -961,7 +964,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun openConversation(conversation: Conversation) {
-        MessageNotifier.cancel(getApplication(), conversation.id)
+        MessageNotifier.clearAll(getApplication())
         active = conversation
         if (!conversation.isGroup && !conversation.isSubscription) {
             directPeerUid(conversation)?.let { startLocalPresence(it) } ?: stopLocalPresence()

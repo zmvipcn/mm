@@ -181,10 +181,6 @@ func (a *App) sendHuaweiPushBatch(tokens []string, title, body string, data map[
 				"foreground_show": false,
 				"channel_id":      "mm_messages",
 				"click_action":    map[string]any{"type": 3},
-				"badge": map[string]any{
-					"add_num": 1,
-					"class":   "cn.zmvip.mm.MainActivity",
-				},
 			},
 		},
 		"token": tokens,
