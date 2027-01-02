@@ -25,7 +25,7 @@ object MessageNotifier {
     private const val GROUP_KEY = "mm_messages"
     private const val CALL_CHANNEL_ID = "mm_calls"
     private const val CALL_CHANNEL_NAME = "语音视频来电"
-    private const val CALL_PUSH_CHANNEL_ID = "mm_calls_push"
+    private const val CALL_PUSH_CHANNEL_ID = "mm_calls_push_v2"
     private const val CALL_PUSH_CHANNEL_NAME = "语音视频来电推送"
     private const val CALL_PUSH_PREFS = "mm_call_push_channel"
     private const val CALL_PUSH_VERSION_KEY = "version"
@@ -275,7 +275,7 @@ object MessageNotifier {
             .setContentIntent(pending)
             .setFullScreenIntent(pending, true)
             .build()
-        NotificationManagerCompat.from(context).notify(CALL_NOTIFY_ID, notification)
+        NotificationManagerCompat.from(context).notify(CALL_FALLBACK_NOTIFY_ID, notification)
     }
 
     @SuppressLint("MissingPermission")

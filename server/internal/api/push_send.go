@@ -266,7 +266,7 @@ func (a *App) sendHuaweiCallPush(tokens []string, title, body string, data map[s
 		"title":                   title,
 		"body":                    body,
 		"foreground_show":         false,
-		"channel_id":              "mm_calls_push",
+		"channel_id":              "mm_calls_push_v2",
 		"click_action":            click,
 		"notify_id":               2000002,
 		"visibility":              "PUBLIC",
