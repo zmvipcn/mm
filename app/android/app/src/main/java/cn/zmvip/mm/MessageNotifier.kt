@@ -29,7 +29,7 @@ object MessageNotifier {
     private const val CALL_PUSH_CHANNEL_NAME = "语音视频来电推送"
     private const val CALL_PUSH_PREFS = "mm_call_push_channel"
     private const val CALL_PUSH_VERSION_KEY = "version"
-    private const val CALL_PUSH_CHANNEL_VERSION = 5
+    private const val CALL_PUSH_CHANNEL_VERSION = 6
     private const val CALL_NOTIFY_ID = 2000001
     private const val CALL_FALLBACK_NOTIFY_ID = 2000002
 
@@ -182,7 +182,10 @@ object MessageNotifier {
 
     private fun resolveCallRingtoneUri(context: Context): android.net.Uri {
         runCatching {
-            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+            RingtoneManager.getActualDefaultRingtoneUri(context, RingtoneManager.TYPE_RINGTONE)
+        }.getOrNull()?.let { return it }
+        runCatching {
+            android.provider.Settings.System.DEFAULT_RINGTONE_URI
         }.getOrNull()?.let { return it }
         return android.provider.Settings.System.DEFAULT_NOTIFICATION_URI
     }

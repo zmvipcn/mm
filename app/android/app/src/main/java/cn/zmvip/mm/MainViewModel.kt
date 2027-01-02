@@ -191,7 +191,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var localPresenceJob: Job? = null
     private var localPresenceUid = 0
     private var appInForeground = false
-    private var deviceDiagReported = false
+    private var lastDeviceState: String? = null
     private var pendingConversationId = 0L
     private var ws: WebSocket? = null
     private var heartbeatJob: Job? = null
@@ -290,9 +290,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         refreshSubscriptions()
         refreshRequests()
         startConversationPolling()
-        if (!deviceDiagReported) {
-            deviceDiagReported = true
-            reportDeviceDiag()
+        val deviceState = MessageNotifier.deviceState(getApplication())
+        if (deviceState != lastDeviceState) {
+            lastDeviceState = deviceState
+            reportDeviceDiag(deviceState)
         }
         active?.let { conversation ->
             messages.lastOrNull()?.let { last ->
@@ -301,14 +302,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun reportDeviceDiag() {
+    private fun reportDeviceDiag(state: String) {
         viewModelScope.launch {
             delay(1_500)
             if (ApiClient.token.isNullOrBlank()) return@launch
             runCatching {
                 ApiClient.post<Unit>(
                     "/push/huawei/diag",
-                    mapOf("message" to MessageNotifier.deviceState(getApplication()))
+                    mapOf("message" to state)
                 )
             }
         }

@@ -76,7 +76,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        HmsPushService.stopRingtone()
+        MessageNotifier.ensureChannel(this)
         vm.onAppForeground()
     }
 
