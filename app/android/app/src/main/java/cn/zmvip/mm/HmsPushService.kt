@@ -18,6 +18,28 @@ class HmsPushService : HmsMessageService() {
         val data = runCatching { message.dataOfMap }.getOrNull().orEmpty()
         val type = data["type"].orEmpty()
         report("push_rx type=$type")
+        if (type == "call_invite") {
+            val callId = data["call_id"].orEmpty()
+            if (callId.isBlank()) return
+            val conversationId = data["conversation_id"]?.toLongOrNull() ?: 0L
+            val video = data["media"] == "video"
+            val fromName = data["from_name"].orEmpty().ifBlank { "MM 用户" }
+            val fromUid = data["from_uid"]?.toIntOrNull() ?: 0
+            runCatching {
+                MessageNotifier.notifyIncomingCallPush(
+                    this,
+                    callId,
+                    conversationId,
+                    video,
+                    fromName,
+                    fromUid
+                )
+            }.onSuccess {
+                report("call_push_shown call=$callId")
+            }.onFailure {
+                report("call_push_fail ${it.message}")
+            }
+        }
     }
 
     override fun onNewToken(token: String?) {

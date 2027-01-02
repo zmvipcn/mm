@@ -126,27 +126,28 @@ fun MainScreen(vm: MainViewModel, onOpenUrl: (String) -> Unit) {
     var showAbout by rememberSaveable { mutableStateOf(false) }
     var showWallet by rememberSaveable { mutableStateOf(false) }
     var showMiniApps by rememberSaveable { mutableStateOf(false) }
+    var drawerOpen by rememberSaveable { mutableStateOf(false) }
     var discoverApp by remember { mutableStateOf<MiniApp?>(null) }
     val unread = vm.conversations.sumOf { it.unreadCount }
 
     if (showPersonalCenter) {
-        PersonalCenterScreen(vm, onBack = { showPersonalCenter = false })
+        PersonalCenterScreen(vm, onBack = { showPersonalCenter = false; drawerOpen = true })
         return
     }
     if (showSettings) {
-        SettingsScreen(vm, onBack = { showSettings = false })
+        SettingsScreen(vm, onBack = { showSettings = false; drawerOpen = true })
         return
     }
     if (showAbout) {
-        AboutScreen(vm, onBack = { showAbout = false })
+        AboutScreen(vm, onBack = { showAbout = false; drawerOpen = true })
         return
     }
     if (showWallet) {
-        WalletScreen(vm, onBack = { showWallet = false })
+        WalletScreen(vm, onBack = { showWallet = false; drawerOpen = true })
         return
     }
     if (showMiniApps) {
-        MiniAppsScreen(vm, onBack = { showMiniApps = false })
+        MiniAppsScreen(vm, onBack = { showMiniApps = false; drawerOpen = true })
         return
     }
     val openedDiscoverApp = discoverApp
@@ -155,7 +156,6 @@ fun MainScreen(vm: MainViewModel, onOpenUrl: (String) -> Unit) {
         return
     }
 
-    var drawerOpen by rememberSaveable { mutableStateOf(false) }
     var showBindAccount by remember { mutableStateOf(false) }
     var showBindingsManager by remember { mutableStateOf(false) }
     val openThresholdPx = with(LocalDensity.current) { 48.dp.toPx() }
