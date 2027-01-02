@@ -29,7 +29,7 @@ object MessageNotifier {
     private const val CALL_PUSH_CHANNEL_NAME = "语音视频来电推送"
     private const val CALL_PUSH_PREFS = "mm_call_push_channel"
     private const val CALL_PUSH_VERSION_KEY = "version"
-    private const val CALL_PUSH_CHANNEL_VERSION = 3
+    private const val CALL_PUSH_CHANNEL_VERSION = 5
     private const val CALL_NOTIFY_ID = 2000001
     private const val CALL_FALLBACK_NOTIFY_ID = 2000002
 
@@ -146,12 +146,14 @@ object MessageNotifier {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         val prefs = context.getSharedPreferences(CALL_PUSH_PREFS, Context.MODE_PRIVATE)
         val channelVersion = prefs.getInt(CALL_PUSH_VERSION_KEY, 0)
-        if (channelVersion >= CALL_PUSH_CHANNEL_VERSION &&
-            manager.getNotificationChannel(CALL_PUSH_CHANNEL_ID) != null
-        ) {
-            return
-        }
-        if (manager.getNotificationChannel(CALL_PUSH_CHANNEL_ID) != null) {
+        val existing = manager.getNotificationChannel(CALL_PUSH_CHANNEL_ID)
+        val policyGranted = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+            manager.isNotificationPolicyAccessGranted
+        val canBypassDnd = existing?.canBypassDnd() == true
+        val upToDate = channelVersion >= CALL_PUSH_CHANNEL_VERSION &&
+            existing != null && (!policyGranted || canBypassDnd)
+        if (upToDate) return
+        if (existing != null) {
             manager.deleteNotificationChannel(CALL_PUSH_CHANNEL_ID)
         }
         val soundUri = resolveCallRingtoneUri(context)
@@ -170,6 +172,9 @@ object MessageNotifier {
             vibrationPattern = longArrayOf(0, 1000, 800, 1000)
             setShowBadge(false)
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            if (policyGranted) {
+                runCatching { setBypassDnd(true) }
+            }
         }
         manager.createNotificationChannel(channel)
         prefs.edit().putInt(CALL_PUSH_VERSION_KEY, CALL_PUSH_CHANNEL_VERSION).apply()
@@ -278,8 +283,11 @@ object MessageNotifier {
             manager?.getNotificationChannel(CALL_PUSH_CHANNEL_ID)
         } else null
         val channelInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            "chImp=${channel?.importance},chSound=${channel?.sound},chVib=${channel?.shouldVibrate()}"
-        } else "chImp=-,chSound=-,chVib=-"
+            "chImp=${channel?.importance},chSound=${channel?.sound},chVib=${channel?.shouldVibrate()},canBypass=${channel?.canBypassDnd()}"
+        } else "chImp=-,chSound=-,chVib=-,canBypass=-"
+        val policyAccess = runCatching {
+            manager?.isNotificationPolicyAccessGranted
+        }.getOrNull()
         val dnd = runCatching { manager?.currentInterruptionFilter }.getOrNull()
         val audio = context.getSystemService(android.media.AudioManager::class.java)
         val ringer = runCatching { audio?.ringerMode }.getOrNull()
@@ -287,7 +295,7 @@ object MessageNotifier {
         val batt = runCatching {
             power?.isIgnoringBatteryOptimizations(context.packageName)
         }.getOrNull()
-        return "dev notif=${nm.areNotificationsEnabled()} $channelInfo ringer=$ringer dnd=$dnd batt=$batt"
+        return "dev notif=${nm.areNotificationsEnabled()} $channelInfo policy=$policyAccess ringer=$ringer dnd=$dnd batt=$batt"
     }
 
     fun cancelIncomingCall(context: Context) {

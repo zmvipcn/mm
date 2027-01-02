@@ -165,6 +165,14 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+        val notificationManager = getSystemService(android.app.NotificationManager::class.java)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+            notificationManager != null && !notificationManager.isNotificationPolicyAccessGranted
+        ) {
+            runCatching {
+                startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+            }
+        }
     }
 }
 
