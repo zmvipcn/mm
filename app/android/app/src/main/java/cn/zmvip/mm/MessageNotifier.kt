@@ -12,6 +12,8 @@ import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -279,6 +281,15 @@ object MessageNotifier {
         val manager = NotificationManagerCompat.from(context)
         manager.cancel(CALL_FALLBACK_NOTIFY_ID)
         manager.notify(CALL_RING_NOTIFY_ID, notification)
+        val appContext = context.applicationContext
+        val handler = Handler(Looper.getMainLooper())
+        for (delay in longArrayOf(0L, 800L, 2_000L, 4_000L, 8_000L)) {
+            handler.postDelayed({
+                runCatching {
+                    NotificationManagerCompat.from(appContext).cancel(CALL_FALLBACK_NOTIFY_ID)
+                }
+            }, delay)
+        }
     }
 
     @SuppressLint("MissingPermission")

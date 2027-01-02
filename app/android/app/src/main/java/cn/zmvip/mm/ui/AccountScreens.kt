@@ -1,13 +1,18 @@
 package cn.zmvip.mm.ui
 
+import android.Manifest
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -325,15 +330,278 @@ private fun vendorGuide(manufacturer: String): List<String> {
 }
 
 @Composable
+private fun PermissionSettingsScreen(onBack: () -> Unit) {
+    BackHandler(onBack = onBack)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var refresh by remember { mutableStateOf(0) }
+    val manufacturer = Build.MANUFACTURER.orEmpty()
+
+    fun openIntent(intent: Intent) {
+        runCatching { context.startActivity(intent) }.onFailure {
+            Toast.makeText(context, "无法打开系统设置", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun openAppDetails() {
+        openIntent(
+            Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:${context.packageName}")
+            )
+        )
+    }
+
+    val runtimeLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { refresh += 1 }
+
+    fun runtimeMissing(): Array<String> {
+        val list = mutableListOf<String>()
+        fun add(permission: String, minSdk: Int = 0, maxSdk: Int = Int.MAX_VALUE) {
+            if (Build.VERSION.SDK_INT < minSdk || Build.VERSION.SDK_INT > maxSdk) return
+            if (ContextCompat.checkSelfPermission(context, permission) !=
+                PackageManager.PERMISSION_GRANTED
+            ) {
+                list.add(permission)
+            }
+        }
+        add(Manifest.permission.CAMERA)
+        add(Manifest.permission.RECORD_AUDIO)
+        add(Manifest.permission.POST_NOTIFICATIONS, Build.VERSION_CODES.TIRAMISU)
+        add(Manifest.permission.BLUETOOTH_CONNECT, Build.VERSION_CODES.S)
+        add(Manifest.permission.READ_MEDIA_IMAGES, Build.VERSION_CODES.TIRAMISU)
+        add(Manifest.permission.READ_MEDIA_VIDEO, Build.VERSION_CODES.TIRAMISU)
+        add(Manifest.permission.READ_EXTERNAL_STORAGE, 0, Build.VERSION_CODES.S_V2)
+        return list.toTypedArray()
+    }
+
+    fun granted(permission: String): Boolean =
+        ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+
+    val notificationEnabled = remember(refresh) {
+        NotificationManagerCompat.from(context).areNotificationsEnabled()
+    }
+    val overlayGranted = remember(refresh) {
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(context)
+    }
+    val dndGranted = remember(refresh) {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+            manager?.isNotificationPolicyAccessGranted == true
+    }
+    val fullScreenGranted = remember(refresh) {
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE ||
+            NotificationManagerCompat.from(context).canUseFullScreenIntent()
+    }
+    val batteryIgnored = remember(refresh) {
+        (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)
+            ?.isIgnoringBatteryOptimizations(context.packageName) == true
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
+        ScreenTopBar("权限管理", onBack)
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surface
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text("特殊权限", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    PermissionRow(
+                        label = "通知权限",
+                        granted = notificationEnabled,
+                        hint = "接收消息和来电通知",
+                        onOpen = {
+                            openIntent(
+                                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                    .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                            )
+                        }
+                    )
+                    PermissionRow(
+                        label = "悬浮窗 / 后台弹出",
+                        granted = overlayGranted,
+                        hint = "锁屏或后台弹出接听界面",
+                        onOpen = {
+                            openIntent(
+                                Intent(
+                                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                    Uri.parse("package:${context.packageName}")
+                                )
+                            )
+                        }
+                    )
+                    PermissionRow(
+                        label = "勿扰访问权限",
+                        granted = dndGranted,
+                        hint = "勿扰模式下仍响铃提醒",
+                        onOpen = {
+                            openIntent(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+                        }
+                    )
+                    PermissionRow(
+                        label = "全屏通知",
+                        granted = fullScreenGranted,
+                        hint = "来电时全屏显示接听界面",
+                        onOpen = {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                                openIntent(
+                                    Intent(
+                                        Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
+                                        Uri.parse("package:${context.packageName}")
+                                    )
+                                )
+                            } else {
+                                openAppDetails()
+                            }
+                        }
+                    )
+                    PermissionRow(
+                        label = "后台运行（电池优化）",
+                        granted = batteryIgnored,
+                        hint = "设为不限制以接收来电",
+                        onOpen = {
+                            openIntent(
+                                Intent(
+                                    Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                                    Uri.parse("package:${context.packageName}")
+                                )
+                            )
+                        }
+                    )
+                    PermissionRow(
+                        label = "后台弹出界面 / 自启动",
+                        granted = null,
+                        hint = "在应用信息中开启（${manufacturer.ifBlank { "系统" }}）",
+                        onOpen = { openAppDetails() }
+                    )
+                }
+            }
+
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surface
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text("应用权限", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    PermissionRow(
+                        label = "相机",
+                        granted = granted(Manifest.permission.CAMERA),
+                        hint = "视频通话和拍摄",
+                        onOpen = { runtimeLauncher.launch(arrayOf(Manifest.permission.CAMERA)) }
+                    )
+                    PermissionRow(
+                        label = "麦克风",
+                        granted = granted(Manifest.permission.RECORD_AUDIO),
+                        hint = "语音通话和语音消息",
+                        onOpen = { runtimeLauncher.launch(arrayOf(Manifest.permission.RECORD_AUDIO)) }
+                    )
+                    PermissionRow(
+                        label = "相册 / 存储",
+                        granted = granted(
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                Manifest.permission.READ_MEDIA_IMAGES
+                            } else {
+                                Manifest.permission.READ_EXTERNAL_STORAGE
+                            }
+                        ),
+                        hint = "发送图片和视频",
+                        onOpen = {
+                            val missing = runtimeMissing()
+                            if (missing.isEmpty()) openAppDetails() else runtimeLauncher.launch(missing)
+                        }
+                    )
+                    Button(
+                        onClick = {
+                            val missing = runtimeMissing()
+                            if (missing.isEmpty()) openAppDetails() else runtimeLauncher.launch(missing)
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 12.dp)
+                    ) {
+                        Text("一键申请未授权权限", fontSize = 12.5.sp)
+                    }
+                    TextButton(
+                        onClick = { refresh += 1 },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("重新检测", fontSize = 12.sp)
+                    }
+                }
+            }
+            Spacer(Modifier.height(20.dp))
+        }
+    }
+}
+
+@Composable
+private fun PermissionRow(
+    label: String,
+    granted: Boolean?,
+    hint: String,
+    onOpen: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onOpen() }
+            .padding(top = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                hint,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 11.sp
+            )
+        }
+        Text(
+            when (granted) {
+                true -> "已授权"
+                false -> "未授权"
+                null -> "去设置"
+            },
+            color = when (granted) {
+                true -> Color(0xFF059669)
+                false -> Color(0xFFDC2626)
+                null -> MaterialTheme.colorScheme.primary
+            },
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+    }
+}
+
+@Composable
 fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
     BackHandler(onBack = onBack)
     var confirmLogout by remember { mutableStateOf(false) }
     var confirmClearCache by remember { mutableStateOf(false) }
     var removeTarget by remember { mutableStateOf<SavedAccount?>(null) }
     var showNotificationSettings by rememberSaveable { mutableStateOf(false) }
+    var showPermissionSettings by rememberSaveable { mutableStateOf(false) }
 
     if (showNotificationSettings) {
         NotificationSettingsScreen(onBack = { showNotificationSettings = false })
+        return
+    }
+    if (showPermissionSettings) {
+        PermissionSettingsScreen(onBack = { showPermissionSettings = false })
         return
     }
 
@@ -433,6 +701,42 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                         Text("消息通知", fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
                         Text(
                             "通知权限、桌面角标与后台运行限制",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 11.5.sp
+                        )
+                    }
+                    Icon(
+                        Icons.Rounded.ChevronRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surface
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showPermissionSettings = true }
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Rounded.Lock,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(21.dp)
+                    )
+                    Spacer(Modifier.width(14.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("权限管理", fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "通知、悬浮窗、勿扰、全屏通知、电池与相机麦克风权限",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = 11.5.sp
                         )
