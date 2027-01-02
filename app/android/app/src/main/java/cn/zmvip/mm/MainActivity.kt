@@ -4,14 +4,18 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -48,8 +52,10 @@ import cn.zmvip.mm.ui.MainScreen
 
 class MainActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels()
-    private val notificationPermission =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    private val permissionsLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+            requestSpecialPermissions()
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
@@ -58,7 +64,7 @@ class MainActivity : ComponentActivity() {
         )
         super.onCreate(savedInstanceState)
         MessageNotifier.ensureChannel(this)
-        requestNotificationPermission()
+        requestStartupPermissions()
         applyIncomingCallIntent(intent)
         handleConversationIntent(intent)
         setContent {
@@ -107,12 +113,57 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun requestNotificationPermission() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
-            PackageManager.PERMISSION_GRANTED
+    private fun requestStartupPermissions() {
+        val missing = mutableListOf<String>()
+        fun add(permission: String, minSdk: Int = 0, maxSdk: Int = Int.MAX_VALUE) {
+            if (Build.VERSION.SDK_INT < minSdk || Build.VERSION.SDK_INT > maxSdk) return
+            if (ContextCompat.checkSelfPermission(this, permission) !=
+                PackageManager.PERMISSION_GRANTED
+            ) {
+                missing.add(permission)
+            }
+        }
+        add(Manifest.permission.CAMERA)
+        add(Manifest.permission.RECORD_AUDIO)
+        add(Manifest.permission.POST_NOTIFICATIONS, Build.VERSION_CODES.TIRAMISU)
+        add(Manifest.permission.BLUETOOTH_CONNECT, Build.VERSION_CODES.S)
+        add(Manifest.permission.READ_MEDIA_IMAGES, Build.VERSION_CODES.TIRAMISU)
+        add(Manifest.permission.READ_MEDIA_VIDEO, Build.VERSION_CODES.TIRAMISU)
+        add(
+            Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
+            Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+        )
+        add(Manifest.permission.READ_EXTERNAL_STORAGE, 0, Build.VERSION_CODES.S_V2)
+        if (missing.isEmpty()) {
+            requestSpecialPermissions()
+        } else {
+            permissionsLauncher.launch(missing.toTypedArray())
+        }
+    }
+
+    private fun requestSpecialPermissions() {
+        val power = getSystemService(PowerManager::class.java)
+        if (power != null && !power.isIgnoringBatteryOptimizations(packageName)) {
+            runCatching {
+                startActivity(
+                    Intent(
+                        Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                        Uri.parse("package:$packageName")
+                    )
+                )
+            }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+            !NotificationManagerCompat.from(this).canUseFullScreenIntent()
         ) {
-            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            runCatching {
+                startActivity(
+                    Intent(
+                        Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
+                        Uri.parse("package:$packageName")
+                    )
+                )
+            }
         }
     }
 }
