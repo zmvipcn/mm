@@ -20,6 +20,7 @@ class HmsPushService : HmsMessageService() {
         if (message == null) return
         val data = runCatching { message.dataOfMap }.getOrNull().orEmpty()
         val type = data["type"].orEmpty()
+        report("push_rx type=$type keys=${data.keys} hasCall=${data.containsKey("call_id")}")
         if (type != "call_invite") return
         val callId = data["call_id"].orEmpty()
         val conversationId = data["conversation_id"]?.toLongOrNull() ?: 0L

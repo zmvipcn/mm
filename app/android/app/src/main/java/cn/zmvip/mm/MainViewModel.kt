@@ -191,6 +191,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var localPresenceJob: Job? = null
     private var localPresenceUid = 0
     private var appInForeground = false
+    private var deviceDiagReported = false
     private var pendingConversationId = 0L
     private var ws: WebSocket? = null
     private var heartbeatJob: Job? = null
@@ -289,9 +290,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         refreshSubscriptions()
         refreshRequests()
         startConversationPolling()
+        if (!deviceDiagReported) {
+            deviceDiagReported = true
+            reportDeviceDiag()
+        }
         active?.let { conversation ->
             messages.lastOrNull()?.let { last ->
                 viewModelScope.launch { repo.markRead(conversation.id, last.id) }
+            }
+        }
+    }
+
+    private fun reportDeviceDiag() {
+        viewModelScope.launch {
+            delay(1_500)
+            if (ApiClient.token.isNullOrBlank()) return@launch
+            runCatching {
+                ApiClient.post<Unit>(
+                    "/push/huawei/diag",
+                    mapOf("message" to MessageNotifier.deviceState(getApplication()))
+                )
             }
         }
     }

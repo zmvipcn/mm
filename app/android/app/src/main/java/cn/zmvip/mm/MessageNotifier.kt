@@ -270,6 +270,26 @@ object MessageNotifier {
         NotificationManagerCompat.from(context).notify(CALL_NOTIFY_ID, notification)
     }
 
+    @SuppressLint("MissingPermission")
+    fun deviceState(context: Context): String {
+        val manager = context.getSystemService(android.app.NotificationManager::class.java)
+        val nm = NotificationManagerCompat.from(context)
+        val channel = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            manager?.getNotificationChannel(CALL_PUSH_CHANNEL_ID)
+        } else null
+        val channelInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            "chImp=${channel?.importance},chSound=${channel?.sound},chVib=${channel?.shouldVibrate()}"
+        } else "chImp=-,chSound=-,chVib=-"
+        val dnd = runCatching { manager?.currentInterruptionFilter }.getOrNull()
+        val audio = context.getSystemService(android.media.AudioManager::class.java)
+        val ringer = runCatching { audio?.ringerMode }.getOrNull()
+        val power = context.getSystemService(android.os.PowerManager::class.java)
+        val batt = runCatching {
+            power?.isIgnoringBatteryOptimizations(context.packageName)
+        }.getOrNull()
+        return "dev notif=${nm.areNotificationsEnabled()} $channelInfo ringer=$ringer dnd=$dnd batt=$batt"
+    }
+
     fun cancelIncomingCall(context: Context) {
         val manager = NotificationManagerCompat.from(context)
         manager.cancel(CALL_NOTIFY_ID)
