@@ -33,3 +33,10 @@
 2. `cd web && npm run typecheck && npm run build`；
 3. 同步 `web/dist` 并设置属主 `www:www`；
 4. 提升 `mini_apps` 中该小程序版本号（或入口加 `?v=`），在 APP「发现」验证。
+
+## 联机对战（1.1.0）
+
+- 数据表：`mini_gomoku_rooms`（迁移 `015_mini_gomoku_online.sql`）；
+- 接口：`/api/mini/gomoku/rooms/current|match|join|:id|:id/move|:id/leave|:id/rematch`；
+- 每步限时 30 秒，由服务端判定超时（当前行棋方判负）；
+- 前端通过 `MMChannel` 获取登录 Token，轮询房间状态同步棋盘与倒计时。

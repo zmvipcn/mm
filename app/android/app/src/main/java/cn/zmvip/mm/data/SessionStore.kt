@@ -73,6 +73,13 @@ class SessionStore(context: Context) {
         }
     }
 
+    fun chatAutoSyncDone(uid: Int): Boolean =
+        prefs.getBoolean("chat_auto_sync_$uid", false)
+
+    fun markChatAutoSyncDone(uid: Int) {
+        prefs.edit().putBoolean("chat_auto_sync_$uid", true).apply()
+    }
+
     fun logoutActive() {
         val uid = user()?.uid
         if (uid != null) {

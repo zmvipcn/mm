@@ -23,9 +23,35 @@ func (a *App) ListMessages(c *gin.Context) {
 	var clearedBefore int64
 	_ = a.DB.QueryRow("SELECT cleared_before_id FROM conversation_members WHERE conversation_id = ? AND user_uid = ?", convID, uid).Scan(&clearedBefore)
 	before, _ := strconv.ParseInt(c.Query("before_id"), 10, 64)
+	days := atoiDefault(c.Query("days"), 0)
 	limit := atoiDefault(c.Query("limit"), 30)
 	if limit <= 0 || limit > 100 {
 		limit = 30
+	}
+	if days > 0 && days <= 30 {
+		if limit < 1000 {
+			limit = 1000
+		}
+		rows, err := a.DB.Query(`SELECT m.id, m.conversation_id, m.sender_uid, COALESCE(u.nickname,'系统通知'), COALESCE(u.avatar,''), m.type, m.content, m.extra, m.created_at
+			FROM messages m LEFT JOIN users u ON u.uid = m.sender_uid
+			WHERE m.conversation_id = ? AND m.id > ? AND m.deleted = 0
+			  AND m.created_at >= NOW() - (? * INTERVAL '1 day')
+			ORDER BY m.id ASC LIMIT ?`, convID, clearedBefore, days, limit)
+		if err != nil {
+			util.ServerError(c, "读取消息失败")
+			return
+		}
+		defer rows.Close()
+		msgs := make([]model.Message, 0, 64)
+		for rows.Next() {
+			m, err := scanMessage(rows)
+			if err != nil {
+				continue
+			}
+			msgs = append(msgs, m)
+		}
+		util.OK(c, msgs)
+		return
 	}
 	var rows *sql.Rows
 	if before > 0 {

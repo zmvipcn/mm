@@ -167,6 +167,13 @@ func (a *App) Router() *gin.Engine {
 			auth.POST("/mini/signup/events/:id/register", a.SignupRegister)
 			auth.POST("/mini/signup/events/:id/cancel", a.SignupCancel)
 			auth.GET("/mini/signup/my", a.SignupMyRegistrations)
+			auth.GET("/mini/gomoku/rooms/current", a.MiniGomokuCurrent)
+			auth.POST("/mini/gomoku/rooms/match", a.MiniGomokuMatch)
+			auth.POST("/mini/gomoku/rooms/join", a.MiniGomokuJoin)
+			auth.GET("/mini/gomoku/rooms/:id", a.MiniGomokuState)
+			auth.POST("/mini/gomoku/rooms/:id/move", a.MiniGomokuMove)
+			auth.POST("/mini/gomoku/rooms/:id/leave", a.MiniGomokuLeave)
+			auth.POST("/mini/gomoku/rooms/:id/rematch", a.MiniGomokuRematch)
 
 			auth.POST("/upload", a.Upload)
 			auth.POST("/devices", a.RegisterDevice)

@@ -52,6 +52,13 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import java.net.URLEncoder
 
+data class ChatRecordItem(
+    val conversationId: Long,
+    val title: String,
+    val count: Int,
+    val bytes: Long
+)
+
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val store = SessionStore(app)
     private val repo = MmRepository(store)
@@ -165,6 +172,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var updateDownload by mutableStateOf(UpdateDownloadState())
         private set
     var cacheSizeBytes by mutableStateOf(0L)
+        private set
+    var chatSyncBusy by mutableStateOf(false)
+        private set
+    var chatRecords by mutableStateOf<List<ChatRecordItem>>(emptyList())
+        private set
+    var chatRecordsScanning by mutableStateOf(false)
         private set
     var wallet by mutableStateOf<Wallet?>(null)
         private set
@@ -994,10 +1007,80 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun clearLocalCache() {
         val uid = user?.uid ?: return
         conversationsCacheJob?.cancel()
+        viewModelScope.launch {
+            cache.clearNonMessages(uid)
+            cacheSizeBytes = cache.sizeBytes(uid)
+        }
+    }
+
+    fun scanChatRecords() {
+        val uid = user?.uid ?: return
+        chatRecordsScanning = true
+        viewModelScope.launch {
+            val stats = cache.messageStats(uid)
+            chatRecords = stats.map { stat ->
+                ChatRecordItem(
+                    conversationId = stat.conversationId,
+                    title = conversations.firstOrNull { it.id == stat.conversationId }?.title
+                        ?: "会话 #${stat.conversationId}",
+                    count = stat.count,
+                    bytes = stat.bytes
+                )
+            }
+            chatRecordsScanning = false
+        }
+    }
+
+    fun deleteChatRecords(conversationIds: List<Long>, onDone: (() -> Unit)? = null) {
+        val uid = user?.uid ?: return
+        if (conversationIds.isEmpty()) return
         messagesCacheJob?.cancel()
         viewModelScope.launch {
-            cache.clear(uid)
-            cacheSizeBytes = 0
+            store.markChatAutoSyncDone(uid)
+            cache.deleteMessages(uid, conversationIds)
+            if (conversationIds.contains(active?.id)) {
+                messages = emptyList()
+            }
+            cacheSizeBytes = cache.sizeBytes(uid)
+            val stats = cache.messageStats(uid)
+            chatRecords = stats.map { stat ->
+                ChatRecordItem(
+                    conversationId = stat.conversationId,
+                    title = conversations.firstOrNull { it.id == stat.conversationId }?.title
+                        ?: "会话 #${stat.conversationId}",
+                    count = stat.count,
+                    bytes = stat.bytes
+                )
+            }
+            onDone?.invoke()
+        }
+    }
+
+    fun syncChatHistory(password: String, onResult: (String) -> Unit) {
+        val uid = user?.uid ?: return
+        if (chatSyncBusy) return
+        chatSyncBusy = true
+        viewModelScope.launch {
+            var err: String? = null
+            var total = 0
+            try {
+                repo.verifyTradePassword(password)
+                conversations.forEach { conv ->
+                    val loaded = runCatching { repo.recentMessages(conv.id, 3) }.getOrNull() ?: return@forEach
+                    val existing = cache.loadMessages(uid, conv.id)
+                    val merged = (existing + loaded).associateBy { it.id }.values.sortedBy { it.id }
+                    val trimmed = if (merged.size > 500) merged.takeLast(500) else merged
+                    cache.saveMessages(uid, conv.id, trimmed)
+                    total += loaded.size
+                    if (active?.id == conv.id) messages = trimmed
+                }
+                cacheSizeBytes = cache.sizeBytes(uid)
+            } catch (e: Exception) {
+                err = friendly(e)
+            } finally {
+                chatSyncBusy = false
+            }
+            onResult(err ?: "已同步最近 3 天聊天记录，共 $total 条")
         }
     }
 
@@ -1014,27 +1097,36 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         chatLoading = true
         val uid = user?.uid
         viewModelScope.launch {
+            var cached = emptyList<Message>()
             if (uid != null) {
-                val cached = cache.loadMessages(uid, conversation.id)
+                cached = cache.loadMessages(uid, conversation.id)
                 if (active?.id == conversation.id && cached.isNotEmpty()) {
                     messages = cached
                     chatLoading = false
                 }
             }
             try {
-                val loaded = repo.messages(conversation.id)
-                if (active?.id != conversation.id) return@launch
-                messages = loaded
-                clearNetworkErrors()
-                cacheMessages(conversation.id, loaded)
-                val detail = runCatching { repo.conversation(conversation.id) }.getOrNull()
-                if (detail != null && active?.id == conversation.id) active = detail
-                conversations = conversations.map {
-                    if (it.id == conversation.id) it.copy(unreadCount = 0) else it
+                val shouldAutoSync = uid != null && cached.isEmpty() && !store.chatAutoSyncDone(uid)
+                if (shouldAutoSync && uid != null) {
+                    store.markChatAutoSyncDone(uid)
+                    val loaded = repo.recentMessages(conversation.id, 3)
+                    cacheMessages(conversation.id, loaded)
+                    if (active?.id == conversation.id) {
+                        messages = loaded
+                        clearNetworkErrors()
+                    }
                 }
-                cacheConversations()
-                syncBadge()
-                loaded.lastOrNull()?.let { repo.markRead(conversation.id, it.id) }
+                if (active?.id == conversation.id) {
+                    val current = messages
+                    val detail = runCatching { repo.conversation(conversation.id) }.getOrNull()
+                    if (detail != null && active?.id == conversation.id) active = detail
+                    conversations = conversations.map {
+                        if (it.id == conversation.id) it.copy(unreadCount = 0) else it
+                    }
+                    cacheConversations()
+                    syncBadge()
+                    current.lastOrNull()?.let { repo.markRead(conversation.id, it.id) }
+                }
             } catch (e: Exception) {
                 if (active?.id == conversation.id) {
                     error = if (messages.isEmpty()) friendly(e) else "网络暂不可用，正在显示本地缓存"

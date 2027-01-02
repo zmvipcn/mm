@@ -41,6 +41,46 @@ class LocalCache(context: Context) {
         db.writableDatabase.delete("cache_entries", "uid = ?", arrayOf(uid.toString()))
     }
 
+    suspend fun clearNonMessages(uid: Int) = withContext(Dispatchers.IO) {
+        db.writableDatabase.delete(
+            "cache_entries",
+            "uid = ? AND kind <> 'messages'",
+            arrayOf(uid.toString())
+        )
+    }
+
+    suspend fun deleteMessages(uid: Int, conversationIds: List<Long>) = withContext(Dispatchers.IO) {
+        if (conversationIds.isEmpty()) return@withContext
+        val database = db.writableDatabase
+        database.beginTransaction()
+        try {
+            conversationIds.forEach { convId ->
+                database.delete(
+                    "cache_entries",
+                    "uid = ? AND kind = 'messages' AND conversation_id = ?",
+                    arrayOf(uid.toString(), convId.toString())
+                )
+            }
+            database.setTransactionSuccessful()
+        } finally {
+            database.endTransaction()
+        }
+    }
+
+    suspend fun messageStats(uid: Int): List<CachedMessageStat> = withContext(Dispatchers.IO) {
+        val out = mutableListOf<CachedMessageStat>()
+        db.readableDatabase.rawQuery(
+            "SELECT conversation_id, COUNT(*), COALESCE(SUM(LENGTH(payload)), 0) FROM cache_entries " +
+                "WHERE uid = ? AND kind = 'messages' GROUP BY conversation_id ORDER BY conversation_id",
+            arrayOf(uid.toString())
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                out.add(CachedMessageStat(cursor.getLong(0), cursor.getInt(1), cursor.getLong(2)))
+            }
+        }
+        out
+    }
+
     private suspend inline fun <reified T> readList(
         uid: Int,
         kind: String,
@@ -93,6 +133,6 @@ class LocalCache(context: Context) {
     }
 
     private companion object {
-        const val MAX_MESSAGES = 200
+        const val MAX_MESSAGES = 500
     }
 }

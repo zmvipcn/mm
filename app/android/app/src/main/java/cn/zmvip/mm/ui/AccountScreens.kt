@@ -60,6 +60,7 @@ import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -588,6 +589,142 @@ private fun PermissionRow(
 }
 
 @Composable
+private fun ChatHistoryScreen(vm: MainViewModel, onBack: () -> Unit) {
+    BackHandler(onBack = onBack)
+    var selected by remember { mutableStateOf(setOf<Long>()) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { vm.scanChatRecords() }
+    val records = vm.chatRecords
+    val totalCount = records.sumOf { it.count }
+    val allSelected = records.isNotEmpty() && selected.containsAll(records.map { it.conversationId })
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
+        ScreenTopBar("聊天记录管理", onBack)
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                "已扫描到 $totalCount 条本地聊天记录。删除后不会自动从服务器重新拉取；如需同步，请到「个人中心 → 同步聊天记录」手动同步（需交易密码）。",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (vm.chatRecordsScanning) {
+                Box(modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(modifier = Modifier.size(26.dp))
+                }
+            } else if (records.isEmpty()) {
+                Box(modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) {
+                    Text("暂无本地聊天记录", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            selected = if (allSelected) emptySet() else records.map { it.conversationId }.toSet()
+                        }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(checked = allSelected, onCheckedChange = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("全选", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surface
+                ) {
+                    Column {
+                        records.forEachIndexed { index, item ->
+                            val checked = selected.contains(item.conversationId)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        selected = if (checked) selected - item.conversationId
+                                        else selected + item.conversationId
+                                    }
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(
+                                    checked = checked,
+                                    onCheckedChange = { on ->
+                                        selected = if (on) selected + item.conversationId
+                                        else selected - item.conversationId
+                                    }
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(item.title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        "${item.count} 条 · ${formatBytes(item.bytes)}",
+                                        fontSize = 11.5.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            if (index != records.lastIndex) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(start = 52.dp),
+                                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
+                                )
+                            }
+                        }
+                    }
+                }
+                Button(
+                    onClick = { confirmDelete = true },
+                    enabled = selected.isNotEmpty(),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = Color.White
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("删除选中聊天记录（${selected.size} 个会话）")
+                }
+                TextButton(
+                    onClick = { vm.scanChatRecords() },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("重新扫描")
+                }
+            }
+        }
+    }
+
+    if (confirmDelete) {
+        val ids = selected.toList()
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("删除聊天记录") },
+            text = { Text("确定删除选中的本机聊天记录？删除后不会自动重新拉取服务器记录。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDelete = false
+                    vm.deleteChatRecords(ids) { selected = selected - ids.toSet() }
+                }) {
+                    Text("删除", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = false }) { Text("取消") }
+            }
+        )
+    }
+}
+
+@Composable
 fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
     BackHandler(onBack = onBack)
     var confirmLogout by remember { mutableStateOf(false) }
@@ -595,6 +732,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
     var removeTarget by remember { mutableStateOf<SavedAccount?>(null) }
     var showNotificationSettings by rememberSaveable { mutableStateOf(false) }
     var showPermissionSettings by rememberSaveable { mutableStateOf(false) }
+    var showChatHistory by rememberSaveable { mutableStateOf(false) }
 
     if (showNotificationSettings) {
         NotificationSettingsScreen(onBack = { showNotificationSettings = false })
@@ -602,6 +740,10 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
     }
     if (showPermissionSettings) {
         PermissionSettingsScreen(onBack = { showPermissionSettings = false })
+        return
+    }
+    if (showChatHistory) {
+        ChatHistoryScreen(vm, onBack = { showChatHistory = false })
         return
     }
 
@@ -750,36 +892,71 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                 }
             }
 
-            SectionLabel("存储", "本地缓存")
+            SectionLabel("存储", "缓存与聊天记录")
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
                 color = MaterialTheme.colorScheme.surface
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { confirmClearCache = true }
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        Icons.Rounded.DeleteOutline,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(21.dp)
-                    )
-                    Spacer(Modifier.width(14.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("清除本地缓存", fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
-                        Text(
-                            if (vm.cacheSizeBytes > 0) "会话、好友与聊天记录 · ${formatBytes(vm.cacheSizeBytes)}"
-                            else "暂无缓存，不影响服务器数据",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 11.5.sp
+                Column {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showChatHistory = true }
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Rounded.Notifications,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(21.dp)
+                        )
+                        Spacer(Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("聊天记录管理", fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "扫描本机聊天记录并按会话选择性删除",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 11.5.sp
+                            )
+                        }
+                        Icon(
+                            Icons.Rounded.ChevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
-                    Text("清理", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 52.dp),
+                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { confirmClearCache = true }
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Rounded.DeleteOutline,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(21.dp)
+                        )
+                        Spacer(Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("清除本地缓存", fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                if (vm.cacheSizeBytes > 0) "会话、好友、联系人等缓存（不含聊天记录）· ${formatBytes(vm.cacheSizeBytes)}"
+                                else "暂无缓存，不影响服务器数据",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 11.5.sp
+                            )
+                        }
+                        Text("清理", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                    }
                 }
             }
 
@@ -833,7 +1010,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
         AlertDialog(
             onDismissRequest = { confirmClearCache = false },
             title = { Text("清除本地缓存") },
-            text = { Text("将删除本机缓存的最近会话、好友和聊天记录，不会影响服务器上的数据。") },
+            text = { Text("将删除本机缓存的会话、好友与联系人数据，不会清理聊天记录，也不会影响服务器上的数据。") },
             confirmButton = {
                 TextButton(onClick = {
                     vm.clearLocalCache()
@@ -877,6 +1054,7 @@ fun PersonalCenterScreen(vm: MainViewModel, onBack: () -> Unit) {
     var showEditProfile by remember { mutableStateOf(false) }
     var showLoginPassword by remember { mutableStateOf(false) }
     var showTradePassword by remember { mutableStateOf(false) }
+    var showSyncChat by remember { mutableStateOf(false) }
     var contactMode by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(me.uid) {
@@ -950,6 +1128,19 @@ fun PersonalCenterScreen(vm: MainViewModel, onBack: () -> Unit) {
                 }
             }
 
+            SectionLabel("聊天记录", "跨设备同步")
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surface
+            ) {
+                AccountRow(
+                    icon = Icons.Rounded.Refresh,
+                    title = "同步聊天记录",
+                    subtitle = if (vm.chatSyncBusy) "正在同步…" else "手动同步服务器最近 3 天聊天记录（需交易密码）"
+                ) { showSyncChat = true }
+            }
+
             SectionLabel("账号与安全", "登录密码与联系方式")
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -1010,6 +1201,78 @@ fun PersonalCenterScreen(vm: MainViewModel, onBack: () -> Unit) {
             )
             Spacer(Modifier.height(20.dp))
         }
+    }
+
+    if (showSyncChat) {
+        var password by remember { mutableStateOf("") }
+        var result by remember { mutableStateOf<String?>(null) }
+        val tradeSet = vm.wallet?.tradePasswordSet == true
+        AlertDialog(
+            onDismissRequest = { if (!vm.chatSyncBusy) showSyncChat = false },
+            title = { Text("同步聊天记录", fontWeight = FontWeight.SemiBold) },
+            text = {
+                Column {
+                    Text(
+                        "将从服务器同步最近 3 天的聊天记录，需要验证 6 位交易密码。",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    if (!tradeSet) {
+                        Text(
+                            "还没有设置交易密码，请先在钱包页设置。",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    } else {
+                        OutlinedTextField(
+                            value = password,
+                            onValueChange = { password = it.filter { ch -> ch.isDigit() }.take(6) },
+                            label = { Text("交易密码（6 位数字）") },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    result?.let {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            it,
+                            fontSize = 12.sp,
+                            color = if (it.startsWith("已同步")) Color(0xFF059669)
+                            else MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        if (!tradeSet) {
+                            showSyncChat = false
+                        } else if (password.length == 6 && !vm.chatSyncBusy) {
+                            vm.syncChatHistory(password) { msg ->
+                                password = ""
+                                if (msg.startsWith("已同步")) {
+                                    result = msg
+                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                    showSyncChat = false
+                                } else {
+                                    result = msg
+                                }
+                            }
+                        }
+                    },
+                    enabled = tradeSet && password.length == 6 && !vm.chatSyncBusy
+                ) {
+                    Text(if (vm.chatSyncBusy) "同步中…" else "开始同步")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { if (!vm.chatSyncBusy) showSyncChat = false }) { Text("取消") }
+            }
+        )
     }
 
     if (showEditProfile) {

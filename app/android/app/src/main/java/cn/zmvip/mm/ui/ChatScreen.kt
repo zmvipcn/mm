@@ -209,11 +209,8 @@ fun ChatScreen(vm: MainViewModel, onOpenUrl: (String) -> Unit, onOpenInfo: () ->
         }
     }
 
-    LaunchedEffect(vm.messages.size) {
-        if (vm.messages.isNotEmpty()) {
-            delay(30)
-            runCatching { listState.animateScrollToItem(vm.messages.lastIndex) }
-        }
+    LaunchedEffect(conversation.id) {
+        runCatching { listState.scrollToItem(0) }
     }
 
     fun send() {
@@ -465,6 +462,7 @@ fun ChatScreen(vm: MainViewModel, onOpenUrl: (String) -> Unit, onOpenInfo: () ->
                     val hasModules = subscription?.modules?.any { it.enabled != 0 } == true
                     LazyColumn(
                         state = listState,
+                        reverseLayout = true,
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(
                             start = 12.dp,
@@ -474,32 +472,18 @@ fun ChatScreen(vm: MainViewModel, onOpenUrl: (String) -> Unit, onOpenInfo: () ->
                         ),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        if (hasModules) {
-                            item(key = "subscription-modules") {
-                                SubscriptionModules(
-                                    account = subscription,
-                                    onOpenUrl = onOpenUrl
+                        if (vm.typingUsers.isNotEmpty()) {
+                            item(key = "typing") {
+                                Text(
+                                    "对方正在输入…",
+                                    fontSize = 11.5.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(start = 8.dp)
                                 )
                             }
                         }
-                        if (vm.messages.isEmpty()) {
-                            item(key = "empty-hint") {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 36.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        if (conversation.isSubscription) "暂无订阅消息" else "开始聊天吧",
-                                        fontSize = 12.5.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-                        items(vm.messages.size, key = { vm.messages[it].id }) { index ->
-                            val msg = vm.messages[index]
+                        items(vm.messages.size, key = { vm.messages[vm.messages.size - 1 - it].id }) { index ->
+                            val msg = vm.messages[vm.messages.size - 1 - index]
                             val isSubscription = conversation.isSubscription
                             MessageRow(
                                 message = msg,
@@ -522,14 +506,29 @@ fun ChatScreen(vm: MainViewModel, onOpenUrl: (String) -> Unit, onOpenInfo: () ->
                                 } else null
                             )
                         }
-                        if (vm.typingUsers.isNotEmpty()) {
-                            item {
-                                Text(
-                                    "对方正在输入…",
-                                    fontSize = 11.5.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(start = 8.dp)
+                        if (hasModules) {
+                            item(key = "subscription-modules") {
+                                SubscriptionModules(
+                                    account = subscription,
+                                    onOpenUrl = onOpenUrl
                                 )
+                            }
+                        }
+                        if (vm.messages.isEmpty()) {
+                            item(key = "empty-hint") {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 36.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        if (conversation.isSubscription) "暂无订阅消息" else
+                                            "暂无本地聊天记录，可在「个人中心 → 同步聊天记录」手动同步",
+                                        fontSize = 12.5.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                         }
                     }

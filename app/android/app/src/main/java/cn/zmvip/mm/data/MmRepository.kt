@@ -114,6 +114,20 @@ class MmRepository(private val store: SessionStore) {
         )
     }
 
+    suspend fun recentMessages(id: Long, days: Int = 3): List<Message> = io {
+        ApiClient.get(
+            "/conversations/$id/messages",
+            mapOf("days" to days.toString())
+        )
+    }
+
+    suspend fun verifyTradePassword(password: String): Unit = io {
+        ApiClient.post<Unit>(
+            "/wallet/trade-password/verify",
+            mapOf("password" to password)
+        )
+    }
+
     suspend fun sendMessage(
         id: Long,
         type: String,

@@ -4,6 +4,12 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
+data class CachedMessageStat(
+    val conversationId: Long,
+    val count: Int,
+    val bytes: Long
+)
+
 internal class LocalCacheDb(context: Context) :
     SQLiteOpenHelper(context.applicationContext, DB_NAME, null, DB_VERSION) {
 
