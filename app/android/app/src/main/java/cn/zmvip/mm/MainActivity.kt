@@ -166,6 +166,16 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
+            runCatching {
+                startActivity(
+                    Intent(
+                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:$packageName")
+                    )
+                )
+            }
+        }
         val notificationManager = getSystemService(android.app.NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
             notificationManager != null && !notificationManager.isNotificationPolicyAccessGranted

@@ -19,8 +19,8 @@ android {
         applicationId = "cn.zmvip.mm"
         minSdk = 24
         targetSdk = 34
-        versionCode = 68
-        versionName = "2.1.8"
+        versionCode = 69
+        versionName = "2.1.9"
         vectorDrawables.useSupportLibrary = true
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")

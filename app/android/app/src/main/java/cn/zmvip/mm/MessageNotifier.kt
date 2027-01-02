@@ -32,6 +32,7 @@ object MessageNotifier {
     private const val CALL_PUSH_CHANNEL_VERSION = 6
     private const val CALL_NOTIFY_ID = 2000001
     private const val CALL_FALLBACK_NOTIFY_ID = 2000002
+    private const val CALL_RING_NOTIFY_ID = 2000003
 
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -275,7 +276,9 @@ object MessageNotifier {
             .setContentIntent(pending)
             .setFullScreenIntent(pending, true)
             .build()
-        NotificationManagerCompat.from(context).notify(CALL_FALLBACK_NOTIFY_ID, notification)
+        val manager = NotificationManagerCompat.from(context)
+        manager.cancel(CALL_FALLBACK_NOTIFY_ID)
+        manager.notify(CALL_RING_NOTIFY_ID, notification)
     }
 
     @SuppressLint("MissingPermission")
@@ -305,6 +308,7 @@ object MessageNotifier {
         val manager = NotificationManagerCompat.from(context)
         manager.cancel(CALL_NOTIFY_ID)
         manager.cancel(CALL_FALLBACK_NOTIFY_ID)
+        manager.cancel(CALL_RING_NOTIFY_ID)
     }
 
     private fun preview(message: Message): String = when (message.type) {
