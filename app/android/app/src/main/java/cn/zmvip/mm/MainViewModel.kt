@@ -218,6 +218,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
         }
+        viewModelScope.launch {
+            snapshotFlow {
+                callManager.session.value != null || callManager.incoming.value != null
+            }.collect { inCall ->
+                if (!appInForeground && user != null) {
+                    if (inCall) {
+                        KeepAliveService.start(getApplication())
+                    } else {
+                        KeepAliveService.stop(getApplication())
+                        suspendWsForBackground()
+                    }
+                }
+            }
+        }
         runCatching { connectivityManager?.registerDefaultNetworkCallback(networkCallback) }
         refreshAccounts()
         val savedToken = store.token
@@ -289,7 +303,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         conversationPollJob = null
         stopLocalPresence()
         callManager.incoming.value?.let { MessageNotifier.notifyIncomingCall(getApplication(), it) }
-        if (user != null) KeepAliveService.start(getApplication())
+        if (hasActiveCall()) {
+            KeepAliveService.start(getApplication())
+        } else {
+            KeepAliveService.stop(getApplication())
+            suspendWsForBackground()
+        }
         syncBadge()
     }
 
@@ -1606,6 +1625,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             conversations + conversation
         }.sortedByDescending { it.updatedAt ?: "" }
         cacheConversations()
+    }
+
+    private fun hasActiveCall(): Boolean =
+        callManager.session.value != null || callManager.incoming.value != null
+
+    private fun suspendWsForBackground() {
+        backgroundWsSuspended = true
+        heartbeatJob?.cancel()
+        heartbeatJob = null
+        reconnectJob?.cancel()
+        reconnectJob = null
+        val socket = ws
+        ws = null
+        wsConnected = false
+        socket?.close(1000, "background")
     }
 
     private fun connectWs() {

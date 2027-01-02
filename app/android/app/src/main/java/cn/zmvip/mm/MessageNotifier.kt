@@ -29,7 +29,7 @@ object MessageNotifier {
     private const val CALL_PUSH_CHANNEL_NAME = "语音视频来电推送"
     private const val CALL_PUSH_PREFS = "mm_call_push_channel"
     private const val CALL_PUSH_VERSION_KEY = "version"
-    private const val CALL_PUSH_CHANNEL_VERSION = 2
+    private const val CALL_PUSH_CHANNEL_VERSION = 3
     private const val CALL_NOTIFY_ID = 2000001
     private const val CALL_FALLBACK_NOTIFY_ID = 2000002
 
@@ -176,16 +176,10 @@ object MessageNotifier {
     }
 
     private fun resolveCallRingtoneUri(context: Context): android.net.Uri {
-        val ringtone = runCatching {
-            RingtoneManager.getActualDefaultRingtoneUri(context, RingtoneManager.TYPE_RINGTONE)
-        }.getOrNull()
-        if (ringtone != null) return ringtone
-        val notification = runCatching {
-            RingtoneManager.getActualDefaultRingtoneUri(context, RingtoneManager.TYPE_NOTIFICATION)
-        }.getOrNull()
-        if (notification != null) return notification
-        return RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-            ?: android.provider.Settings.System.DEFAULT_NOTIFICATION_URI
+        runCatching {
+            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+        }.getOrNull()?.let { return it }
+        return android.provider.Settings.System.DEFAULT_NOTIFICATION_URI
     }
 
     @SuppressLint("MissingPermission")
